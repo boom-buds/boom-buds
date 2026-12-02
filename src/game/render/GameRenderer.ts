@@ -1,7 +1,7 @@
 // Draws one game frame exactly like the original game_frame/graf_flip pipeline:
 // background (field picture + tile pictures) -> HUD text (immediate) -> plain sprites in queue order
 // (timer digits, extras, power-ups, shadows, "xxx" markers, HURRY) -> player-colour remapped sprites in
-// queue order (bombs, flames, players, sparkles, held bombs). See docs/re/graphics.md §5.
+// queue order (bombs, flames, players, sparkles, held bombs). See spec: graphics §5.
 
 import type { Gfx, ScreenImage } from '../../engine/gfx.ts';
 import type { GameState } from '../sim/types.ts';

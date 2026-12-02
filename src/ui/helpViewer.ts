@@ -1,5 +1,5 @@
 // The online manual / credits viewer: help_view_file (0x41302d) and the help-file list (0x41431c),
-// docs/re/screens.md §7.
+// spec: screens §7.
 
 import type { Ui } from './ui.ts';
 import type { Dialogs } from './dialogs.ts';

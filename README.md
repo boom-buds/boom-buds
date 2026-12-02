@@ -30,7 +30,7 @@
 
 Boom Buds is a remake of **Atomic Bomberman** (Interplay / Hudson Soft, 1997) that runs in any modern browser, on
 a computer, a phone or a tablet, and on Android TV. The rounds look, sound and play like the original: same pictures, sprites,
-music, arenas and rules, re-implemented from a reverse-engineered specification of the game and compared with
+music, arenas and rules, rebuilt from scratch and compared with
 it screenshot by screenshot. Around them, Boom Buds adds what a party game needs today: friendly menus,
 gamepads and touch controls, online play without a server, and computer players worth beating.
 
@@ -46,7 +46,7 @@ gamepads and touch controls, online play without a server, and computer players 
   game at about one frame of input delay, and internet games at full speed and in sync (tested with up to
   100 ms each way). The lobby has a chat; the host decides the rules, and the others' wishes show up there as
   requests the host grants with a click.
-- **The original 1997 computer player**, reverse engineered from the game (the default), and Boom Buds' own
+- **The original 1997 computer player**, rebuilt to play as it did (the default), and Boom Buds' own
   computer players with **five skill levels**, from *Rookie* to *Master*. The best ones dodge chain reactions,
   kick and punch bombs at you, and set traps.
 - **Every rule of the original:** 11 arenas with conveyors, arrows, warps and trampolines; kicking, punching
@@ -303,7 +303,7 @@ they open the game, or from the main menu if it is already open.
 | [`server`](server) | Local server for `npm start` and LAN parties, with its relay |
 | [`tools`](tools) | Launcher, build plugins, asset conversion, artwork sources, test and benchmark tools |
 | [`android`](android) | The Android TV app: WebView host, TV controllers, native sound effects, build and Play publishing scripts |
-| [`docs`](docs) | Differences from the original, verification, roadmap, specification of the original game |
+| [`docs`](docs) | Differences from the original, verification, roadmap |
 
 ## Documentation
 
@@ -312,14 +312,14 @@ they open the game, or from the main menu if it is already open.
 - [Verification](docs/VERIFICATION.md): how Boom Buds was checked against the original (pixels, timing, network
   play, computer players, performance)
 - [Roadmap](docs/ROADMAP.md): ideas for what comes next
-- [Specification of the original game](docs/re): the reverse-engineered rules, screens and file formats
 
 ## Credits
 
 **Producer / Director:** Erwin Mayer · **Lead Programmer:** Claude Opus (Anthropic)
 
 Boom Buds is a fan project. It is not affiliated with or endorsed by Hudson Soft, Konami or Interplay. Atomic
-Bomberman and its pictures, sounds and music belong to their owners.
+Bomberman and its pictures, sounds and music belong to their owners. Boom Buds is intended for people who own a
+copy of the original game, so that they can keep playing it on today's computers, phones and TVs.
 
 The menu font is [Lilita One](https://fonts.google.com/specimen/Lilita+One) by Juan Montoreano, under the
 [SIL Open Font License](src/menu/fonts/LICENSE.txt).

@@ -1,7 +1,7 @@
 // Scheme files (DATA\SCHEMES\*.SCH): the original's text format, read like scheme_parse (0x403eee) and
 // written like the level editor's scheme_save (0x403c16), plus the browser's stand-in for the scheme
 // directory: schemes made or changed with the level editor live in localStorage and override the shipped
-// ones with the same file name. docs/re/match-flow.md §4.1, docs/re/screens.md §19.
+// ones with the same file name. spec: match-flow §4.1, spec: screens §19.
 
 import type { App } from './App.ts';
 import type { Scheme } from '../engine/assets.ts';

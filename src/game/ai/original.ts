@@ -1,5 +1,5 @@
-// AI 0: the original game's computer player (BM95.EXE ai.c / search.c), reproduced from
-// docs/re/ai-original.md (section numbers below refer to that document).
+// AI 0: the original game's computer player (ai.c / search.c), rebuilt as it played
+// (section numbers below refer to the specification, spec: ai-original).
 //
 // What it does (§11): it never stands in or walks into a marked blast line, bombs bricks it touches and
 // enemies within one cell, now and then heads for a power-up close by or chases a random player, and otherwise

@@ -1,5 +1,5 @@
 // Text output exactly like the original's helpers on top of the GNW font code (FONT6.FON is the only font
-// the game ever selects), see docs/re/screens.md §0.4 and docs/re/graphics.md §6.
+// the game ever selects), see spec: screens §0.4 and spec: graphics §6.
 
 import type { Gfx } from '../engine/gfx.ts';
 

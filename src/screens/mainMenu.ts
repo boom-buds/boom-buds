@@ -1,4 +1,4 @@
-// Main menu (docs/re/screens.md §4 and §23). Returns true when the player confirmed "Exit".
+// Main menu (spec: screens §4 and §23). Returns true when the player confirmed "Exit".
 
 import type { Game } from '../app/Game.ts';
 import { K } from '../ui/menuInput.ts';

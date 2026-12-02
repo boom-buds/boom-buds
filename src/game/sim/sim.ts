@@ -1,5 +1,5 @@
 // Match / round lifecycle and the per-frame driver (game_frame @0x42a191), see
-// docs/re/engine-loop-input-hud.md §1.6 and docs/re/match-flow.md.
+// spec: engine-loop-input-hud §1.6 and spec: match-flow.
 //
 // The remake runs this frame function at a fixed 60 Hz with integer dt = 17, 16, 17 ms (50 ms per three
 // ticks), which reproduces the original running at 60 fps (cnc-ddraw's recommended rate for this game).
@@ -288,7 +288,7 @@ export function awardRoundPoint(s: GameState): void {
   }
 }
 
-/** Match winner per match-flow.md §7.3, or -1. */
+/** Match winner per match-flow §7.3, or -1. */
 export function matchWinner(s: GameState): number {
   const N = s.numToWin;
   let maxk = -Infinity;

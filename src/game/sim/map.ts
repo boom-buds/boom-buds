@@ -1,4 +1,4 @@
-// map.c: grid helpers, generation from a scheme and start-area clearing (docs/re/flames-map-powerups.md §1).
+// map.c: grid helpers, generation from a scheme and start-area clearing (spec: flames-map-powerups §1).
 
 import { W, H, type GameState } from './types.ts';
 import { rand } from './rng.ts';

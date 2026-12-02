@@ -1,11 +1,11 @@
-// GNW colour tables and widget metrics against the values measured from the original (docs/re/gnw-data.json).
+// GNW colour tables and widget metrics against the values measured from the original (tests/fixtures/gnw-data.json).
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { GnwColors, CpuFont, WinBuf } from '../src/ui/gnw.ts';
 import type { Gfx } from '../src/engine/gfx.ts';
 import { helpLines } from '../src/ui/helpViewer.ts';
 
-const data = JSON.parse(readFileSync('docs/re/gnw-data.json', 'utf8'));
+const data = JSON.parse(readFileSync('tests/fixtures/gnw-data.json', 'utf8'));
 const fakeGfx = {
   lut555: new Uint8Array(readFileSync('public/data/lut555.bin')),
   gamePalette6: new Uint8Array(readFileSync('public/data/palette.bin')),

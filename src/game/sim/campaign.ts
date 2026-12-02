@@ -1,5 +1,5 @@
 // Hidden campaign mode: per-stage setup, the "aliens" (rovers and ghosts) and the stage status checked
-// every frame. docs/re/match-flow.md §9, decompilation campaign.c (0x401010-0x4017be) and aliens.c
+// every frame. spec: match-flow §9; the original's campaign.c (0x401010-0x4017be) and aliens.c
 // (0x4017fa-0x40200b).
 
 import { W, H, REF, DX, DY, MAX_PLAYERS, type GameState, type Alien } from './types.ts';

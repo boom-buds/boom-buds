@@ -1,4 +1,4 @@
-// Logo and title screens (docs/re/screens.md §3).
+// Logo and title screens (spec: screens §3).
 
 import type { Game } from '../app/Game.ts';
 import { K } from '../ui/menuInput.ts';

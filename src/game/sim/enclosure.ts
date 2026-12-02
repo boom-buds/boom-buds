@@ -1,5 +1,5 @@
 // map_update @0x426818: regenerating bricks (haunted house) and the hurry enclosement spiral
-// (docs/re/flames-map-powerups.md §4, §5).
+// (spec: flames-map-powerups §4, §5).
 
 import { W, H, DX, DY, type GameState } from './types.ts';
 import type { FrameCtx } from './ctx.ts';

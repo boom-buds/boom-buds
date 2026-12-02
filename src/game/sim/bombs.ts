@@ -1,5 +1,5 @@
 // bombs.c: bomb objects, fuse, kick/slide, punch/flight, hold/throw, explosion and chain reactions
-// (docs/re/bombs.md).
+// (spec: bombs).
 
 import { W, H, REF, DX, DY, MAX_BOMBS, BombState, BombType, type GameState, type Bomb } from './types.ts';
 import type { FrameCtx } from './ctx.ts';
@@ -383,7 +383,7 @@ export function bombsUpdate(s: GameState, ctx: FrameCtx, heldPass: boolean): voi
           break;
         }
         // the original zeroes the holder's walk counter here, freezing the "walkbomb" animation
-        // (bombs.md Q11 / player.md Q4); the remake keeps the counter so the carry walk animates
+        // (bombs Q11 / player Q4); the remake keeps the counter so the carry walk animates
         if (h.anim === 4) {
           let k = h.animFrame - 1;
           if (k < 0) k = 0;

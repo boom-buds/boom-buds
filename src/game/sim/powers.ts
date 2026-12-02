@@ -1,5 +1,5 @@
 // power.c: power-ups hidden under bricks, revealed on destruction, picked up, dropped on death
-// (docs/re/flames-map-powerups.md §3).
+// (spec: flames-map-powerups §3).
 
 import { W, H, type GameState, type Player } from './types.ts';
 import type { FrameCtx } from './ctx.ts';

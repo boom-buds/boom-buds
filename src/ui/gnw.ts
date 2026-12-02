@@ -2,7 +2,7 @@
 // game's dialogs: each window owns an 8-bit buffer that is drawn with GNW's buffer primitives (fills,
 // lines, shaded boxes, FON text, lighten_buf, opaque/transparent blits) and composited over the frozen
 // screen. Working in a CPU buffer reproduces GNW's pixel rules exactly, including operations that read
-// pixels back (lighten_buf). Pixel rules: docs/re/gnw-widgets.md (verified against 91 captures).
+// pixels back (lighten_buf). Pixel rules: spec: gnw-widgets (verified against 91 captures).
 
 import type { Gfx, ScreenImage } from '../engine/gfx.ts';
 import type { FontJson } from '../engine/assets.ts';
@@ -17,7 +17,7 @@ export const TEXT_NOFILL = 0x2000000;
 export class GnwColors {
   /** colorTable: RGB555 -> nearest palette index (COLOR.PAL offset 768) */
   readonly table: Uint8Array;
-  /** lighten_buf's map: intensityTable[c][147] (gnw-widgets.md §1.2) */
+  /** lighten_buf's map: intensityTable[c][147] (gnw-widgets §1.2) */
   readonly lightenMap = new Uint8Array(256);
   /** GNW_wcolor[0..5] resolved to palette indices: 205, 60, 142, 178, 182, 242 */
   readonly wcolor: number[];

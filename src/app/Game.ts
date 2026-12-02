@@ -1,5 +1,5 @@
 // The program: start-up, title sequence, main menu and everything reachable from it
-// (docs/re/screens.md §1 program flow).
+// (spec: screens §1 program flow).
 
 import { leave1997, originalMenus } from './modes.ts';
 import type { App } from './App.ts';

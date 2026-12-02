@@ -1,4 +1,4 @@
-// Web Audio sound engine reproducing the original's tunes.c / sound.c behaviour (docs/re/audio.md):
+// Web Audio sound engine reproducing the original's tunes.c / sound.c behaviour (spec: audio):
 //  - cached one-shot effects (sound_play_group / sound_play_id) share a 6-voice pool; a request made while
 //    6 are playing is dropped (nothing is stolen), its play count still increments;
 //  - streamed voices (draw / match winner / quit) are unlimited;

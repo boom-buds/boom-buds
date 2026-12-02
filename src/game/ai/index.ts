@@ -10,7 +10,7 @@
 //   reach.ts      time-expanded safe-interval path search with the bot's real speed
 //   bot.ts        planning (flee, power-ups, bricks, attacks and traps), drop checks, path execution
 //   profile.ts    the five difficulty levels
-//   original.ts   level 0: the original game's computer player (docs/re/ai-original.md), self-contained
+//   original.ts   level 0: the original game's computer player (spec: ai-original), self-contained
 
 import type { GameState } from '../sim/types.ts';
 import { Bot } from './bot.ts';

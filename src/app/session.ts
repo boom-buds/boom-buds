@@ -18,7 +18,7 @@ export interface Slot {
   team: number;
   /** network games: id of the machine whose player this is (0 in local games) */
   owner: number;
-  /** computer player: 0 the original's (reverse engineered), 1..5 Boom Buds' skill levels */
+  /** computer player: 0 the original's, 1..5 Boom Buds' skill levels */
   ai: number;
   /** modern menus: the control set playing this slot on its owner machine (src/app/controls.ts) */
   ctl?: string;

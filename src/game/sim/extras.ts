@@ -1,4 +1,4 @@
-// extra.c: arrows, warp holes, conveyors and trampolines (docs/re/extras-levels.md §5-§7).
+// extra.c: arrows, warp holes, conveyors and trampolines (spec: extras-levels §5-§7).
 
 import { W, H, DX, DY, type GameState, type Extra } from './types.ts';
 import type { FrameCtx } from './ctx.ts';

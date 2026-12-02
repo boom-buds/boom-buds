@@ -1,4 +1,4 @@
-// The game's modal dialogs, built from GNW windows (docs/re/screens.md §0.10, docs/re/gnw-widgets.md):
+// The game's modal dialogs, built from GNW windows (spec: screens §0.10, spec: gnw-widgets):
 // message boxes, yes/no boxes, list selection, text input, the progress window and the pause window.
 // While a dialog is up the screen below stays frozen, exactly like GNW keeps the main window untouched.
 
@@ -205,7 +205,7 @@ export class Dialogs {
     b.rect(0, 0, winW - 1, winH - 1, c.black);
     b.rectShadowed(1, 1, winW - 2, winH - 2, c.wcolor[1], c.wcolor[2]);
     b.fill(5, 5, winW - 11, fh + 3, c.wcolor[0]);
-    // (BM95's GNW draws the list title with the drop shadow)
+    // (the original's GNW draws the list title with the drop shadow)
     b.text(g.font, title, winW, Math.trunc(winW / 2) - Math.trunc(titleW / 2), 8, c.wcolor[3] | TEXT_SHADOW, c);
     b.rectShadowed(5, 5, winW - 6, fh + 8, c.wcolor[2], c.wcolor[1]);
     const lx = 8;

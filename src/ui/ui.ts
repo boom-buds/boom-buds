@@ -1,6 +1,6 @@
 // Screen toolkit shared by every menu screen: background buffer, text, the sprite queue, the blinking
 // cursor, UI sounds and the per-iteration menu key, mirroring the original's graf.c helpers and
-// input_get_menu_key (docs/re/screens.md §0).
+// input_get_menu_key (spec: screens §0).
 //
 // A menu loop looks exactly like the original:
 //   for (;;) { ui.restore(); ui.print(...); ui.cursor(x, y); const k = await ui.flip(); ...handle k... }

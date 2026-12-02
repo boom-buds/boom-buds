@@ -1,4 +1,4 @@
-// Simulation state. Mirrors the original game's data structures (docs/re/*.md). Everything here is plain
+// Simulation state. Mirrors the original game's data structures (the specification). Everything here is plain
 // data (no classes, no functions) so a snapshot is a structuredClone and the state is deterministic.
 
 import type { RngState } from './rng.ts';

@@ -1,5 +1,5 @@
 // flame.c: one flame per cell, newest overwrites; 500 ms lifetime; brick disintegration
-// (docs/re/flames-map-powerups.md §2).
+// (spec: flames-map-powerups §2).
 
 import { W, H, REF, type GameState } from './types.ts';
 import type { FrameCtx } from './ctx.ts';

@@ -1,6 +1,6 @@
 // Runs the rounds of a match: the simulation at a fixed 60 Hz, player input (keyboard layouts, gamepads,
 // touch controls, computer players), sound, music and the keys the match loop handles during a round
-// (docs/re/screens.md §14, match-flow.md §3.2).
+// (spec: screens §14, match-flow §3.2).
 //
 // Network games: every machine runs the same deterministic simulation. Inputs go through a rollback
 // session (src/net/rollback.ts) with 11 "players": the 10 slots plus a host command channel (F10, the pause). Human

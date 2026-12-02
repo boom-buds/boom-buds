@@ -1,6 +1,6 @@
 // The secret level editor (Ctrl-E x6 on the main menu): editor_enter (0x40330e), the editor main menu
 // (0x403184), the scheme editor (0x4028d2, old name team_ring_draw; keys dispatched through the jump table
-// at 0x402cb0) and its power-up table editor (0x402595, one entry: 0x4023a2). docs/re/screens.md §19, the
+// at 0x402cb0) and its power-up table editor (0x402595, one entry: 0x4023a2). spec: screens §19, the
 // user documentation is EDITOR.BM.
 //
 // Like the original, the scheme editor uses the current scheme file setting ("schemefilename") as the name

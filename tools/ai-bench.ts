@@ -9,7 +9,7 @@
 //                                                 three counts, which removes the pauses of a busy machine
 //                                                 (the AI's work is deterministic, the OS's scheduling is not)
 //
-// Budget (docs/AI_BRIEF.md): average <= 1.5 ms per tick for 9 bots, worst case <= 4 ms.
+// Budget: average <= 1.5 ms per tick for 9 bots, worst case <= 4 ms.
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';

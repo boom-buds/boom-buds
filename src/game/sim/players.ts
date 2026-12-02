@@ -1,5 +1,5 @@
 // you.c: players — spawning, input processing, movement, animations, bomb actions, death
-// (docs/re/player.md).
+// (spec: player).
 
 import { W, H, REF, DX, DY, MAX_PLAYERS, type GameState, type Player } from './types.ts';
 import type { FrameCtx } from './ctx.ts';
@@ -110,7 +110,7 @@ export function playersRoundStart(s: GameState): void {
       if (side === s.pl.goldWinner) p.counts[prize]++;
     }
     playerCureDiseases(s, p);
-    // remake: do not keep a stale held pointer across rounds (player.md Q2)
+    // remake: do not keep a stale held pointer across rounds (player Q2)
     p.held = -1;
   }
   s.pl.roundFreezeMs = val(s, 30) * REF;
@@ -160,7 +160,7 @@ function playerDeathStart(s: GameState, ctx: FrameCtx, p: Player, killer: number
   }
   if (p.held >= 0) {
     s.bombs[p.held].active = 0;
-    p.held = -1; // remake: clear the stale pointer (player.md Q2 / bombs.md Q8)
+    p.held = -1; // remake: clear the stale pointer (player Q2 / bombs Q8)
   }
   ctx.sound(300, p.x);
   ctx.soundId(340 + p.deathAnim, p.x);
@@ -349,7 +349,7 @@ function playerDying(s: GameState, ctx: FrameCtx, p: Player): void {
       if (!p.alive) break;
     }
   }
-  // Post-death taunt at death state 25 (evaluated once, see audio.md uncertain note)
+  // Post-death taunt at death state 25 (evaluated once, see audio uncertain note)
   if (p.walk === 25 && !p.tauntRolled) {
     p.tauntRolled = 1;
     if (rand(s.rng) % Math.max(val(s, 95), 1) === 0) ctx.sound(700, p.x);
@@ -555,7 +555,7 @@ function playerAnimate(s: GameState, ctx: FrameCtx, p: Player): void {
       advanceAnim(p, dt);
       break;
     case A_PICKUP:
-      // the original draws pickup[walk/3] (stuck on frame 0, player.md Q3); the remake plays the animation
+      // the original draws pickup[walk/3] (stuck on frame 0, player Q3); the remake plays the animation
       ref = seqFrameRef(ctx, `pickup ${DIR_NAMES[p.dir & 3]}`, p.animFrame);
       advanceAnim(p, dt);
       if (p.animFrame > 10) { p.anim = 0; p.animFrame = 0; }

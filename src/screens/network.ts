@@ -1,4 +1,4 @@
-// Network game screens of the classic menus (docs/re/screens.md §18). The original connected over IPX /
+// Network game screens of the classic menus (spec: screens §18). The original connected over IPX /
 // modem / serial / TCP-IP through DirectPlay-like "net objects"; Boom Buds meets in a room with a
 // 6-character code on a public relay and connects the machines directly with WebRTC data channels
 // (src/net/netSession.ts). The host's screen shows the room code; joining asks for it.

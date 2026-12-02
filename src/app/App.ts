@@ -184,7 +184,7 @@ export class App {
 
   /**
    * Present and wait for the next 60 Hz logic tick. The original menu loops run one iteration per
-   * rendered frame with no limiter (docs/re/screens.md U1); we pin them to 60 iterations per second
+   * rendered frame with no limiter (spec: screens U1); we pin them to 60 iterations per second
    * whatever the display refresh rate is. Input received during skipped display frames is carried over.
    */
   async tick(): Promise<FrameInfo> {

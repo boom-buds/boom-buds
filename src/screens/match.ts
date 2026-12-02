@@ -1,5 +1,5 @@
 // A match: setup screens (Goldman roulette, player/input setup, level and wins), the rounds, and the
-// end-of-round screens (draw, results, victory). docs/re/screens.md §9–§17, match-flow.md §3.
+// end-of-round screens (draw, results, victory). spec: screens §9–§17, match-flow §3.
 //
 // Network games follow the original's model: the host decides (slots, level, wins, when screens advance)
 // and the clients mirror it; a client can only change its own players. Messages (control channel):

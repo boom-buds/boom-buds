@@ -1,4 +1,4 @@
-// Settings screen (main menu "Options") and its dialogs: docs/re/screens.md §8, match-flow.md §1.3.
+// Settings screen (main menu "Options") and its dialogs: spec: screens §8, match-flow §1.3.
 
 import type { Game } from '../app/Game.ts';
 import { K } from '../ui/menuInput.ts';

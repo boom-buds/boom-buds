@@ -1,4 +1,4 @@
-// AI level 0, the original game's computer player (src/game/ai/original.ts, docs/re/ai-original.md): scenario
+// AI level 0, the original game's computer player (src/game/ai/original.ts, spec: ai-original): scenario
 // tests on an open BASIC field (bricks removed) plus determinism, state immutability and whole rounds.
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
