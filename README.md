@@ -84,9 +84,8 @@ and sound effects in time with the picture. A Bluetooth or USB keyboard and a mo
 3. **Install it.** Find Boom Buds in Google Play on your TV, or follow the download link of the testing
    page and pick your TV as the device.
 
-No developer options, no sideloading. Google can take a few hours to let a new tester in, and the beta opens
-once Google has approved its first release (submitted in October 2026). Google Play only accepts testers it knows,
-which is why there are two steps; to invite someone, send the group's page: it links every app of the beta.
+No developer options, no sideloading. Google can take a few hours to let a new tester in. Google Play only
+accepts testers it knows, which is why there are two steps; to invite someone, send the group's page: it links every app of the beta.
 [Report a problem](https://github.com/boom-buds/boom-buds/issues).
 
 | On the TV | Move | Bomb | Special | Pause |
