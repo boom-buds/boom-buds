@@ -38,6 +38,8 @@ Kick, punch and grab bombs, trigger and jelly bombs, diseases, the walls closing
 MADE FOR THE TV
 Sharp pixels at 4K, quick sound effects, menus you drive with the remote or a gamepad, and every controller drawn with its buttons marked, so nobody has to guess what LB means. No accounts, no ads, no in-app purchases.
 
+Boom Buds is a fan project, not affiliated with Hudson Soft, Konami or Interplay. It is made for people who own a copy of the original game, so that they can keep playing it on today's computers, phones and TVs.
+
 ## Release notes
 
 `app/src/main/play/release-notes/en-US/default.txt` (Gradle Play Publisher sends it with each release).
