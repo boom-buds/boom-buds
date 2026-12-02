@@ -2,9 +2,8 @@
 
 ## Reference material
 
-* **Specification** of the executable (`docs/re/*.md`), written from a full decompilation of `BM95.EXE`
-  (Ghidra with a Watcom calling-convention model) and checked against the disassembly where the
-  decompiler was ambiguous.
+* **A written specification of the original game** (spec): its rules, screens, timings and file formats, drawn up
+  before the rebuild and checked against the running game.
 * **408 screenshots of the original game** running windowed (cnc-ddraw) from an unmodified copy, driven
   by scripted keyboard and mouse input injected through a DirectInput proxy, so every shot has a known
   input history (scratchpad `caps/ref`, listed with their inputs in its README).
@@ -47,7 +46,7 @@ Not comparable by design: the network entries with networking switched off (R5a)
 serial protocol prompt (R5b), which Boom Buds replaces with its WebRTC network screens.
 
 The GNW rules themselves were also re-rendered from the specification by an independent Python
-renderer: 91 dialog captures, 7.4 million pixels, 0 differences (`docs/re/gnw-widgets.md` §11).
+renderer: 91 dialog captures, 7.4 million pixels, 0 differences (spec: gnw-widgets §11).
 
 ## Gameplay timing
 
@@ -203,7 +202,7 @@ same inputs; it runs on all 11 arenas). Against Boom Buds' levels (`node tools/a
 --rounds 100 --ffa 0 --ffa9 0`, all arenas, mixed schemes), it wins 24 % of the decided rounds against skill 1,
 9 % against skill 2 and 5 % against skill 3, and none against skills 4 and 5 (50 rounds each); in four-bot
 free-for-alls with skills 1 to 3 it is about as strong as skill 1. 43 % of its deaths are by its own bombs, as
-expected from a player with no escape planning (docs/re/ai-original.md §11). Nine AI-0 bots take 0.008 ms per
+expected from a player with no escape planning (spec: ai-original §11). Nine AI-0 bots take 0.008 ms per
 simulation tick on average.
 
 Cost (`node tools/ai-bench.ts --level 5 --repeat 3`, the fastest of three runs per tick so that pauses of a
@@ -239,7 +238,7 @@ Arenas (2026-10-30, 15 s of demo rounds with 4 computer players at skill 3, `?be
 Hockey Rink (level 2) draws like the others, 165 fps, frame time p99 6.2 ms, main thread 7.7-8.1 % (New Green
 Acres 7.1 %, Ancient Egypt 7.5 %). What makes it feel slow is the original's ice: on that arena alone
 (VALUELST 452 = 250 ms) a human player's bomber starts, stops and changes direction 250 ms after the input,
-while it faces the new direction at once; computer players are not delayed (docs/re/extras-levels.md §8.1).
+while it faces the new direction at once; computer players are not delayed (spec: extras-levels §8.1).
 Since then the ice is only for show outside 1997 mode (docs/DIFFERENCES.md §0b; `tests/sim.test.ts` measures
 the first step after a press: 250 ms later with the original's delay, at once without it).
 

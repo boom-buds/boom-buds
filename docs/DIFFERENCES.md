@@ -1,7 +1,7 @@
 # Boom Buds vs. the original game
 
-Boom Buds reproduces Atomic Bomberman (Interplay / Hudson Soft, 1997, `BM95.EXE`) from its own data files
-and from a reverse-engineered specification of the executable (`docs/re/*.md`). The game itself — rounds,
+Boom Buds rebuilds Atomic Bomberman (Interplay / Hudson Soft, 1997) rule by rule, from a written specification
+of the original (spec), and uses the original's pictures, sounds, music and levels. The game itself — rounds,
 pictures, sprites, fonts, palettes, sounds, music, levels, schemes, rules, timings and the screens between
 rounds (draw, results, victory, Gold Bud roulette) — follows the original pixel for pixel, except for the
 Hockey Rink's ice, which is only for show outside 1997 mode (§0b). The menus are new
@@ -65,7 +65,7 @@ button in the top right corner (or Ctrl+M) ends it. It means:
   games; by default there is none, so Enter starts the next round at once), and its pause at the end of a match
   (1 s on the round's last picture; by default the menus come back at once, under a curtain while they are drawn);
 * the original's ice on the Hockey Rink: a person's bomber starts, stops and changes direction 250 ms after
-  the input (VALUELST 452; the computer players are not delayed, docs/re/extras-levels.md §8.1). By default
+  the input (VALUELST 452; the computer players are not delayed, spec: extras-levels §8.1). By default
   the ice is only for show: the delay made the arena feel like lag, more so on a TV, whose picture and
   controllers already add their own. In a network game the host's choice holds for everybody.
 
@@ -120,7 +120,7 @@ Quirks that players can notice and that are kept on purpose: the help viewer's t
 "AWESOME" voice on the 7th, 12th, 17th... pickup, kills can go negative, the level preview using random tiles of all levels for "Random Each Game", the main-menu music
 restarting after every sub-screen, the team gold-player computation, in the hidden campaign mode a
 time-out saying "Campaign unsuccessful!" and then going on to the next stage (and the campaign's scheme and
-level staying the current settings afterwards), and the others listed in `docs/re/*.md`.
+level staying the current settings afterwards), and the others listed in the specification (spec).
 
 ## 4. Network games
 
@@ -159,7 +159,7 @@ level staying the current settings afterwards), and the others listed in `docs/r
 
 ## 5. Computer players
 
-The original's computer player is there, reproduced from the reverse-engineered game (docs/re/ai-original.md:
+The original's computer player is there, rebuilt from the specification (spec: ai-original:
 its eight strategies in their order, its walker search, its random draws and its quirks), and it is the default:
 "AI 0", *Original 1997* in the modern menus. It thinks at the game's nominal 20 frames a second (the original
 thought once per rendered frame) and sees the state as the original did at that moment of a frame. Next to it,
