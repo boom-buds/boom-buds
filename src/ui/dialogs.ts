@@ -90,8 +90,8 @@ export class Dialogs {
   }
 
   /**
-   * win_add: GNW consumes two rand() results for every window it creates, and places it with win_move
-   *, which keeps the window on the screen (the editor's dialogs at y = 400 move up).
+   * win_add: GNW consumes two rand() results for every window it creates, and places it with win_move,
+   * which keeps the window on the screen (the editor's dialogs at y = 400 move up).
    */
   window(x: number, y: number, w: number, h: number): GnwWindow {
     this.ui.rand();

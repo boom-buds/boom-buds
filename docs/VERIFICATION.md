@@ -2,8 +2,6 @@
 
 ## Reference material
 
-* **A written specification of the original game** (spec): its rules, screens, timings and file formats, drawn up
-  before the rebuild and checked against the running game.
 * **408 screenshots of the original game** running windowed (cnc-ddraw) from an unmodified copy, driven
   by scripted keyboard and mouse input injected through a DirectInput proxy, so every shot has a known
   input history (scratchpad `caps/ref`, listed with their inputs in its README).

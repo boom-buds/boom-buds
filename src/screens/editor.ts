@@ -35,7 +35,7 @@ let tileSet = 0;
 /** A touch held this long acts as the right mouse button (touch screens have no second button). */
 const LONG_PRESS_MS = 500;
 
-/** animation frame of a cell type (0 blank, 1 solid, 2 brick) in the current tile set. */
+/** Animation frame of a cell type (0 blank, 1 solid, 2 brick) in the current tile set. */
 function tileFrame(ui: Ui, type: number): number {
   return ui.seqFrame(`tile ${tileSet} ${TILE_NAMES[type] ?? 'blank'}`, 0);
 }
@@ -115,7 +115,7 @@ async function editorMainMenu(g: Game): Promise<void> {
   ui.flushInput();
   for (;;) {
     ui.restore();
-    // the title, centred on the screen
+    // The title, centred on the screen
     ui.printCentered(ui.msg(700), 320, 10, c.white, c.black);
     ui.print(ui.msg(730), ui.value(813), ui.value(810), ui.value(811), c.yellow, c.black);
     for (let i = 0; i < 3; i++) ui.print(ui.msg(731 + i), ui.value(818), ui.value(815), ui.value(816) + ui.value(817) * i, c.white, c.black);
@@ -212,7 +212,7 @@ async function schemeEditor(g: Game, newFile: boolean): Promise<void> {
     const mx = mouse.x, my = mouse.y;
     const buttons = mouse.buttons();
     ui.sprite(mx, my, tileFrame(ui, brick));
-    // the cells and the selected brick are drawn now, under the texts
+    // The cells and the selected brick are drawn now, under the texts
     ui.flushSprites();
     ui.print(ui.fmt(742, st.schemefilename, s.name), 500, 20, 5, c.white, c.black);
     ui.print(ui.fmt(743, s.density), 500, 20, 23, c.white, c.black);

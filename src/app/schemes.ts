@@ -231,7 +231,7 @@ export function powerComments(app: App): (type: number) => string {
   return (i) => app.msg(800 + i);
 }
 
-/** the editor turns a typed file name into "<name up to the first '.'>.sch". */
+/** The editor turns a typed file name into "<name up to the first '.'>.sch". */
 export function schemeFileName(name: string): string {
   const dot = name.indexOf('.');
   return (dot >= 0 ? name.slice(0, dot) : name) + '.sch';

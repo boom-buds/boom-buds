@@ -202,7 +202,7 @@ export interface MatchOptions {
   forbidden: number[];
 }
 
-/** Campaign alien (the original's alien record). */
+/** Campaign alien (0x98 bytes in the original). */
 export interface Alien {
   active: number;
   /** 1 rover, 2 ghost */

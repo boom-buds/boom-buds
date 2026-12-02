@@ -389,7 +389,7 @@ export class GnwWindow {
   }
 }
 
-/** GNW's default mouse cursor (8x8 at ): 1 = outline (colorTable[0x2108] = 142), F = fill (72). */
+/** GNW's default mouse cursor (8x8): 1 = outline (colorTable[0x2108] = 142), F = fill (72). */
 const CURSOR_ROWS = ['1111111.', '1FFFFF1.', '1FFFF11.', '1FFFF11.', '1FFFFF11', '1F11FFF1', '11111FF1', '....1111'];
 
 /** Shared GNW resources (font, colours, WINZ picture, mouse cursor). */
