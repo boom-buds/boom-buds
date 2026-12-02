@@ -1,4 +1,4 @@
-// you.c: players — spawning, input processing, movement, animations, bomb actions, death
+// Players — spawning, input processing, movement, animations, bomb actions, death
 // (spec: player).
 
 import { W, H, REF, DX, DY, MAX_PLAYERS, type GameState, type Player } from './types.ts';
@@ -39,7 +39,7 @@ export function newPlayer(index: number): Player {
   };
 }
 
-/** player_at_cell @0x421cb5: first alive, non-dying player whose anchor cell matches. */
+/** player_at_cell: first alive, non-dying player whose anchor cell matches. */
 export function playerAtCell(s: GameState, cx: number, cy: number): number {
   for (let i = 0; i < MAX_PLAYERS; i++) {
     const p = s.players[i];
@@ -48,7 +48,7 @@ export function playerAtCell(s: GameState, cx: number, cy: number): number {
   return -1;
 }
 
-/** player_at_cell_local @0x421d3f: same, excluding network players. */
+/** player_at_cell_local: same, excluding network players. */
 export function playerAtCellLocal(s: GameState, cx: number, cy: number): number {
   for (let i = 0; i < MAX_PLAYERS; i++) {
     const p = s.players[i];
@@ -57,7 +57,7 @@ export function playerAtCellLocal(s: GameState, cx: number, cy: number): number 
   return -1;
 }
 
-/** no_player_within @0x422351: false if any of the 10 slots (even unused) is within Manhattan distance r. */
+/** no_player_within: false if any of the 10 slots (even unused) is within Manhattan distance r. */
 export function noPlayerWithin(s: GameState, cx: number, cy: number, r: number): boolean {
   for (const p of s.players) {
     if (Math.abs(cx - pxToCx(p.x)) + Math.abs(cy - pyToCy(p.y)) <= r) return false;
@@ -65,13 +65,13 @@ export function noPlayerWithin(s: GameState, cx: number, cy: number, r: number):
   return true;
 }
 
-/** players_alive_count @0x421969 (value latched by the previous players loop). */
+/** players_alive_count (value latched by the previous players loop). */
 export function playersAliveCount(s: GameState): number {
   if (s.pl.campaign) return 2;
   return s.opts.teamPlay ? s.pl.teamsAliveLatched : s.pl.aliveLatched;
 }
 
-/** players_round_start @0x4214bc */
+/** players_round_start */
 export function playersRoundStart(s: GameState): void {
   for (let i = 0; i < MAX_PLAYERS; i++) {
     const hist = s.pl.inputHistory[i];
@@ -117,7 +117,7 @@ export function playersRoundStart(s: GameState): void {
   s.pl.trueColoursMs = val(s, 32) * REF;
 }
 
-/** players_match_start @0x421793: scores reset and random start shuffle. */
+/** players_match_start: scores reset and random start shuffle. */
 export function playersMatchStart(s: GameState, randomStart: boolean): void {
   s.pl.kfacePlayer = -1;
   for (const p of s.players) {
@@ -136,7 +136,7 @@ export function playersMatchStart(s: GameState, randomStart: boolean): void {
   }
 }
 
-/** map_clear_start_area @0x42583b */
+/** map_clear_start_area */
 /** clear_start_area: the cell and its 4 non-solid neighbours become blank (power-ups are moved away). */
 export function mapClearStartArea(s: GameState, x: number, y: number): void {
   const set = (cx: number, cy: number, v: number) => mapSet(s, cx, cy, v);
@@ -147,7 +147,7 @@ export function mapClearStartArea(s: GameState, x: number, y: number): void {
   if (mapGet(s, x - 1, y) !== MAP_SOLID) mapClearCellKeepPower(s, x - 1, y, 0, set);
 }
 
-/** player_death_start @0x41dcb2 (alias player_kill). */
+/** player_death_start (alias player_kill). */
 function playerDeathStart(s: GameState, ctx: FrameCtx, p: Player, killer: number): void {
   if (p.invulnMs !== 0 || p.dying) return;
   if (killer >= 0 && killer < 10) {
@@ -169,7 +169,7 @@ function playerDeathStart(s: GameState, ctx: FrameCtx, p: Player, killer: number
   ctx.event('death', p.index, killer);
 }
 
-/** player_kill_attempt @0x41de63 (old name player_net_death). Returns 1 when the caller must run the dying code. */
+/** player_kill_attempt (old name player_net_death). Returns 1 when the caller must run the dying code. */
 export function playerKillAttempt(s: GameState, ctx: FrameCtx, p: Player, killer: number): number {
   if (p.ctrl === CTRL_NET) return 0;
   if (p.anim === A_TRAMPOLINE || p.anim === A_WARP_OUT || p.anim === A_WARP_IN) return 0;
@@ -180,7 +180,7 @@ export function playerKillAttempt(s: GameState, ctx: FrameCtx, p: Player, killer
   return 1;
 }
 
-/** player_bomb_hit_head @0x421f7e (local games only in the original; the remake applies it in netplay too). */
+/** player_bomb_hit_head (local games only in the original; the remake applies it in netplay too). */
 export function playerBombHitHead(s: GameState, ctx: FrameCtx, pi: number): void {
   const p = s.players[pi];
   void ctx;
@@ -209,7 +209,7 @@ function readInput(s: GameState, p: Player, bits: number): void {
   if (last >= 0) p.wantDir = last;
 }
 
-/** player_move_step @0x41ec84: returns 1 if the player died. */
+/** player_move_step: returns 1 if the player died. */
 function playerMoveStep(s: GameState, ctx: FrameCtx, p: Player): number {
   while (p.accum > 0) {
     p.stepDx = 0;
@@ -360,7 +360,7 @@ function playerDying(s: GameState, ctx: FrameCtx, p: Player): void {
   }
 }
 
-/** player_update @0x41f29b */
+/** player_update */
 function playerUpdate(s: GameState, ctx: FrameCtx, p: Player, inputBits: number): void {
   const dt = ctx.dt;
   if (p.ctrl === CTRL_OFF) return;
@@ -669,7 +669,7 @@ function playerBombActions(s: GameState, ctx: FrameCtx, p: Player): void {
   if (p.btn2 && !p.btn2Prev) {
     if (p.counts[3]) bombsStopKicked(s, p.id);
     if (p.counts[5] && !p.btn1) {
-      // player_punch_bomb @0x424a50: always returns 1
+      // player_punch_bomb: always returns 1
       const b = bombAtCell(s, pxToCx(p.x) + DX[p.dir], pyToCy(p.y) + DY[p.dir]);
       if (b >= 0) {
         const bs = s.bombs[b].state;
@@ -724,7 +724,7 @@ function playerBombActions(s: GameState, ctx: FrameCtx, p: Player): void {
   }
 }
 
-/** players_update_all @0x420f07 */
+/** players_update_all */
 export function playersUpdate(s: GameState, ctx: FrameCtx, inputs: Uint8Array): void {
   const dt = ctx.dt;
   const pl = s.pl;

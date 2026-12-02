@@ -79,7 +79,7 @@ function endSession(g: Game): void {
   g.ui.netMode = 0;
 }
 
-/** net_start_game_screen (0x42b0ce): host a game and wait for up to 4 clients. */
+/** net_start_game_screen: host a game and wait for up to 4 clients. */
 export async function netStartGameScreen(g: Game): Promise<void> {
   const ui = g.ui;
   const net = await netConnect(g);
@@ -143,7 +143,7 @@ export async function netStartGameScreen(g: Game): Promise<void> {
   }
 }
 
-/** net_join_game_screen (0x42b47d): ask for the room code and join that game. */
+/** net_join_game_screen: ask for the room code and join that game. */
 export async function netJoinGameScreen(g: Game): Promise<void> {
   const ui = g.ui;
   const net = await netConnect(g);

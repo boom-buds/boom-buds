@@ -1,4 +1,4 @@
-// bombs.c: bomb objects, fuse, kick/slide, punch/flight, hold/throw, explosion and chain reactions
+// Bomb objects, fuse, kick/slide, punch/flight, hold/throw, explosion and chain reactions
 // (spec: bombs).
 
 import { W, H, REF, DX, DY, MAX_BOMBS, BombState, BombType, type GameState, type Bomb } from './types.ts';
@@ -44,7 +44,7 @@ export function bombAtCell(s: GameState, cx: number, cy: number): number {
   return -1;
 }
 
-/** cell_free_for_bomb @0x41e5c3: no bomb there and the map cell is blank. */
+/** cell_free_for_bomb: no bomb there and the map cell is blank. */
 export function cellFreeForBomb(s: GameState, cx: number, cy: number): boolean {
   return bombAtCell(s, cx, cy) < 0 && mapGet(s, cx, cy) === MAP_BLANK;
 }
@@ -64,7 +64,7 @@ export function bombDudScheduleNext(s: GameState): void {
   s.nextDudTime = Math.floor(s.nowMs / 1000) + val(s, 320) + (rand(s.rng) % Math.max(val(s, 321), 1));
 }
 
-/** bomb_create @0x422ede */
+/** bomb_create */
 export function bombCreate(s: GameState, cx: number, cy: number, type: number, colour: number, owner: number, flame: number, fuseFrames: number, delayFrames: number): number {
   s.stats.bombsDropped++;
   let slot = -1;
@@ -91,7 +91,7 @@ export function bombCreate(s: GameState, cx: number, cy: number, type: number, c
   return slot;
 }
 
-/** bomb_slide_cell_passable @0x4230a5 */
+/** bomb_slide_cell_passable */
 function bombSlideCellPassable(s: GameState, cx: number, cy: number): boolean {
   if (bombAtCell(s, cx, cy) >= 0) return false;
   if (playerAtCell(s, cx, cy) >= 0) return false;
@@ -102,7 +102,7 @@ function bombSlideCellPassable(s: GameState, cx: number, cy: number): boolean {
   return mapGet(s, cx, cy) === MAP_BLANK;
 }
 
-/** bomb_kick @0x42464b (local games: bomb_kick_request goes straight here). */
+/** bomb_kick (local games: bomb_kick_request goes straight here). */
 export function bombKick(s: GameState, ctx: FrameCtx, i: number, dir: number): void {
   const b = s.bombs[i];
   if (b.state !== BombState.REST && b.state !== BombState.SLIDING) return;
@@ -124,7 +124,7 @@ export function bombsStopKicked(s: GameState, owner: number): void {
   }
 }
 
-/** bomb_punch @0x4248c6 (accepted for REST, SLIDING and HELD bombs). */
+/** bomb_punch (accepted for REST, SLIDING and HELD bombs). */
 export function bombPunch(s: GameState, i: number, dir: number): void {
   const b = s.bombs[i];
   if (b.state !== BombState.REST && b.state !== BombState.SLIDING && b.state !== BombState.HELD) return;
@@ -156,7 +156,7 @@ export function bombGrab(s: GameState, ctx: FrameCtx, i: number, playerIdx: numb
   ctx.sound(170, p.x);
 }
 
-/** bombs_trigger_oldest @0x424b41: one trigger bomb per press. */
+/** bombs_trigger_oldest: one trigger bomb per press. */
 export function bombsTriggerOldest(s: GameState, owner: number): void {
   let best = -1;
   for (let i = 0; i < MAX_BOMBS; i++) {
@@ -169,7 +169,7 @@ export function bombsTriggerOldest(s: GameState, owner: number): void {
   if (best >= 0) bombExplodeListAdd(s, best, 0);
 }
 
-/** bombs_untrigger @0x424c47 */
+/** bombs_untrigger */
 export function bombsUntrigger(s: GameState, owner: number): void {
   for (const b of s.bombs) {
     if (b.active && b.owner === owner && b.type === BombType.TRIGGER) {
@@ -183,7 +183,7 @@ export function bombDestroy(s: GameState, i: number): void {
   s.bombs[i].active = 0;
 }
 
-/** explode(b): inline in bombs_update @0x423f49 */
+/** explode(b): inline in bombs_update */
 function bombExplode(s: GameState, ctx: FrameCtx, i: number): void {
   const b = s.bombs[i];
   b.active = 0;
@@ -322,7 +322,7 @@ function flyingSteps(s: GameState, ctx: FrameCtx, i: number): void {
   }
 }
 
-/** bombs_update(heldPass) @0x42331c */
+/** bombs_update(heldPass) */
 export function bombsUpdate(s: GameState, ctx: FrameCtx, heldPass: boolean): void {
   const dt = ctx.dt;
   if (s.bombsLastFrame !== s.frameCounter) {

@@ -149,7 +149,7 @@ export interface Sparkle {
   state: number;
 }
 
-/** you.c globals */
+/** player globals */
 export interface PlayersGlobal {
   /** 10 players x 30 entries x {age, dir} */
   inputHistory: number[][];
@@ -202,7 +202,7 @@ export interface MatchOptions {
   forbidden: number[];
 }
 
-/** Campaign alien (aliens.c record, 0x98 bytes in the original). */
+/** Campaign alien (the original's alien record). */
 export interface Alien {
   active: number;
   /** 1 rover, 2 ghost */

@@ -37,7 +37,7 @@ export function playtimeString(g: Game, t: number): string {
   return t === 1001 ? g.ui.msg(280) : g.ui.fmt(281, Math.trunc(t / 60), t % 60);
 }
 
-/** settings_playtime_step (0x4076fe) */
+/** settings_playtime_step */
 function playtimeStep(g: Game, dir: number): void {
   const st = g.settings;
   let i = PLAYTIMES.indexOf(st.playtime);
@@ -78,7 +78,7 @@ function rowText(g: Game, i: number): string {
   }
 }
 
-/** settings_screen (0x4080dc) */
+/** settings_screen */
 export async function settingsScreen(g: Game): Promise<void> {
   const ui = g.ui;
   const st = g.settings;
@@ -189,7 +189,7 @@ export async function settingsScreen(g: Game): Promise<void> {
   }
 }
 
-/** options_choose_scheme (0x407582) */
+/** options_choose_scheme */
 async function chooseScheme(g: Game): Promise<void> {
   const ui = g.ui;
   const schemes = allSchemes(g.app);
@@ -204,7 +204,7 @@ async function chooseScheme(g: Game): Promise<void> {
   if (i >= 0) g.settings.schemefilename = items[i].split(':')[0].toUpperCase();
 }
 
-/** settings_modem_dialogs (0x40798b): kept for completeness (the web version has no modem play). */
+/** settings_modem_dialogs: kept for completeness (the web version has no modem play). */
 async function modemDialogs(g: Game): Promise<void> {
   const ui = g.ui;
   const st = g.settings;
@@ -227,7 +227,7 @@ const RETRO_PROTOCOL: Record<number, [string, string]> = {
 };
 
 /**
- * settings_choose_protocol (0x407f4f): only V1110 (4) entries are shown. Boom Buds adds "Internet" at the
+ * settings_choose_protocol: only V1110 (4) entries are shown. Boom Buds adds "Internet" at the
  * top (setting 4), which is how it always connects; the original choices are kept, with a wink.
  */
 async function chooseProtocol(g: Game): Promise<void> {
@@ -242,7 +242,7 @@ async function chooseProtocol(g: Game): Promise<void> {
   }
 }
 
-/** settings_memory_model (0x407fee): the change takes effect after a restart (the page reloads). */
+/** settings_memory_model: the change takes effect after a restart (the page reloads). */
 async function memoryModel(g: Game): Promise<void> {
   const ui = g.ui;
   const st = g.settings;
@@ -261,7 +261,7 @@ async function memoryModel(g: Game): Promise<void> {
 }
 
 /**
- * keydefs_screen (0x407b9d): layouts KEY 0 / KEY 1, rebinding through mouse clicks on the buttons. In Boom Buds
+ * keydefs_screen: layouts KEY 0 / KEY 1, rebinding through mouse clicks on the buttons. In Boom Buds
  * they are the keyboard sets "Keyboard right" and "Keyboard left" of the modern menus (src/app/controls.ts),
  * so a change here shows there and the other way round.
  */
@@ -321,7 +321,7 @@ async function keydefsScreen(g: Game): Promise<void> {
   }
 }
 
-/** keydefs_capture_key (0x407ad9): returns the highest scan code held at the first poll with a key down. */
+/** keydefs_capture_key: returns the highest scan code held at the first poll with a key down. */
 async function captureKey(g: Game, label: string): Promise<number> {
   const ui = g.ui;
   const input = g.app.input;

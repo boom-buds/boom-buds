@@ -119,7 +119,7 @@ export class WinBuf {
   }
 
   /**
-   * draw_line (0x4421a0): a horizontal line covers x1 .. x2-1 (the right end is not drawn), a vertical one
+   * draw_line: a horizontal line covers x1 .. x2-1 (the right end is not drawn), a vertical one
    * y1 .. y2 inclusive.
    */
   line(x1: number, y1: number, x2: number, y2: number, c: number): void {
@@ -171,7 +171,7 @@ export class WinBuf {
   }
 
   /**
-   * text_to_buf (0x431f70): `s` at (x, y) within `maxw` pixels (whole glyphs), colour = low byte of `color`;
+   * text_to_buf: `s` at (x, y) within `maxw` pixels (whole glyphs), colour = low byte of `color`;
    * TEXT_SHADOW first draws the whole string at (+1,+1) in colorTable[0] (255).
    */
   text(font: CpuFont, s: string, maxw: number, x: number, y: number, color: number, colors: GnwColors): void {
@@ -221,7 +221,7 @@ export class WinBuf {
     this.blit(src.px, src.w, 0, 0, src.w, src.h, dx, dy, transparent);
   }
 
-  /** window_fill_winz (0x41726b): nine-slice of WINZ.PCX (72x72, 24x24 tiles), all opaque copies. */
+  /** window_fill_winz: nine-slice of WINZ.PCX (72x72, 24x24 tiles), all opaque copies. */
   fillWinz(winz: ScreenImage): void {
     const W = this.w, H = this.h;
     const tw = Math.trunc(winz.w / 3), th = Math.trunc(winz.h / 3);
@@ -389,7 +389,7 @@ export class GnwWindow {
   }
 }
 
-/** GNW's default mouse cursor (8x8 at 0x45c310): 1 = outline (colorTable[0x2108] = 142), F = fill (72). */
+/** GNW's default mouse cursor (8x8 at ): 1 = outline (colorTable[0x2108] = 142), F = fill (72). */
 const CURSOR_ROWS = ['1111111.', '1FFFFF1.', '1FFFF11.', '1FFFF11.', '1FFFFF11', '1F11FFF1', '11111FF1', '....1111'];
 
 /** Shared GNW resources (font, colours, WINZ picture, mouse cursor). */
@@ -435,7 +435,7 @@ export class Gnw {
     return new GnwWindow(x, y, w, h, this.colors.wcolor[0]);
   }
 
-  /** win_border (0x43ca60): 5-px lightened rim, black frame, raised outer bevel, sunken inner bevel. */
+  /** win_border: 5-px lightened rim, black frame, raised outer bevel, sunken inner bevel. */
   border(win: GnwWindow): void {
     const c = this.colors;
     const b = win.buf;

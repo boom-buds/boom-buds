@@ -1,4 +1,4 @@
-// flame.c: one flame per cell, newest overwrites; 500 ms lifetime; brick disintegration
+// One flame per cell, newest overwrites; 500 ms lifetime; brick disintegration
 // (spec: flames-map-powerups §2).
 
 import { W, H, REF, type GameState } from './types.ts';
@@ -32,7 +32,7 @@ export function flameKill(s: GameState, idx: number): void {
   s.flames[idx].state = 0;
 }
 
-/** flame_update_draw @0x426d06 */
+/** flame_update_draw */
 export function flamesUpdate(s: GameState, ctx: FrameCtx): void {
   const dt = ctx.dt;
   const v10 = s.opts.values[10];

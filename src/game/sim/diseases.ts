@@ -12,14 +12,14 @@ function val(s: GameState, id: number): number {
   return s.opts.values[id] ?? 0;
 }
 
-/** player_cure_diseases @0x41df4c */
+/** player_cure_diseases */
 export function playerCureDiseases(_s: GameState, p: Player): void {
   p.diseaseMs = 0;
   p.diseaseLen = 0;
   for (let i = 0; i < 14; i++) p.disease[i] = 0;
 }
 
-/** player_give_disease @0x41dfb6 */
+/** player_give_disease */
 export function playerGiveDisease(s: GameState, ctx: FrameCtx, p: Player, sound: number): void {
   if (p.ctrl === 4) return;
   let d = 0;

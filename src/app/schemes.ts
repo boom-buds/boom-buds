@@ -1,5 +1,5 @@
-// Scheme files (DATA\SCHEMES\*.SCH): the original's text format, read like scheme_parse (0x403eee) and
-// written like the level editor's scheme_save (0x403c16), plus the browser's stand-in for the scheme
+// Scheme files (DATA\SCHEMES\*.SCH): the original's text format, read like scheme_parse and
+// written like the level editor's scheme_save, plus the browser's stand-in for the scheme
 // directory: schemes made or changed with the level editor live in localStorage and override the shipped
 // ones with the same file name. spec: match-flow §4.1, spec: screens §19.
 
@@ -19,7 +19,7 @@ export const CELL_BRICK = 2;
 
 const STORE_KEY = 'boombuds.schemes.v1';
 
-/** scheme_basic_grid's rows (0x458406 even rows, 0x4583f6 odd rows) and name (0x4583e3) */
+/** scheme_basic_grid's rows (even and odd) and name */
 const ROW_EVEN = ':::::::::::::::';
 const ROW_ODD = ':#:#:#:#:#:#:#:';
 const BASIC_NAME = 'Basic grid pattern';
@@ -52,7 +52,7 @@ function emptyPowerups(): Scheme['powerups'] {
 }
 
 /**
- * scheme_basic_grid (0x4049c0): name "Basic grid pattern", density 90, bricks everywhere with solid
+ * scheme_basic_grid: name "Basic grid pattern", density 90, bricks everywhere with solid
  * blocks on odd rows and columns, the VALUELST start positions with teams alternating 0/1, empty
  * power-up table.
  */
@@ -78,14 +78,14 @@ export function resetToBasicGrid(s: Scheme, values: Values): void {
   s.powerups = b.powerups;
 }
 
-/** scheme_get_cell (0x404852): ':' brick, '#' solid, anything else blank; outside the field = solid. */
+/** scheme_get_cell: ':' brick, '#' solid, anything else blank; outside the field = solid. */
 export function schemeCell(s: Scheme, x: number, y: number): number {
   if (x < 0 || x >= SCHEME_W || y < 0 || y >= SCHEME_H) return CELL_SOLID;
   const ch = (s.rows[y] ?? '')[x];
   return ch === ':' ? CELL_BRICK : ch === '#' ? CELL_SOLID : CELL_BLANK;
 }
 
-/** scheme_set_cell (0x4048eb): cells outside the field are ignored. */
+/** scheme_set_cell: cells outside the field are ignored. */
 export function setSchemeCell(s: Scheme, x: number, y: number, type: number): void {
   if (x < 0 || x >= SCHEME_W || y < 0 || y >= SCHEME_H) return;
   const ch = type === CELL_SOLID ? '#' : type === CELL_BRICK ? ':' : '.';
@@ -106,7 +106,7 @@ function fgetsLines(text: string): string[] {
 }
 
 /**
- * scheme_parse (0x403eee) applied to the text of a scheme file. Starts from the basic grid, then:
+ * scheme_parse applied to the text of a scheme file. Starts from the basic grid, then:
  * `-V,n` (warning 725/726 unless 2), `-N,name` (up to the next comma), `-B,density` (not clamped),
  * `-R,row,15 cells` (warning 725/726 per row when the version is not 2; 750 when malformed),
  * `-S,player,x,y[,team]` (negative coordinates wrapped, x > 15 -> 14, y > 11 -> 10; team kept from the
@@ -193,7 +193,7 @@ export function parseSchemeText(file: string, text: string, values: Values, warn
 const HEADER = '; NOTE! This is a Boom Buds Scheme File.';
 
 /**
- * scheme_save (0x403c16): the file the editor writes ("wt": every line ends in CR LF). `powerComment(i)`
+ * scheme_save: the file the editor writes ("wt": every line ends in CR LF). `powerComment(i)`
  * is the text after the last field of the -P lines (msgs 800..812); it is ignored when reading.
  */
 export function serializeScheme(s: Scheme, powerComment: (type: number) => string): string {
@@ -231,7 +231,7 @@ export function powerComments(app: App): (type: number) => string {
   return (i) => app.msg(800 + i);
 }
 
-/** 0x40497c: the editor turns a typed file name into "<name up to the first '.'>.sch". */
+/** the editor turns a typed file name into "<name up to the first '.'>.sch". */
 export function schemeFileName(name: string): string {
   const dot = name.indexOf('.');
   return (dot >= 0 ? name.slice(0, dot) : name) + '.sch';

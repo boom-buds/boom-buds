@@ -98,7 +98,7 @@ export class Session {
     for (const s of this.slots) s.owner = 0;
   }
 
-  /** players_assign_default_inputs (0x42123f) */
+  /** players_assign_default_inputs */
   assignDefaults(joysticks: number, assignKeyboard: boolean): void {
     let j = 0;
     let keyAssigned = false;

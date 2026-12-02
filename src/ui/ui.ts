@@ -1,5 +1,5 @@
 // Screen toolkit shared by every menu screen: background buffer, text, the sprite queue, the blinking
-// cursor, UI sounds and the per-iteration menu key, mirroring the original's graf.c helpers and
+// cursor, UI sounds and the per-iteration menu key, mirroring the original's drawing helpers and
 // input_get_menu_key (spec: screens §0).
 //
 // A menu loop looks exactly like the original:
@@ -178,7 +178,7 @@ export class Ui {
     return this.gfx.seqList[this.gfx.seq(name)].length;
   }
 
-  /** graf_cursor (0x413bd6): the bomber dude that blinks every 2-3 seconds. */
+  /** graf_cursor: the bomber dude that blinks every 2-3 seconds. */
   cursor(x: number, y: number): void {
     const now = Math.floor(Date.now() / 1000);
     if (now >= this.cursorNext) {
@@ -191,7 +191,7 @@ export class Ui {
     this.sprite(x, y, this.seqFrame('cursor1', this.cursorState));
   }
 
-  /** draw_press_f1_help (0x413fb9) */
+  /** draw_press_f1_help */
   pressF1(): void {
     this.printCentered(this.msg(330), this.value(790), this.value(791), this.col.cyan, this.col.black);
   }

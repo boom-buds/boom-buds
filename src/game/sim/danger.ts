@@ -1,4 +1,4 @@
-// The original AI danger map (bombs.c danger_get/danger_set_max): cleared every frame, raised by bombs
+// The original AI danger map (danger_get/danger_set_max): cleared every frame, raised by bombs
 // (fuse_elapsed + 100), flames (1000) and the enclosement look-ahead.
 
 import { W, type GameState } from './types.ts';

@@ -1,4 +1,4 @@
-// map.c: grid helpers, generation from a scheme and start-area clearing (spec: flames-map-powerups §1).
+// Grid helpers, generation from a scheme and start-area clearing (spec: flames-map-powerups §1).
 
 import { W, H, type GameState } from './types.ts';
 import { rand } from './rng.ts';
@@ -74,7 +74,7 @@ export function mapDrawCellAs(s: GameState, cx: number, cy: number, v: number): 
 }
 
 /**
- * map_generate @0x4260f5: scheme cells, bricks kept when rand()%100 < density.
+ * map_generate: scheme cells, bricks kept when rand()%100 < density.
  * `rows` are the scheme rows ('#' solid, ':' brick, else blank).
  */
 export function mapGenerate(s: GameState, rows: string[], density: number): void {

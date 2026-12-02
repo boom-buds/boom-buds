@@ -267,7 +267,7 @@ export class Game {
     return this.app.input.gamepads()[j]?.id ?? '';
   }
 
-  /** confirm_exit (0x412987): returns true when the player confirmed. */
+  /** confirm_exit: returns true when the player confirmed. */
   async confirmExit(): Promise<boolean> {
     const ui = this.ui;
     ui.mouseShow();
@@ -296,7 +296,7 @@ export class Game {
     }
   }
 
-  /** debug_info_window (Alt-D, 0x413d45) */
+  /** debug_info_window (Alt-D) */
   async debugWindow(): Promise<void> {
     const ui = this.ui;
     const g = this.gnw;

@@ -1,4 +1,4 @@
-// AI 0: the original game's computer player (ai.c / search.c), rebuilt as it played
+// AI 0: the original game's computer player, rebuilt as it played
 // (section numbers below refer to the specification, spec: ai-original).
 //
 // What it does (§11): it never stands in or walks into a marked blast line, bombs bricks it touches and
@@ -58,11 +58,11 @@ const V_BRICK_CHANCE = 915;
 const V_POWER_PASSES = 920;
 /** maxIter of the flee, safest-cell and chase searches (hard-coded) */
 const SEARCH_ITERS = 20;
-/** walker pool of search_init (0x409264) */
+/** walker pool of search_init */
 const WALKERS = 100;
 /** chase and power-up time limit: 10 reference frames (500 ms) */
 const CHASE_MS = 10 * REF;
-/** attack offsets ODX / ODY (0x45bab0 / 0x45ba9c): west, north, own cell, south, east */
+/** attack offsets ODX / ODY: west, north, own cell, south, east */
 const ODX = [-1, 0, 0, 0, 1];
 const ODY = [0, -1, 0, 1, 0];
 /** goal tests of the three searches (§4.4) */
@@ -75,7 +75,7 @@ function val(s: GameState, id: number): number {
 }
 
 /**
- * Would the player code read this player's input in the coming step (player_update @0x41f29b, §1.1)? The
+ * Would the player code read this player's input in the coming step (player_update, §1.1)? The
  * original only calls ai_think then. The round-start freeze is counted down at the start of the players update
  * and tested after that.
  */
@@ -111,7 +111,7 @@ export class OriginalAi implements AiPlayer {
   readonly hz: number;
   private rng: RngState;
 
-  // ai_state (§9.1), zeroed at every round start by ai_round_reset (0x40a140). Only personality 0 exists.
+  // ai_state (§9.1), zeroed at every round start by ai_round_reset. Only personality 0 exists.
   private flee = 0;
   private fleeX = 0;
   private fleeY = 0;
@@ -145,7 +145,7 @@ export class OriginalAi implements AiPlayer {
   private bombCell = new Int16Array(NC);
   private blocked = new Uint8Array(NC);
   private danger = new Int32Array(NC);
-  // search.c: visited grid and walker pool {active, x, y, first, dir, state} (§4.2)
+  // the search: visited grid and walker pool {active, x, y, first, dir, state} (§4.2)
   private visited = new Uint8Array(NC);
   private wActive = new Uint8Array(WALKERS);
   private wX = new Int8Array(WALKERS);
@@ -226,7 +226,7 @@ export class OriginalAi implements AiPlayer {
     return bits;
   }
 
-  /** ai_think (0x40a1c6, §2) */
+  /** ai_think (§2) */
   private aiThink(s: GameState, p: Player, index: number): void {
     rand(this.rng); // free(malloc(rand() % 1000 + 100)): debug heap exercise, no effect
     this.buildView(s);
@@ -239,7 +239,7 @@ export class OriginalAi implements AiPlayer {
     this.cy = pyToCy(p.y);
     // (the original stops with a fatal "player %u offscreen" error here; the bot just stands still)
     if (p.x < 0 || p.y < 0 || this.cx < 0 || this.cy < 0) return;
-    // strategy table of personality 0 (g_ai_strategies_p0, 0x45ba78): the first that returns true ends the think
+    // strategy table of personality 0 (g_ai_strategies_p0): the first that returns true ends the think
     void (this.grabThrow() || this.punch() || this.fleeDanger() || this.blastBricks() || this.attack(index) ||
       this.goForPowerup() || this.chasePlayer(index) || this.wander());
     rand(this.rng); // the second debug malloc
@@ -263,7 +263,7 @@ export class OriginalAi implements AiPlayer {
   // what the bot sees
 
   /**
-   * bomb_at per cell, ai_blocked_rebuild (0x4090e7: solid, brick or bomb) and the danger map as the original
+   * bomb_at per cell, ai_blocked_rebuild (solid, brick or bomb) and the danger map as the original
    * builds it each frame (§3.1): every bomb without a holder marks its cell and blast lines with fuse elapsed +
    * 100 (lines stop before walls, bricks and bombs and after a power-up), every live flame but burning bricks
    * 1000, and the enclosement the next V910 spiral positions with 250, 240, ... 110 (the cell the next block
@@ -319,30 +319,30 @@ export class OriginalAi implements AiPlayer {
     }
   }
 
-  /** danger_raise (0x424dfe) */
+  /** danger_raise */
   private raise(x: number, y: number, v: number): void {
     if (!inBounds(x, y)) return;
     const c = y * W + x;
     if (this.danger[c] < v) this.danger[c] = v;
   }
 
-  /** danger_get (0x424d37): 0 outside the field */
+  /** danger_get: 0 outside the field */
   private dangerAt(x: number, y: number): number {
     return inBounds(x, y) ? this.danger[y * W + x] : 0;
   }
 
-  /** bomb_at (0x422e48): resting, sliding or dud bomb in the cell (not flying or held), -1 none */
+  /** bomb_at: resting, sliding or dud bomb in the cell (not flying or held), -1 none */
   private bombAt(x: number, y: number): number {
     return inBounds(x, y) ? this.bombCell[y * W + x] : -1;
   }
 
-  /** ai_cell_free_and_safe (0x40a59d) */
+  /** ai_cell_free_and_safe */
   private freeAndSafe(x: number, y: number): boolean {
     const s = this.s!;
     return this.bombAt(x, y) < 0 && mapGet(s, x, y) === MAP_BLANK && flameAt(s, x, y) < 0 && this.dangerAt(x, y) === 0;
   }
 
-  /** bomb_cell_free_ai (0x423188): the drop test of the player code, not an escape check */
+  /** bomb_cell_free_ai: the drop test of the player code, not an escape check */
   private canDropHere(x: number, y: number): boolean {
     const s = this.s!;
     if (this.bombAt(x, y) >= 0) return false;
@@ -351,7 +351,7 @@ export class OriginalAi implements AiPlayer {
     return mapGet(s, x, y) === MAP_BLANK;
   }
 
-  /** player_at (0x421cb5) with the bot's own slot hidden (attack clears its state around the call) */
+  /** player_at with the bot's own slot hidden (attack clears its state around the call) */
   private playerAt(x: number, y: number, self: number): number {
     const s = this.s!;
     for (let i = 0; i < MAX_PLAYERS; i++) {
@@ -361,7 +361,7 @@ export class OriginalAi implements AiPlayer {
     return -1;
   }
 
-  /** ai_cancel_dir_if_flame (0x40a76e): never step into a flame */
+  /** ai_cancel_dir_if_flame: never step into a flame */
   private cancelIfFlame(): void {
     const d = this.dirIn;
     if (d >= 0 && d <= 3 && flameAt(this.s!, this.cx + DX[d], this.cy + DY[d]) >= 0) {
@@ -372,7 +372,7 @@ export class OriginalAi implements AiPlayer {
   }
 
   // -------------------------------------------------------------------------------------------------------
-  // search.c (§4)
+  // the search (§4)
 
   private vget(x: number, y: number): number {
     return x < 0 || y < 0 || x >= W || y >= H ? 1 : this.visited[y * W + x];
@@ -382,7 +382,7 @@ export class OriginalAi implements AiPlayer {
     if (x >= 0 && y >= 0 && x < W && y < H) this.visited[y * W + x] = v;
   }
 
-  /** search_walker_alloc (0x4091c9): the first free slot (slots freed in this pass are reused at once), -1 none */
+  /** search_walker_alloc: the first free slot (slots freed in this pass are reused at once), -1 none */
   private alloc(): number {
     for (let i = 0; i < WALKERS; i++) if (!this.wActive[i]) return i;
     return -1;
@@ -408,8 +408,8 @@ export class OriginalAi implements AiPlayer {
   }
 
   /**
-   * The walker flood fill shared by search_path (0x4092a1, goal: the cell (tx, ty)), search_safest (0x40970b,
-   * goal: a cell without danger, else the lowest danger seen) and search_powerup (0x409c1f, goal: any power-up),
+   * The walker flood fill shared by search_path (goal: the cell (tx, ty)), search_safest
+   * (goal: a cell without danger, else the lowest danger seen) and search_powerup (goal: any power-up),
    * §4.3, including the slot order, the reuse of freed slots, the "state 2" rule and the random side order: it is
    * not an exact breadth-first search and the order decides which first step wins. Blocked cells (walls, bricks,
    * bombs) are never entered; players, flames, danger and extras are ignored. Returns the first step + 1 (0 =
@@ -512,7 +512,7 @@ export class OriginalAi implements AiPlayer {
   // -------------------------------------------------------------------------------------------------------
   // the strategies (§5), in priority order
 
-  /** 5.1 grab and throw (0x40bd44) */
+  /** 5.1 grab and throw */
   private grabThrow(): boolean {
     const p = this.p!;
     if (!p.counts[P_GRAB]) return false;
@@ -532,7 +532,7 @@ export class OriginalAi implements AiPlayer {
     return false;
   }
 
-  /** 5.2 punch (0x40be02): any bomb next to it, 1 in 4 */
+  /** 5.2 punch: any bomb next to it, 1 in 4 */
   private punch(): boolean {
     if (!this.p!.counts[P_PUNCH]) return false;
     if (rand(this.rng) % 4 !== 0) return false;
@@ -547,7 +547,7 @@ export class OriginalAi implements AiPlayer {
     return false;
   }
 
-  /** 5.3 flee from danger (0x40b20f), with the trigger detonation */
+  /** 5.3 flee from danger, with the trigger detonation */
   private fleeDanger(): boolean {
     const p = this.p!;
     const cx = this.cx;
@@ -601,7 +601,7 @@ export class OriginalAi implements AiPlayer {
     return true;
   }
 
-  /** 5.4 blast bricks (0x40ad8d): a brick next to it, 1 in V915 */
+  /** 5.4 blast bricks: a brick next to it, 1 in V915 */
   private blastBricks(): boolean {
     const s = this.s!;
     const p = this.p!;
@@ -629,7 +629,7 @@ export class OriginalAi implements AiPlayer {
     return false;
   }
 
-  /** 5.5 attack (0x40abed): a player in its own or an adjacent cell, 1 in 5 (constipation not checked) */
+  /** 5.5 attack: a player in its own or an adjacent cell, 1 in 5 (constipation not checked) */
   private attack(index: number): boolean {
     const s = this.s!;
     const p = this.p!;
@@ -654,7 +654,7 @@ export class OriginalAi implements AiPlayer {
     return false;
   }
 
-  /** 5.6 go for a power-up (0x40baf5) */
+  /** 5.6 go for a power-up */
   private goForPowerup(): boolean {
     const s = this.s!;
     const cx = this.cx;
@@ -694,7 +694,7 @@ export class OriginalAi implements AiPlayer {
     return true;
   }
 
-  /** 5.7 chase a player (0x40b8c2) */
+  /** 5.7 chase a player */
   private chasePlayer(index: number): boolean {
     const s = this.s!;
     const cx = this.cx;
@@ -735,7 +735,7 @@ export class OriginalAi implements AiPlayer {
     return true;
   }
 
-  /** ai_pick_chase_target (0x422718): humans first, from a random slot (not the nearest player) */
+  /** ai_pick_chase_target: humans first, from a random slot (not the nearest player) */
   private pickChaseTarget(index: number): number {
     const s = this.s!;
     const p = this.p!;
@@ -752,7 +752,7 @@ export class OriginalAi implements AiPlayer {
     return -1;
   }
 
-  /** 5.8 wander (0x40a81f): straight runs, a 90 degree turn now and then, a new random direction when blocked */
+  /** 5.8 wander: straight runs, a 90 degree turn now and then, a new random direction when blocked */
   private wander(): boolean {
     const cx = this.cx;
     const cy = this.cy;

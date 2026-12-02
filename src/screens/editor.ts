@@ -1,6 +1,5 @@
-// The secret level editor (Ctrl-E x6 on the main menu): editor_enter (0x40330e), the editor main menu
-// (0x403184), the scheme editor (0x4028d2, old name team_ring_draw; keys dispatched through the jump table
-// at 0x402cb0) and its power-up table editor (0x402595, one entry: 0x4023a2). spec: screens §19, the
+// The secret level editor (Ctrl-E x6 on the main menu): editor_enter, the editor main menu,
+// the scheme editor and its power-up table editor. spec: screens §19, the
 // user documentation is EDITOR.BM.
 //
 // Like the original, the scheme editor uses the current scheme file setting ("schemefilename") as the name
@@ -28,7 +27,7 @@ import {
 const TILE_NAMES = ['blank', 'solid', 'brick'];
 
 /**
- * Pictures of the cells (global 0x45b7b8, which keeps its value between editor sessions): 0 = the tiles
+ * Pictures of the cells (a global, which keeps its value between editor sessions): 0 = the tiles
  * of level 0 ("tile 0 blank/solid/brick"), -1 = the line drawings of EDIT.ANI ("tile -1 ..."). Key '0'.
  */
 let tileSet = 0;
@@ -36,7 +35,7 @@ let tileSet = 0;
 /** A touch held this long acts as the right mouse button (touch screens have no second button). */
 const LONG_PRESS_MS = 500;
 
-/** 0x402206: animation frame of a cell type (0 blank, 1 solid, 2 brick) in the current tile set. */
+/** animation frame of a cell type (0 blank, 1 solid, 2 brick) in the current tile set. */
 function tileFrame(ui: Ui, type: number): number {
   return ui.seqFrame(`tile ${tileSet} ${TILE_NAMES[type] ?? 'blank'}`, 0);
 }
@@ -95,7 +94,7 @@ class EditorMouse {
   }
 }
 
-/** editor_enter (0x40330e): team play is off while the editor runs (it colours the player numbers). */
+/** editor_enter: team play is off while the editor runs (it colours the player numbers). */
 export async function editorEnter(g: Game): Promise<void> {
   const saved = g.settings.team_play;
   g.settings.team_play = 0;
@@ -108,7 +107,7 @@ export async function editorEnter(g: Game): Promise<void> {
   }
 }
 
-/** editor_main_menu (0x403184) */
+/** editor_main_menu */
 async function editorMainMenu(g: Game): Promise<void> {
   const ui = g.ui;
   const c = ui.col;
@@ -116,7 +115,7 @@ async function editorMainMenu(g: Game): Promise<void> {
   ui.flushInput();
   for (;;) {
     ui.restore();
-    // 0x40234e: the title, centred on the screen
+    // the title, centred on the screen
     ui.printCentered(ui.msg(700), 320, 10, c.white, c.black);
     ui.print(ui.msg(730), ui.value(813), ui.value(810), ui.value(811), c.yellow, c.black);
     for (let i = 0; i < 3; i++) ui.print(ui.msg(731 + i), ui.value(818), ui.value(815), ui.value(816) + ui.value(817) * i, c.white, c.black);
@@ -132,7 +131,7 @@ async function editorMainMenu(g: Game): Promise<void> {
   }
 }
 
-/** options_choose_scheme (0x407582) over the shipped and the saved schemes. */
+/** options_choose_scheme over the shipped and the saved schemes. */
 async function chooseScheme(g: Game): Promise<void> {
   const ui = g.ui;
   const schemes = allSchemes(g.app);
@@ -147,7 +146,7 @@ async function chooseScheme(g: Game): Promise<void> {
   if (i >= 0) g.settings.schemefilename = items[i].split(':')[0].toUpperCase();
 }
 
-/** scheme_parse (0x403eee) of the file being edited, with its warnings (msgbox_ok, dark red on yellow). */
+/** scheme_parse of the file being edited, with its warnings (msgbox_ok, dark red on yellow). */
 async function loadScheme(g: Game, name: string): Promise<Scheme> {
   const ui = g.ui;
   const text = schemeFileText(g.app, name);
@@ -161,7 +160,7 @@ async function loadScheme(g: Game, name: string): Promise<Scheme> {
   return s;
 }
 
-/** scheme_save (0x403c16) */
+/** scheme_save */
 async function saveScheme(g: Game, s: Scheme, name: string): Promise<void> {
   const ui = g.ui;
   if (!saveCustomScheme(name, serializeScheme(s, powerComments(g.app)))) {
@@ -169,7 +168,7 @@ async function saveScheme(g: Game, s: Scheme, name: string): Promise<void> {
   }
 }
 
-/** The 15x11 cells (0x4022a1): every cell gets the blank tile, then its brick or solid block on top. */
+/** The 15x11 cells: every cell gets the blank tile, then its brick or solid block on top. */
 function queueGrid(ui: Ui, s: Scheme): void {
   const blank = tileFrame(ui, 0);
   for (let y = 0; y < SCHEME_H; y++) {
@@ -182,7 +181,7 @@ function queueGrid(ui: Ui, s: Scheme): void {
   }
 }
 
-/** The scheme editor (0x4028d2). `newFile`: start from the basic grid named msg 729 "Newfile". */
+/** The scheme editor. `newFile`: start from the basic grid named msg 729 "Newfile". */
 async function schemeEditor(g: Game, newFile: boolean): Promise<void> {
   const ui = g.ui;
   const app = g.app;
@@ -213,7 +212,7 @@ async function schemeEditor(g: Game, newFile: boolean): Promise<void> {
     const mx = mouse.x, my = mouse.y;
     const buttons = mouse.buttons();
     ui.sprite(mx, my, tileFrame(ui, brick));
-    // 0x415b22: the cells and the selected brick are drawn now, under the texts
+    // the cells and the selected brick are drawn now, under the texts
     ui.flushSprites();
     ui.print(ui.fmt(742, st.schemefilename, s.name), 500, 20, 5, c.white, c.black);
     ui.print(ui.fmt(743, s.density), 500, 20, 23, c.white, c.black);
@@ -334,7 +333,7 @@ async function schemeEditor(g: Game, newFile: boolean): Promise<void> {
   ui.mouseHide();
 }
 
-/** The power-up table editor (0x402595): one "Modify" button and line per power-up type. */
+/** The power-up table editor: one "Modify" button and line per power-up type. */
 async function powerupEditor(g: Game, s: Scheme): Promise<void> {
   const ui = g.ui;
   const c = ui.col;
@@ -394,7 +393,7 @@ async function powerupEditor(g: Game, s: Scheme): Promise<void> {
   }
 }
 
-/** One power-up type (0x4023a2): GNW text input and yes/no questions at (25, 400). */
+/** One power-up type: GNW text input and yes/no questions at (25, 400). */
 async function powerupEntry(g: Game, s: Scheme, i: number): Promise<void> {
   const ui = g.ui;
   const dlg = g.dlg;

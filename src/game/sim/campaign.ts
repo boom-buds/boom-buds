@@ -1,6 +1,5 @@
 // Hidden campaign mode: per-stage setup, the "aliens" (rovers and ghosts) and the stage status checked
-// every frame. spec: match-flow §9; the original's campaign.c (0x401010-0x4017be) and aliens.c
-// (0x4017fa-0x40200b).
+// every frame. spec: match-flow §9.
 
 import { W, H, REF, DX, DY, MAX_PLAYERS, type GameState, type Alien } from './types.ts';
 import type { FrameCtx } from './ctx.ts';
@@ -28,14 +27,14 @@ export function newAlien(): Alien {
 
 const val = (s: GameState, id: number) => s.opts.values[id] ?? 0;
 
-/** alien_cell_passable (0x4017fa): no bomb; ghosts fly over bricks (anything but solid), rovers need an empty cell. */
+/** alien_cell_passable: no bomb; ghosts fly over bricks (anything but solid), rovers need an empty cell. */
 function passable(s: GameState, cx: number, cy: number, type: number): boolean {
   if (bombAtCell(s, cx, cy) >= 0) return false;
   const t = mapGet(s, cx, cy);
   return type === ALIEN_GHOST ? t !== 1 : t === 0;
 }
 
-/** alien_spawn_random (0x4019c2): 200 tries for a non-solid cell with no player record within 3 cells. */
+/** alien_spawn_random: 200 tries for a non-solid cell with no player record within 3 cells. */
 function spawn(s: GameState, type: number, speed: number): void {
   const a = s.aliens.find((x) => !x.active);
   if (!a) return;
@@ -54,7 +53,7 @@ function spawn(s: GameState, type: number, speed: number): void {
   }
 }
 
-/** campaign_stage_setup (0x40151b), at the end of round_start. */
+/** campaign_stage_setup, at the end of round_start. */
 export function campaignStageSetup(s: GameState): void {
   const st = s.camp.stage;
   s.camp.status = CAMP_RUNNING;
@@ -77,7 +76,7 @@ export function campaignStageSetup(s: GameState): void {
   for (let i = 0; i < st.rovers; i++) spawn(s, ALIEN_ROVER, st.roverSpeed);
 }
 
-/** alien_update (aliens_create @0x401b5c) */
+/** alien_update (aliens_create) */
 function alienUpdate(s: GameState, ctx: FrameCtx, a: Alien): void {
   if (a.type === ALIEN_ROVER && !a.startCleared) {
     a.startCleared = 1;
@@ -138,9 +137,9 @@ function alienUpdate(s: GameState, ctx: FrameCtx, a: Alien): void {
   }
 }
 
-/** campaign_update (0x4016da), every frame after the players. */
+/** campaign_update, every frame after the players. */
 export function campaignUpdate(s: GameState, ctx: FrameCtx): void {
-  // aliens_update_all (0x401f76)
+  // aliens_update_all
   let active = 0;
   for (const a of s.aliens) {
     if (!a.active) continue;

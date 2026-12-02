@@ -5,7 +5,7 @@ import { K } from '../ui/menuInput.ts';
 import { isRealKey } from '../ui/ui.ts';
 
 /**
- * screen_show_pcx(name, wait) (0x42a088): one black frame, then the picture with its own palette; with
+ * screen_show_pcx(name, wait): one black frame, then the picture with its own palette; with
  * `wait`, until Enter/Esc/Space or V12 (7) seconds have passed (second granularity, so 7-8 s).
  */
 export async function screenShowPcx(g: Game, name: string, wait: boolean): Promise<void> {
@@ -40,7 +40,7 @@ export async function screenShowPcx(g: Game, name: string, wait: boolean): Promi
 }
 
 /**
- * title_screens (0x42b060). Boom Buds shows only its own title picture: the Interplay / Hudson Soft logos
+ * title_screens. Boom Buds shows only its own title picture: the Interplay / Hudson Soft logos
  * and the "Atomic Bomberman!" announcer line (voice 2800) belong to the original product and are left out
  * (docs/DIFFERENCES.md).
  */

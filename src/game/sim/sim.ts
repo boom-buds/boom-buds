@@ -1,4 +1,4 @@
-// Match / round lifecycle and the per-frame driver (game_frame @0x42a191), see
+// Match / round lifecycle and the per-frame driver (game_frame), see
 // spec: engine-loop-input-hud §1.6 and spec: match-flow.
 //
 // The remake runs this frame function at a fixed 60 Hz with integer dt = 17, 16, 17 ms (50 ms per three
@@ -182,7 +182,7 @@ export function createGame(cfg: MatchConfig): GameState {
   return s;
 }
 
-/** round_start @0x410b6e (local / host side). */
+/** round_start (local / host side). */
 export function roundStart(s: GameState, scheme: Scheme, extras: Record<string, ExtraDef[]>): void {
   let level = s.cfgLevelno;
   if (level < 0 && s.cfgLevels.length) {
@@ -263,7 +263,7 @@ export function roundTimeUp(s: GameState): boolean {
   return timeRemainingS(s) < 1;
 }
 
-/** round_get_winner @0x4219b0: slot (or team) index, -1 for a draw. */
+/** round_get_winner: slot (or team) index, -1 for a draw. */
 export function roundWinner(s: GameState): number {
   if (roundTimeUp(s)) return -1;
   for (let i = 0; i < MAX_PLAYERS; i++) {
@@ -273,7 +273,7 @@ export function roundWinner(s: GameState): number {
   return -1;
 }
 
-/** player_award_points(1) @0x421b56 */
+/** player_award_points(1) */
 export function awardRoundPoint(s: GameState): void {
   if (roundTimeUp(s) || s.forcedDraw) return;
   for (let i = 0; i < MAX_PLAYERS; i++) {

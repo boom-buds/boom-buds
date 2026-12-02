@@ -91,7 +91,7 @@ export class Dialogs {
 
   /**
    * win_add: GNW consumes two rand() results for every window it creates, and places it with win_move
-   * (0x43d398), which keeps the window on the screen (the editor's dialogs at y = 400 move up).
+   *, which keeps the window on the screen (the editor's dialogs at y = 400 move up).
    */
   window(x: number, y: number, w: number, h: number): GnwWindow {
     this.ui.rand();
@@ -149,7 +149,7 @@ export class Dialogs {
     return win;
   }
 
-  /** msgbox_ok (0x414340): Enter, Esc or Space (or the Ok button) closes it. */
+  /** msgbox_ok: Enter, Esc or Space (or the Ok button) closes it. */
   async msgboxOk(line1: string | null, line2: string | null, fg: number, outline: number): Promise<void> {
     const g = this.gnw;
     const win = this.boxWindow(line1, line2, fg, outline);
@@ -160,7 +160,7 @@ export class Dialogs {
     });
   }
 
-  /** msgbox_yes_no (0x41456c): 1 for Enter/Space/Y, 0 for Esc/N/Q. */
+  /** msgbox_yes_no: 1 for Enter/Space/Y, 0 for Esc/N/Q. */
   async msgboxYesNo(line1: string | null, line2: string | null, fg: number, outline: number): Promise<number> {
     const g = this.gnw;
     const win = this.boxWindow(line1, line2, fg, outline);
@@ -180,7 +180,7 @@ export class Dialogs {
   // --------------------------------------------------------------------------------- list selection
 
   /**
-   * list_select_dialog (0x41485a) = GNW win_list_select_at: returns the chosen index or -1.
+   * list_select_dialog = GNW win_list_select_at: returns the chosen index or -1.
    * `color` may include TEXT_SHADOW (0x10000) for the drop-shadowed item text.
    */
   async listSelect(title: string, items: string[], x: number, y: number, color: number): Promise<number> {
@@ -325,7 +325,7 @@ export class Dialogs {
 
   // --------------------------------------------------------------------------------- text input
 
-  /** win_get_str (0x42e938): edit `initial`; returns the new text, or null when cancelled. */
+  /** win_get_str: edit `initial`; returns the new text, or null when cancelled. */
   async getString(initial: string, maxLen: number, title: string, x: number, y: number): Promise<string | null> {
     const ui = this.ui;
     const g = this.gnw;
@@ -333,7 +333,7 @@ export class Dialogs {
     const fh = g.lineHeight;
     const mouseWasShown = ui.mouseVisible;
     ui.mouseShow();
-    // width: max(title + 12, widest glyph * (maxLen + 1)) + 16, at least 160 (0x42e95f; 543 px for 30 chars)
+    // width: max(title + 12, widest glyph * (maxLen + 1)) + 16, at least 160 (543 px for 30 chars)
     let tw = g.textWidth(title) + 12;
     if (tw < g.font.maxWidth() * (maxLen + 1)) tw = g.font.maxWidth() * (maxLen + 1);
     let W = tw + 16;
@@ -395,7 +395,7 @@ export class Dialogs {
   }
 
   /**
-   * win_yes_no (0x42ede0, GNW; only the level editor uses it): `question` at (16,8) in `color` without
+   * win_yes_no (GNW; only the level editor uses it): `question` at (16,8) in `color` without
    * outline, buttons "Yes" (sends 'y') and "No" ('n'). Returns 1 for Enter, Space, y, Y and 0 for Esc, n, N.
    * No sounds.
    */

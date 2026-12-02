@@ -47,7 +47,7 @@ describe('scheme file format', () => {
     }
   });
 
-  it('writes the editor save format (scheme_save 0x403c16)', () => {
+  it('writes the editor save format (scheme_save)', () => {
     const basic = text.schemes.find((s) => s.file === 'BASIC.SCH')!;
     const out = serializeScheme(basic, comment);
     expect(out.startsWith('\r\n; NOTE! This is a Boom Buds Scheme File.\r\n')).toBe(true);

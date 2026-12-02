@@ -24,7 +24,7 @@ export function textWidth(gfx: Gfx, s: string): number {
 }
 
 /**
- * graf_print (0x41696c): the text is clipped to min(textWidth, w) pixels, drawn in `outline` at the four
+ * graf_print: the text is clipped to min(textWidth, w) pixels, drawn in `outline` at the four
  * diagonal offsets (0,0) (2,2) (0,2) (2,0) and in `fg` at (1,1) of a box whose top-left is (x, y).
  */
 export function grafPrint(gfx: Gfx, s: string, w: number, x: number, y: number, fg: number, outline: number): void {
@@ -37,7 +37,7 @@ export function grafPrint(gfx: Gfx, s: string, w: number, x: number, y: number, 
   gfx.drawText(FONT, str, x + 1, y + 1, fg);
 }
 
-/** graf_print_centered (0x4172ba): box x = cx - (textWidth + 2) / 2. */
+/** graf_print_centered: box x = cx - (textWidth + 2) / 2. */
 export function grafPrintCentered(gfx: Gfx, s: string, cx: number, y: number, fg: number, outline: number): void {
   const tw = textWidth(gfx, s);
   grafPrint(gfx, s, tw + 2, cx - Math.trunc((tw + 2) / 2), y, fg, outline);

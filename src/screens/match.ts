@@ -30,7 +30,7 @@ import { openPauseMenu, type PauseMenu } from '../menu/pause.ts';
 
 /** power-up type -> "power <name>" sequence */
 const POWER_SEQ = ['bomb', 'flame', 'disease', 'kicker', 'skate', 'punch', 'grab', 'spooge', 'goldflame', 'trigger', 'jelly', 'disease3', 'random', 'clog'];
-/** roulette prize table (0x45b7bc) */
+/** roulette prize table */
 const PRIZES = [0, 1, 3, 8, 4, 13];
 
 const KEY_SETUP_DONE = 0x385;
@@ -144,7 +144,7 @@ interface SetupView {
   winByKills: number;
 }
 
-/** match_play (0x42a3f6) */
+/** match_play */
 export async function matchPlay(g: Game): Promise<void> {
   const ui = g.ui;
   const session = g.session;
@@ -214,7 +214,7 @@ export async function playMatch(g: Game, params: MatchParams): Promise<void> {
   }
 }
 
-/** match_setup (0x410f81): returns the parameters of the match, or null when it was aborted. */
+/** match_setup: returns the parameters of the match, or null when it was aborted. */
 async function matchSetup(g: Game): Promise<MatchParams | null> {
   const ui = g.ui;
   const session = g.session;
@@ -402,7 +402,7 @@ interface SlotInput {
 }
 
 /**
- * player_cycle_input (0x421e80): the next input of slot `p` (not applied):
+ * player_cycle_input: the next input of slot `p` (not applied):
  * OFF -> AI -> KEY 0 -> KEY 1 -> JOY 0 .. -> OFF. (The computer player's skill is set separately.) Boom Buds
  * goes through every control set of this machine where the original had KEY 0, KEY 1 and the joysticks: the other
  * keyboard sets after KEY 1, each half of a gamepad after it, then the mouse and touch controls (src/app/controls.ts
@@ -658,8 +658,8 @@ async function playerSetupScreen(g: Game, view: SetupView): Promise<void> {
   }
 }
 
-/** campaign_select_screen (0x4015c6): campaign play is not part of this version (docs/DIFFERENCES.md). */
-/** campaign_select_screen (0x4015c6): choose a .CAM file; campaign mode lasts for this match. */
+/** campaign_select_screen: campaign play is not part of this version (docs/DIFFERENCES.md). */
+/** campaign_select_screen: choose a .CAM file; campaign mode lasts for this match. */
 async function campaignSelect(g: Game): Promise<void> {
   const ui = g.ui;
   const session = g.session;
@@ -693,7 +693,7 @@ interface CampaignStageDef {
 }
 
 /**
- * A campaign (match_play's campaign branch + campaign_next_stage 0x40133f): stages are played in order;
+ * A campaign (match_play's campaign branch + campaign_next_stage): stages are played in order;
  * a stage ends when every alien and computer player is gone (next stage), when the time runs out
  * ("Campaign unsuccessful!", then the next stage: original behaviour) or when no human is left (the same
  * stage again). Points (the S: count) carry over from stage to stage.
@@ -900,7 +900,7 @@ interface Preview {
   tiles: [number, number, number][];
 }
 
-/** options_level_preview (0x406aa3): rand() is consumed on every redraw. */
+/** options_level_preview: rand() is consumed on every redraw. */
 async function makePreview(g: Game, optLevel: number): Promise<Preview> {
   const ui = g.ui;
   const gfx = g.app.gfx;
@@ -942,7 +942,7 @@ function drawPreview(g: Game, p: Preview): void {
 
 // ------------------------------------------------------------------------------------ roulette
 
-/** goldman_roulette_screen (0x4034bc) */
+/** goldman_roulette_screen */
 export async function rouletteScreen(g: Game): Promise<void> {
   const ui = g.ui;
   const session = g.session;

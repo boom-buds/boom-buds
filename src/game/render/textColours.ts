@@ -1,7 +1,7 @@
 // Text colours as the original computes them: palette indices looked up in COLOR.PAL's RGB555 table.
-// player_text_color (0x41672f): colorTable[min(R/3,31)<<10 | min(G/3,31)<<5 | min(B/3,31)] from the
+// player_text_color: colorTable[min(R/3,31)<<10 | min(G/3,31)<<5 | min(B/3,31)] from the
 // percentages stored at the end of N.RMP; team play: team 0 white (0x7fff), team 1 light red (0x7d4a).
-// player_text_outline_color (0x416867): black, except white for player 1 (the black bomber) outside team play.
+// player_text_outline_color: black, except white for player 1 (the black bomber) outside team play.
 
 import type { Gfx } from '../../engine/gfx.ts';
 

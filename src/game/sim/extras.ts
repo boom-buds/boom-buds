@@ -1,4 +1,4 @@
-// extra.c: arrows, warp holes, conveyors and trampolines (spec: extras-levels §5-§7).
+// Arrows, warp holes, conveyors and trampolines (spec: extras-levels §5-§7).
 
 import { W, H, DX, DY, type GameState, type Extra } from './types.ts';
 import type { FrameCtx } from './ctx.ts';
@@ -45,7 +45,7 @@ export function extraAt(s: GameState, cx: number, cy: number): number {
   return -1;
 }
 
-/** extras_level_load / extra_load_res @0x404e99 (local or host side). */
+/** extras_level_load / extra_load_res (local or host side). */
 export function extrasLevelLoad(s: GameState, defs: ExtraDef[] | undefined): void {
   s.extras.length = 0;
   if (!defs) return;
@@ -102,7 +102,7 @@ export function extrasLevelLoad(s: GameState, defs: ExtraDef[] | undefined): voi
   }
 }
 
-/** warp_find_dest @0x405a81 */
+/** warp_find_dest */
 export function warpFindDest(s: GameState, w: number): [number, number] {
   const src = s.extras[w];
   for (let i = 0; i < s.extras.length; i++) {
@@ -112,7 +112,7 @@ export function warpFindDest(s: GameState, w: number): [number, number] {
   return [src.cx, src.cy];
 }
 
-/** extras_remove_for_hurry @0x405d0c */
+/** extras_remove_for_hurry */
 export function extrasRemoveForHurry(s: GameState): void {
   for (const e of s.extras) if (e.active && (e.type === EXTRA_WARP || e.type === EXTRA_TRAMPOLINE)) e.active = 0;
 }
@@ -124,7 +124,7 @@ function seqFrame(ctx: FrameCtx, name: string, state: number): number {
   return ctx.anims.ref(seq, (state >>> 0) % n).frame;
 }
 
-/** extras_update_draw @0x4056ca */
+/** extras_update_draw */
 export function extrasUpdate(s: GameState, ctx: FrameCtx): void {
   for (let i = 0; i < s.extras.length; i++) {
     const e = s.extras[i];

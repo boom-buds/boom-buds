@@ -1,4 +1,4 @@
-// power.c: power-ups hidden under bricks, revealed on destruction, picked up, dropped on death
+// Power-ups hidden under bricks, revealed on destruction, picked up, dropped on death
 // (spec: flames-map-powerups §3).
 
 import { W, H, type GameState, type Player } from './types.ts';
@@ -40,7 +40,7 @@ export function powerDestroyByHit(s: GameState, i: number): void {
   if (t === P_DISEASE && !s.opts.diseasesDestroyable) powerSpawnRandomBlank(s, P_DISEASE);
 }
 
-/** power_place_level @0x4258e5 */
+/** power_place_level */
 export function powerPlaceLevel(s: GameState): void {
   for (const p of s.powers) {
     p.state = 0;
@@ -92,7 +92,7 @@ function clearPower(s: GameState, i: number): void {
   p.vis = 0;
 }
 
-/** power_reveal_at @0x425107 */
+/** power_reveal_at */
 export function powerRevealAt(s: GameState, cx: number, cy: number): void {
   if (rand(s.rng) % 30 === 0) { /* nop_hook: the rand() is consumed */ }
   if (!inBounds(cx, cy)) return;
@@ -149,7 +149,7 @@ export function powerSpawnVisibleAt(s: GameState, cx: number, cy: number, type: 
   p.revealedAt = s.frameCounter;
 }
 
-/** power_spawn_random_blank @0x4255b2 */
+/** power_spawn_random_blank */
 export function powerSpawnRandomBlank(s: GameState, type: number): void {
   if (type === P_CLOG) return;
   for (let outer = 0; outer < 100; outer++) {
@@ -168,7 +168,7 @@ export function powerSpawnRandomBlank(s: GameState, type: number): void {
   }
 }
 
-/** power_update_draw @0x424f89 */
+/** power_update_draw */
 export function powersUpdate(s: GameState, ctx: FrameCtx): void {
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
@@ -206,7 +206,7 @@ export function mapClearCellKeepPower(s: GameState, cx: number, cy: number, v: n
   setCell(cx, cy, v);
 }
 
-/** player_pickup_power @0x41e21e (followed by power_destroy by the caller). */
+/** player_pickup_power (followed by power_destroy by the caller). */
 export function playerPickupPower(s: GameState, ctx: FrameCtx, p: Player, pwIdx: number): void {
   const pw = s.powers[pwIdx];
   let snd = -1;
@@ -263,7 +263,7 @@ export function playerPickupPower(s: GameState, ctx: FrameCtx, p: Player, pwIdx:
   if (snd !== -1) ctx.sound(snd, p.x);
 }
 
-/** player_drop_excess @0x41e16a: give up power-ups above the starting count (they respawn elsewhere). */
+/** player_drop_excess: give up power-ups above the starting count (they respawn elsewhere). */
 export function playerDropExcess(s: GameState, p: Player, t: number): void {
   const start = val(s, 50 + t);
   if (powerIsExclusive(t)) {
@@ -280,7 +280,7 @@ export function playerDropExcess(s: GameState, p: Player, t: number): void {
   if (t === P_TRIGGER && p.counts[P_TRIGGER] === 0) bombsUntrigger(s, p.index);
 }
 
-/** player_drop_all_powers @0x41dbfe (end of the death animation). */
+/** player_drop_all_powers (end of the death animation). */
 export function playerDropAllPowers(s: GameState, p: Player): void {
   for (let t = 0; t <= 14; t++) {
     const start = val(s, 50 + t);

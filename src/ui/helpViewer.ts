@@ -1,4 +1,4 @@
-// The online manual / credits viewer: help_view_file (0x41302d) and the help-file list (0x41431c),
+// The online manual / credits viewer: help_view_file and the help-file list,
 // spec: screens §7.
 
 import type { Ui } from './ui.ts';
@@ -177,7 +177,7 @@ export async function helpViewFile(ui: Ui, dlg: Dialogs, filename: string): Prom
   ui.mouseHide();
 }
 
-/** help_screen (0x41431c): choose among the *.BM files and view them until Esc. */
+/** help_screen: choose among the *.BM files and view them until Esc. */
 export async function helpScreen(ui: Ui, dlg: Dialogs): Promise<void> {
   const c = ui.col;
   if (ui.value(15) === 0) {
