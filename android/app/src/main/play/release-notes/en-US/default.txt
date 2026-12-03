@@ -1,1 +1,1 @@
-Network games hold together better: when a player leaves the match, loses the connection or keeps the game in the background for more than 10 seconds, the others no longer wait for ever. The host plays that player's bomber and the match goes on. Back on the Network Game screen now really leaves it, even while joining. A button still held from the menu no longer drops a bomb or pauses at the start of a round. The game server for home networks is sturdier.
+The Back to today button of 1997 mode now looks like the rest of the game's menus.
