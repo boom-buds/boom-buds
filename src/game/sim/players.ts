@@ -35,7 +35,7 @@ export function newPlayer(index: number): Player {
     dir: 2, wantDir: -1, walk: 0, deathMs: 0, btn1Prev: 0, btn2Prev: 0, btn1: 0, btn2: 0, stun: 0, colour: index, id: index,
     fuse: 40, anim: 0, animFrame: 0, animMs: 0, team: index & 1, triggerUsed: 0, counts: new Array(15).fill(0), awesome: 0,
     invulnMs: 0, lives: 0, score: 0, kills: 0, speed: 923, accum: 0, diseaseMs: 0, diseaseLen: 0, diseaseFresh: 0,
-    disease: new Array(14).fill(0), startCleared: 0, held: -1, index, tauntRolled: 0, flicker: -1,
+    disease: new Array(14).fill(0), startCleared: 0, held: -1, index, tauntRolled: 0, flicker: -1, angelMs: 0,
   };
 }
 
@@ -110,6 +110,7 @@ export function playersRoundStart(s: GameState): void {
       if (side === s.pl.goldWinner) p.counts[prize]++;
     }
     playerCureDiseases(s, p);
+    p.angelMs = 0;
     // remake: do not keep a stale held pointer across rounds (player Q2)
     p.held = -1;
   }
@@ -164,6 +165,7 @@ function playerDeathStart(s: GameState, ctx: FrameCtx, p: Player, killer: number
   }
   ctx.sound(300, p.x);
   ctx.soundId(340 + p.deathAnim, p.x);
+  p.angelMs = 0;
   p.dying = 1;
   p.walk = 0;
   ctx.event('death', p.index, killer);
@@ -279,7 +281,7 @@ function playerMoveStep(s: GameState, ctx: FrameCtx, p: Player): number {
       }
       p.x += p.stepDx;
       p.y += p.stepDy;
-      if (!p.dying) {
+      if (!p.dying && !p.angelMs) {
         const f = flameAt(s, pxToCx(p.x), pyToCy(p.y));
         if (f >= 0 && playerKillAttempt(s, ctx, p, s.flames[f].owner)) return 1;
       }
@@ -398,7 +400,9 @@ function playerUpdate(s: GameState, ctx: FrameCtx, p: Player, inputBits: number)
     p.invulnMs = s16(p.invulnMs - dt);
     if (p.invulnMs < 0) p.invulnMs = 0;
   }
-  {
+  // Boom Buds' Angel: flames do not hurt while it lasts (the enclosement's blocks still do, enclosure.ts)
+  if (p.angelMs > 0) p.angelMs = Math.max(0, p.angelMs - dt);
+  if (!p.angelMs) {
     const f = flameAt(s, pxToCx(p.x), pyToCy(p.y));
     if (f >= 0 && playerKillAttempt(s, ctx, p, s.flames[f].owner)) {
       playerDying(s, ctx, p);
@@ -625,6 +629,7 @@ function playerAnimate(s: GameState, ctx: FrameCtx, p: Player): void {
   if (!p.diseaseMs) p.flicker = -1;
   let colour: number;
   if (p.flicker >= 0) colour = p.flicker;
+  else if (p.angelMs && angelFlash(p)) colour = p.colour === ANGEL_BLUE ? ANGEL_BLUE_ALT : ANGEL_BLUE;
   else if (s.pl.trueColoursMs !== 0) colour = p.index;
   else colour = p.colour;
   ctx.draw(ref.frame, p.x, p.y, remapOf(colour), p.index);
@@ -632,6 +637,19 @@ function playerAnimate(s: GameState, ctx: FrameCtx, p: Player): void {
     const kf = seqFrameRef(ctx, `kface ${DIR_NAMES[p.dir & 3]}`, 0);
     if (kf) ctx.draw(kf.frame, p.x - 4, p.y - 34, 0);
   }
+}
+
+/** Bomber colours of the Angel's flash: blue, or cyan for the blue bomber itself */
+const ANGEL_BLUE = 3;
+const ANGEL_BLUE_ALT = 6;
+
+/**
+ * The Angel's flash: blue every other 150 ms (where a disease flickers in random colours), twice as fast in
+ * its last 3 s to warn that it ends. Read from the time left, so it needs no random draw.
+ */
+export function angelFlash(p: Player): boolean {
+  const period = p.angelMs <= 3000 ? 75 : 150;
+  return Math.floor(p.angelMs / period) % 2 === 1;
 }
 
 function playerDropBomb(s: GameState, p: Player, cx: number, cy: number, n: number): void {

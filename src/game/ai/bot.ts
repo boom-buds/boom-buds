@@ -269,7 +269,7 @@ export class Bot {
 
   /** Search options for player p as it stands (warp holes included: fixed destinations, so they are planned exactly). */
   private opts(w: World, p: PlayerInfo, margin: number, avoid: Uint8Array | null): ReachOpts {
-    return { cell: p.cell, ox: p.ox, oy: p.oy, speed: p.speed, margin, horizon: w.tick + HORIZON, useWarps: true, avoid, maxSteps: MAX_STEPS };
+    return { cell: p.cell, ox: p.ox, oy: p.oy, speed: p.speed, margin, horizon: w.tick + HORIZON, useWarps: true, avoid, maxSteps: MAX_STEPS, angelEnd: p.angelEnd };
   }
 
   private buildAvoid(w: World, me: PlayerInfo): void {
@@ -2136,8 +2136,11 @@ export class Bot {
   private unsafe(c: number, a: number, b: number, m: number, withBlocked: boolean): boolean {
     const dg = this.dg;
     const bd = c * KD;
+    // under the Angel, flames only count from its end on; the enclosement's block always does
+    const ae = this.angelEnd();
+    if (ae !== -INF && this.world!.hurryStep[c] - 1 - m <= b) return true;
     for (let i = 0; i < dg.dN[c]; i++) {
-      if (dg.dA[bd + i] - 1 - m <= b && dg.dB[bd + i] - 1 + m >= a) return true;
+      if (Math.max(dg.dA[bd + i], ae) - 1 - m <= b && dg.dB[bd + i] - 1 + m >= a) return true;
     }
     if (withBlocked) {
       const bb = c * KB;
@@ -2235,11 +2238,18 @@ export class Bot {
   private burningAt(c: number, t: number): boolean {
     const dg = this.dg;
     const bd = c * KD;
+    const ae = this.angelEnd();
     for (let i = 0; i < dg.dN[c]; i++) {
       const b = dg.dB[bd + i];
-      if (b !== Infinity && dg.dA[bd + i] - 1.5 <= t && b - 0.5 >= t) return true;
+      if (b !== Infinity && Math.max(dg.dA[bd + i], ae) - 1.5 <= t && b - 0.5 >= t) return true;
     }
     return false;
+  }
+
+  /** Boom Buds' Angel: first step at which flames hurt this bot again (-Infinity: no Angel). */
+  private angelEnd(): number {
+    const w = this.world;
+    return w ? w.players[this.me]?.angelEnd ?? -INF : -INF;
   }
 
   /**

@@ -4,7 +4,8 @@ Boom Buds rebuilds Atomic Bomberman (Interplay / Hudson Soft, 1997) rule by rule
 of the original (spec), and uses the original's pictures, sounds, music and levels. The game itself — rounds,
 pictures, sprites, fonts, palettes, sounds, music, levels, schemes, rules, timings and the screens between
 rounds (draw, results, victory, Gold Bud roulette) — follows the original pixel for pixel, except for the
-Hockey Rink's ice, which is only for show outside 1997 mode (§0b). The menus are new
+Hockey Rink's ice, which is only for show outside 1997 mode (§0b), and one power-up of Boom Buds' own, the
+Angel, which 1997 mode leaves out (§0c). The menus are new
 (§0); the original menus and dialogs are still available and are reproduced pixel for pixel too. This file
 lists every place where Boom Buds differs on purpose, and the original behaviours that cannot be carried
 over to a browser.
@@ -67,7 +68,8 @@ button in the top right corner (or Ctrl+M) ends it. It means:
 * the original's ice on the Hockey Rink: a person's bomber starts, stops and changes direction 250 ms after
   the input (VALUELST 452; the computer players are not delayed, spec: extras-levels §8.1). By default
   the ice is only for show: the delay made the arena feel like lag, more so on a TV, whose picture and
-  controllers already add their own. In a network game the host's choice holds for everybody.
+  controllers already add their own. In a network game the host's choice holds for everybody;
+* the original's power-ups only: no Angel (§0c).
 
 Each of these can also be kept for good, on its own, under *Keep some of the original's ways* in Options.
 Whatever the mode, the system's mouse cursor shows beside the game picture (in the bars around it), so that
@@ -80,6 +82,22 @@ Two small changes stay in 1997 mode too: the main menu says **V1.1** (the origin
 *Set Default Network Protocol* list starts with **Internet**, which is how Boom Buds always connects (picking
 IPX, Modem or Serial earns a wink and changes nothing). The credits start with the people behind Boom Buds
 and a link to its repository, then introduce the original game's credits as such.
+
+## 0c. The Angel power-up
+
+Boom Buds adds one power-up to the original's: the **Angel**, a winged bomb with a halo, drawn in the style of
+the original tiles (`tools/brand/angel_power.py`). Picked up, it keeps the player safe from flames for as long
+as a disease lasts (VALUELST 130: 15 s); the enclosement's falling blocks still kill, and so do the campaign's
+aliens. Meanwhile the bomber flashes blue (cyan for the blue bomber), twice as fast in the last 3 s, where a
+disease flickers in random colours. An Angel cures a disease; catching a disease (a skull, or by touching a sick
+player) ends the Angel. A second Angel starts the time again. It is not a power-up count: the player does not
+drop it at death, does not lose it to a bomb on the head, and the Random power-up never gives it.
+
+Angels hide under bricks four times as often as the Golden Flame, by the Golden Flame's own count (VALUELST 408
+or the scheme's override): a count n > 0 hides 4n Angels, n < 0 gives 4|n| one-in-ten chances. They are placed
+after the original's power-ups, so the original's random draws come first. Lying in the open, an Angel burns
+like any power-up. Picked up, it plays the warp holes' shimmer (`transin`). Network games include it (the host's
+choice holds for everybody); 1997 mode leaves it out, and its rounds are the original's to the last random draw.
 
 ## 1. Name and branding
 

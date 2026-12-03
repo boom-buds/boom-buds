@@ -53,6 +53,8 @@ export interface MatchConfig {
   seed: number;
   /** campaign mode: the stage being played */
   campaign?: CampaignStage;
+  /** 1: Boom Buds' Angel power-up is in the game (not in 1997 mode; absent = 0, the original's rules) */
+  angel?: number;
 }
 
 export function flattenValues(values: Record<string, number[]>): number[] {
@@ -92,6 +94,7 @@ export function createGame(cfg: MatchConfig): GameState {
     playtime: cfg.playtime >= 1001 ? 0 : cfg.playtime,
     values,
     forbidden,
+    angel: cfg.angel ? 1 : 0,
   };
   const s: GameState = {
     tick: 0,

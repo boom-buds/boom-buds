@@ -3,6 +3,7 @@
 import { Renderer, DrawMode, identityTable, type TextureHandle } from './gl/Renderer.ts';
 import { loadGz, loadJson, loadBinary, type SpriteManifest, type FontJson, type ScreenIndex } from './assets.ts';
 import { SCREEN_W, SCREEN_H } from './constants.ts';
+import { addBoomBudsSprites, paintBoomBudsSprites } from './sprites.ts';
 
 export interface FontGlyph {
   x: number;
@@ -61,6 +62,7 @@ export class Gfx {
       loadJson<Record<string, FontJson>>('fonts.json'),
       loadJson<ScreenIndex>('screens/index.json'),
     ]);
+    addBoomBudsSprites(manifest);
     this.sprites = manifest;
     this.screenIndex = screenIndex;
     this.gamePalette6 = pal;
@@ -98,6 +100,7 @@ export class Gfx {
         }),
       ),
     );
+    paintBoomBudsSprites(this.sprites, pages);
     this.atlas = this.r.createIndexedTexture(this.sprites.pageSize, this.sprites.pageSize, pages);
   }
 

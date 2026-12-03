@@ -42,6 +42,7 @@ import { timeRemainingS } from '../sim/enclosure.ts';
 import { TICK_DT } from '../sim/sim.ts';
 import { IN_UP, IN_RIGHT, IN_DOWN, IN_LEFT, IN_ACT1, IN_ACT2 } from '../../engine/input.ts';
 import type { AiPlayer } from './index.ts';
+import { ANGEL_SAFE_MS } from './world.ts';
 
 /** AI-only input bit: the player code clears btn1_prev and btn2_prev, so a set button counts as a fresh press. */
 export const IN_FRESH = 0x80;
@@ -229,7 +230,7 @@ export class OriginalAi implements AiPlayer {
   /** ai_think (§2) */
   private aiThink(s: GameState, p: Player, index: number): void {
     rand(this.rng); // free(malloc(rand() % 1000 + 100)): debug heap exercise, no effect
-    this.buildView(s);
+    this.buildView(s, p);
     this.dirIn = -1;
     this.btn1 = 0;
     this.btn2 = 0;
@@ -269,7 +270,7 @@ export class OriginalAi implements AiPlayer {
    * 1000, and the enclosement the next V910 spiral positions with 250, 240, ... 110 (the cell the next block
    * hits is not marked, quirk 3).
    */
-  private buildView(s: GameState): void {
+  private buildView(s: GameState, me: Player): void {
     const bc = this.bombCell;
     bc.fill(-1);
     for (let i = MAX_BOMBS - 1; i >= 0; i--) {
@@ -282,7 +283,10 @@ export class OriginalAi implements AiPlayer {
     }
     for (let c = 0; c < NC; c++) this.blocked[c] = s.map[c] !== MAP_BLANK || bc[c] >= 0 ? 1 : 0;
     this.danger.fill(0);
-    for (let i = 0; i < MAX_BOMBS; i++) {
+    // Boom Buds' Angel (never in 1997 mode): bombs and flames cannot hurt it for a while, so they are no danger
+    // (a bomb laid now goes off and burns out before the Angel ends); the enclosement still is
+    const angel = me.angelMs > ANGEL_SAFE_MS;
+    for (let i = 0; i < MAX_BOMBS && !angel; i++) {
       const b = s.bombs[i];
       if (!b.active || b.holder >= 0) continue;
       const v = b.fuseElapsed + 100;
@@ -303,7 +307,7 @@ export class OriginalAi implements AiPlayer {
     }
     for (let c = 0; c < NC; c++) {
       const f = s.flames[c];
-      if (f.state !== 0 && f.type !== FLAME_BRICK && this.danger[c] < 1000) this.danger[c] = 1000;
+      if (!angel && f.state !== 0 && f.type !== FLAME_BRICK && this.danger[c] < 1000) this.danger[c] = 1000;
     }
     const h = s.hurry;
     const depth = s.opts.enclosementDepth;

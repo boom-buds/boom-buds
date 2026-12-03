@@ -236,6 +236,7 @@ export class Threats {
     o.speed = e.speed;
     o.margin = 0;
     o.horizon = w.tick + 240;
+    o.angelEnd = e.angelEnd;
     o.start = t;
     this.checks++;
     return this.r.run(w, this.dg, o) && this.r.havens > 0;

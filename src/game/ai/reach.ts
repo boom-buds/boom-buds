@@ -56,6 +56,11 @@ export interface ReachOpts {
   hold?: boolean;
   /** only find out whether a haven exists: stop at the first one (results are partial) */
   any?: boolean;
+  /**
+   * Boom Buds' Angel: first step at which flames hurt the player again (absent or -Infinity: no Angel). Before
+   * it only the enclosement's falling blocks are deadly.
+   */
+  angelEnd?: number;
 }
 
 export interface Waypoint {
@@ -280,24 +285,66 @@ export class Reach {
     }
   }
 
+  private aA = new Float64Array(KD + 1);
+  private aB = new Float64Array(KD + 1);
+
+  /**
+   * The deadly intervals of cell c for a player under the Angel until step `ae`, sorted by start: flames only
+   * count from `ae` on, the enclosement's block (from its step on, for good) always. Returns their number.
+   */
+  private angelDeadly(dg: Danger, c: number, ae: number): number {
+    const h = this.w.hurryStep[c];
+    let n = 0;
+    let hurryIn = h === INF || h >= ae;
+    for (let i = 0; i < dg.dN[c]; i++) {
+      const a = Math.max(dg.dA[c * KD + i], ae);
+      const b = dg.dB[c * KD + i];
+      if (b <= a) continue;
+      if (!hurryIn && h <= a) {
+        this.aA[n] = h;
+        this.aB[n] = INF;
+        n++;
+        hurryIn = true;
+      }
+      this.aA[n] = a;
+      this.aB[n] = b;
+      n++;
+    }
+    if (!hurryIn) {
+      this.aA[n] = h;
+      this.aB[n] = INF;
+      n++;
+    }
+    return n;
+  }
+
   /** Safe gaps of cell c (deadly intervals, plus blocked ones if `withBlocked`) written at `base`. */
   private buildGaps(dg: Danger, c: number, withBlocked: boolean, m: number, t0: number, tMax: number, base: number): void {
     let k = 0;
     let cur = -INF;
     let i = 0;
     let j = 0;
-    const n1 = dg.dN[c];
+    let n1 = dg.dN[c];
+    let dA = dg.dA;
+    let dB = dg.dB;
+    let d1 = c * KD;
+    const ae = this.opts.angelEnd ?? -INF;
+    if (ae > t0) {
+      n1 = this.angelDeadly(dg, c, ae);
+      dA = this.aA;
+      dB = this.aB;
+      d1 = 0;
+    }
     const n2 = withBlocked ? dg.bN[c] : 0;
-    const d1 = c * KD;
     const d2 = c * KB;
     while (i < n1 || j < n2) {
-      const ta = i < n1 ? dg.dA[d1 + i] : INF;
+      const ta = i < n1 ? dA[d1 + i] : INF;
       const tb = j < n2 ? dg.bA[d2 + j] : INF;
       let a: number;
       let b: number;
       if (ta <= tb) {
         a = ta;
-        b = dg.dB[d1 + i];
+        b = dB[d1 + i];
         i++;
       } else {
         a = tb;

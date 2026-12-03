@@ -12,6 +12,9 @@ import { TICK_DT } from '../sim/sim.ts';
 import { stepsUntil, unitsPerStep } from './timing.ts';
 import { trackSlide, trackFlight, type Track } from './motion.ts';
 
+/** Angel time left (ms) beyond which a bomb laid now cannot hurt the player: a fuse (2 s) and its flames */
+export const ANGEL_SAFE_MS = 3000;
+
 export const NC = W * H;
 export const MAP_BLANK = 0;
 export const MAP_SOLID = 1;
@@ -74,8 +77,10 @@ export interface PlayerInfo {
   skates: number;
   /** input is ignored this step (stun, warp, trampoline, pickup pause, round start) */
   busy: boolean;
-  /** cannot be killed right now (warp or trampoline animation) */
+  /** cannot be killed right now (warp or trampoline animation), or by a bomb laid now (Angel for a while yet) */
   immune: boolean;
+  /** Boom Buds' Angel: first step at which flames hurt this player again (-Infinity: no Angel) */
+  angelEnd: number;
   /** held bomb slot, -1 none */
   held: number;
   anim: number;
@@ -283,7 +288,8 @@ export class World {
         trigger: p.counts[9] > 0,
         skates: p.counts[4],
         busy,
-        immune: p.anim === A_TRAMPOLINE || p.anim === A_WARP_OUT || p.anim === A_WARP_IN,
+        immune: p.anim === A_TRAMPOLINE || p.anim === A_WARP_OUT || p.anim === A_WARP_IN || p.angelMs > ANGEL_SAFE_MS,
+        angelEnd: p.angelMs > 0 ? s.tick + stepsUntil(s.tick, p.angelMs) : -Infinity,
         held: p.held,
         anim: p.anim,
         diseased: p.diseaseMs !== 0,

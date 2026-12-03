@@ -1,7 +1,7 @@
 // How much a bot wants each power-up, given what it already has (player.md §13, flames-map-powerups.md §3).
 // Units: roughly "one brick destroyed" = 1.
 
-import { P_BOMB, P_FLAME, P_DISEASE, P_KICKER, P_SKATE, P_PUNCH, P_GRAB, P_SPOOGE, P_GOLDFLAME, P_TRIGGER, P_JELLY, P_DISEASE3, P_RANDOM } from '../sim/powers.ts';
+import { P_BOMB, P_FLAME, P_DISEASE, P_KICKER, P_SKATE, P_PUNCH, P_GRAB, P_SPOOGE, P_GOLDFLAME, P_TRIGGER, P_JELLY, P_DISEASE3, P_RANDOM, P_ANGEL } from '../sim/powers.ts';
 import type { PlayerInfo } from './world.ts';
 import type { Profile } from './profile.ts';
 
@@ -41,6 +41,10 @@ export function powerValue(type: number, me: PlayerInfo, prof: Profile): number 
       break;
     case P_RANDOM:
       v = 1.5;
+      break;
+    case P_ANGEL:
+      // safe from flames for a while (and cured of a disease): worth a detour, less when it would only renew one
+      v = me.angelEnd > -Infinity ? 2 : me.diseased ? 7 : 5;
       break;
     case P_DISEASE:
       v = prof.greed >= 0.8 ? -8 : 1;

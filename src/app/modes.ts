@@ -37,6 +37,11 @@ export function originalIce(st: Settings): boolean {
   return visit || !!st.classicIce;
 }
 
+/** Boom Buds' own power-ups (the Angel); 1997 mode plays with the original's set only. */
+export function boomBudsPowerups(): boolean {
+  return !visit;
+}
+
 /** Rounds run faster once only computer players are left (a Boom Buds addition, in 1997 mode too). */
 export function fastForward(st: Settings): boolean {
   return !!st.fastForward;

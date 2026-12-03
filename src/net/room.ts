@@ -18,8 +18,9 @@ export const ROOM_PROTOCOL = 1;
  * and the rounds' messages). Raised whenever that changes, so that machines of different versions refuse each
  * other ('version') instead of playing a game that stalls; release builds also refuse other builds (buildId).
  * 2: takeovers name their match and round, a client reports lost links and leaving the match (2026-12-02).
+ * 3: the Angel power-up (the match parameters say whether it is in the game; the simulation's rules changed).
  */
-export const NET_PROTOCOL = 2;
+export const NET_PROTOCOL = 3;
 /** Room code symbols: letters and digits without the ones that look alike (0 O, 1 I L). */
 export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const CODE_LENGTH = 6;

@@ -27,7 +27,7 @@ import { allSchemes, parseSchemeText, schemeFileText } from '../app/schemes.ts';
 import { LEVEL_COUNT, specialLevels } from '../game/levels.ts';
 import { cleanLevels } from '../app/settings.ts';
 import { classicChoices, classicInput, idsClash, keyboardsHere, slotSetId } from '../app/controls.ts';
-import { originalIce, originalMouse, originalWaits } from '../app/modes.ts';
+import { boomBudsPowerups, originalIce, originalMouse, originalWaits } from '../app/modes.ts';
 import { lineupFromSlots, savedLineupSlots, schemeTeams, storeLineup } from '../menu/lineup.ts';
 import { openPauseMenu, type PauseMenu } from '../menu/pause.ts';
 
@@ -57,6 +57,8 @@ export interface MatchParams {
   smallMemory: number;
   /** 1: the original's control delay on ice (VALUELST 450+n); without it the ice is only for show */
   ice: number;
+  /** 1: Boom Buds' Angel power-up is in the game (0 in 1997 mode: the host's choice holds for everybody) */
+  angel: number;
   goldWinner: number;
   goldPrize: number;
   seed: number;
@@ -95,6 +97,7 @@ export function buildParams(g: Game, level: number): MatchParams {
     playtime: st.playtime,
     smallMemory: st.smallmemory,
     ice: originalIce(st) ? 1 : 0,
+    angel: boomBudsPowerups() ? 1 : 0,
     goldWinner: local && st.goldman && !session.attract ? session.goldPlayer : -1,
     goldPrize: session.rouletteResult,
     seed: ((Date.now() & 0x7fffffff) ^ (ui.rand() << 15) ^ ui.rand()) >>> 0,
@@ -138,6 +141,7 @@ function configFromParams(g: Game, p: MatchParams): MatchConfig {
     goldPrize: p.goldPrize,
     attract: g.session.attract,
     seed: p.seed,
+    angel: p.angel ? 1 : 0,
   };
 }
 

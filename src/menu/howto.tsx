@@ -18,6 +18,7 @@ const POWERS: [string, string, string][] = [
   ['disease', 'Disease', 'catch one disease (pass it on by touching others)'],
   ['disease3', 'Super Bad Disease', 'three diseases at once'],
   ['random', 'Random', 'any of the above'],
+  ['angel', 'Angel', '15 s safe from flames, not from the closing walls (you flash blue); cures a disease, and catching one ends it. Not in 1997 mode'],
   ['clog', 'Brake', 'slower (only from the Gold Bud wheel)'],
 ];
 
@@ -48,7 +49,7 @@ export function HowTo(): JSX.Element {
           <p class="small"><b>TV remote:</b> arrows, OK bomb, hold OK for the special. <b>Touch:</b> on-screen stick, A bomb, B special. <b>Mouse:</b> point where to walk, left button bomb, right button special.</p>
           <p class="small muted">During a round: Esc (or a gamepad's Start) pauses · F10 ends the round in a draw · Ctrl-Q leaves the match. Between rounds, Esc asks whether to leave the match. When only computer players are left: ← → (or the d-pad) change the speed, ↑ ↓ pause.</p>
           <h3>Diseases</h3>
-          <p class="small">Slow legs, too fast, no bombs, bombs everywhere, short flame, short fuse, reversed controls, swapped places… Touch another bud to pass it on, or wait for it to wear off.</p>
+          <p class="small">Slow legs, too fast, no bombs, bombs everywhere, short flame, short fuse, reversed controls, swapped places… Touch another bud to pass it on, wait for it to wear off, or grab an Angel.</p>
           <h3>Arenas</h3>
           <p class="small">Arrows turn kicked bombs, conveyor belts carry everyone along, warp holes teleport you, trampolines throw you over the walls. The Hockey Rink's ice is only for show, except with the original's ice (1997 mode, or Options): your bomber then starts, stops and changes direction a quarter of a second after you do. When time runs out, the walls close in.</p>
         </div>

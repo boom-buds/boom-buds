@@ -32,6 +32,18 @@ All scripts are deterministic (fixed random seeds).
 | `FIELD10.png` | FIELD10.PCX | Manhole cover lettering "Atomic" / "BomberMan" replaced by raised **Boom** (top) / **Buds** (bottom) in dark channels along the recess wall, like the original relief (light letters with a dark rim on the shadow side). The waffle grid and wall under the old words were restored from the cover's own grid rows; bolt holes and central bar untouched. |
 | `MAINMENU.png` | MAINMENU.PCX | (done earlier) "About Bomberman" / "Exit Bomberman" menu items changed to "About Boom Buds" / "Exit Boom Buds" using glyphs cut from the menu itself. |
 
+## Boom Buds' own sprites
+
+`angel_power.py` draws the **Angel** power-up tile (40x36, a Boom Buds addition, docs/DIFFERENCES.md §0c): the
+Skate tile's red frame and cyan background, and a black bomb with a golden halo and two white wings rendered with
+8x supersampling and turned into palette indices through the game's own RGB555 table (`public/data/lut555.bin`),
+as the original converts its sprites. It writes `POWER_ANGEL.png` (to look at) and `src/engine/angelTile.ts`,
+which `src/engine/sprites.ts` adds to the sprite atlas at load time (no new extraction needed):
+
+```
+py -I tools/brand/angel_power.py public/data tools/brand/POWER_ANGEL.png src/engine/angelTile.ts
+```
+
 ## Notes
 
 - File numbering: the brick wall picture is **GLUE2.PCX** and the "A.B." tile pattern is

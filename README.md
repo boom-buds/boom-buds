@@ -52,8 +52,11 @@ gamepads and touch controls, online play without a server, and computer players 
 - **Every rule of the original:** 11 arenas with conveyors, arrows, warps and trampolines; kicking, punching
   and grabbing bombs, trigger and jelly bombs, diseases, the walls closing in at the end of a round, schemes,
   teams and the Gold Bud roulette. The hidden campaign and level editor are there too.
+- **One new power-up, the Angel** 😇: for 15 seconds flames cannot hurt you (the closing walls still can), and
+  your bomber flashes blue. It cures a disease, and catching one ends it. It hides under bricks four times as
+  often as the Golden Flame.
 - **1997 mode** brings back the original menus pixel for pixel, its hidden mouse, its waits between
-  rounds and the Hockey Rink's slippery ice (fast-forward stays), for one visit: the *1997 mode* link on the main screen, or [`?1997`](https://boom-buds.github.io/?1997)
+  rounds, the Hockey Rink's slippery ice and the original's power-ups only (no Angel; fast-forward stays), for one visit: the *1997 mode* link on the main screen, or [`?1997`](https://boom-buds.github.io/?1997)
   in the address (handy to share). Options can keep any of those habits for good.
 - **Fast:** a WebGL2 8-bit renderer and a fixed 60 Hz simulation. Ten top-level computer players run at the
   display's full refresh rate on a tenth of one CPU core.

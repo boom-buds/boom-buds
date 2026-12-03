@@ -140,6 +140,8 @@ export interface Player {
   tauntRolled: number;
   /** disease flicker colour for the current reference frame (-1 = none) */
   flicker: number;
+  /** Boom Buds' Angel power-up: ms left during which flames do not hurt this player (0 = none) */
+  angelMs: number;
 }
 
 export interface Sparkle {
@@ -200,6 +202,8 @@ export interface MatchOptions {
   values: number[];
   /** scheme 'forbidden from random' flags by powerup type */
   forbidden: number[];
+  /** 1: Boom Buds' own power-ups (the Angel) are hidden under bricks too; 0 in 1997 mode (the original's set) */
+  angel: number;
 }
 
 /** Campaign alien (0x98 bytes in the original). */

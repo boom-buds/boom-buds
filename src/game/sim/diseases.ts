@@ -22,6 +22,8 @@ export function playerCureDiseases(_s: GameState, p: Player): void {
 /** player_give_disease */
 export function playerGiveDisease(s: GameState, ctx: FrameCtx, p: Player, sound: number): void {
   if (p.ctrl === 4) return;
+  // Boom Buds: a disease ends the Angel (the player is no longer safe from flames)
+  p.angelMs = 0;
   let d = 0;
   for (let t = 0; t < 200; t++) {
     d = rand(s.rng) % 9;
@@ -63,6 +65,7 @@ export function playerDiseaseTick(s: GameState, ctx: FrameCtx, p: Player): void 
       if (q === p || !q.alive || q.dying || q.diseaseMs !== 0) continue;
       if (Math.abs(q.x - p.x) > 40 - 10 || Math.abs(q.y - p.y) > 36 - 10) continue;
       q.diseaseFresh = val(s, 129);
+      q.angelMs = 0; // Boom Buds: catching a disease ends the Angel
       q.diseaseMs = p.diseaseMs;
       q.diseaseLen = p.diseaseLen;
       for (let i = 0; i < 14; i++) {

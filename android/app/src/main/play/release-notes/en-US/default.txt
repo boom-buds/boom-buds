@@ -1,1 +1,1 @@
-The Back to today button of 1997 mode now looks like the rest of the game's menus.
+Quieter by default, and a new Angel power-up: for 15 seconds flames cannot hurt you (the closing walls still can). It cures a disease, and catching one ends it.

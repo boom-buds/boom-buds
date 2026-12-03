@@ -1,7 +1,7 @@
 // Power-ups hidden under bricks, revealed on destruction, picked up, dropped on death
 // (spec: flames-map-powerups §3).
 
-import { W, H, type GameState, type Player } from './types.ts';
+import { W, H, REF, type GameState, type Player } from './types.ts';
 import type { FrameCtx } from './ctx.ts';
 import { rand } from './rng.ts';
 import { inBounds, mapGet, cellCenterX, cellFeetY, MAP_BRICK, MAP_BLANK } from './map.ts';
@@ -11,8 +11,16 @@ import { playerGiveDisease, playerCureDiseases } from './diseases.ts';
 
 export const P_BOMB = 0, P_FLAME = 1, P_DISEASE = 2, P_KICKER = 3, P_SKATE = 4, P_PUNCH = 5, P_GRAB = 6,
   P_SPOOGE = 7, P_GOLDFLAME = 8, P_TRIGGER = 9, P_JELLY = 10, P_DISEASE3 = 11, P_RANDOM = 12, P_CLOG = 13;
+/**
+ * Boom Buds' Angel (not in the original, nor in 1997 mode): for as long as a disease lasts, flames do not hurt
+ * the player (the enclosement's falling blocks still do). It is never a player count and never comes from the
+ * Random power-up; it hides under bricks four times as often as the Golden Flame (powerPlaceLevel).
+ */
+export const P_ANGEL = 14;
+/** Angel pickup sound: the warp holes' shimmer (transin) */
+export const ANGEL_SOUND = 1331;
 
-export const POWER_NAMES = ['bomb', 'flame', 'disease', 'kicker', 'skate', 'punch', 'grab', 'spooge', 'goldflame', 'trigger', 'jelly', 'disease3', 'random', 'clog'];
+export const POWER_NAMES = ['bomb', 'flame', 'disease', 'kicker', 'skate', 'punch', 'grab', 'spooge', 'goldflame', 'trigger', 'jelly', 'disease3', 'random', 'clog', 'angel'];
 
 export function powerIsExclusive(t: number): boolean {
   return t === P_PUNCH || t === P_GRAB || t === P_SPOOGE || t === P_TRIGGER || t === P_JELLY;
@@ -71,6 +79,38 @@ export function powerPlaceLevel(s: GameState): void {
       }
     }
   }
+  if (s.opts.angel) powerPlaceAngels(s);
+}
+
+/**
+ * Boom Buds: the Angels, after the original's power-ups (so the original's draws are unchanged before them),
+ * four times as many as the Golden Flame by the same rule: a count n > 0 places 4n of them, n < 0 makes 4|n|
+ * one-in-ten chances (VALUELST 408 or the scheme's override of the Golden Flame).
+ */
+function powerPlaceAngels(s: GameState): void {
+  const g = val(s, 400 + P_GOLDFLAME);
+  const n = 4 * Math.abs(g);
+  for (let k = 0; k < n; k++) {
+    if (g < 0 && rand(s.rng) % 10 !== 0) continue;
+    for (let tries = 0; tries < 200; tries++) {
+      const x = rand(s.rng) % 15;
+      const y = rand(s.rng) % 11;
+      if (mapGet(s, x, y) === MAP_BRICK && powerAt(s, x, y) < 0) {
+        const p = s.powers[y * W + x];
+        p.state = 1;
+        p.type = P_ANGEL;
+        p.frame = 0;
+        p.revealedAt = 0;
+        p.vis = 0;
+        break;
+      }
+    }
+  }
+}
+
+/** Angel time on pickup: as long as a disease (VALUELST 130, in reference frames). */
+export function angelDurationMs(s: GameState): number {
+  return val(s, 130) * REF;
 }
 
 function copyPower(s: GameState, from: number, to: number): void {
@@ -221,6 +261,12 @@ export function playerPickupPower(s: GameState, ctx: FrameCtx, p: Player, pwIdx:
       case P_BOMB: snd = 400; p.counts[0]++; break;
       case P_FLAME: snd = 400; p.counts[1]++; break;
       case P_DISEASE: playerGiveDisease(s, ctx, p, 1); break;
+      case P_ANGEL:
+        // heals a disease; a disease caught later ends the Angel (playerGiveDisease)
+        playerCureDiseases(s, p);
+        p.angelMs = angelDurationMs(s);
+        ctx.soundId(ANGEL_SOUND, p.x);
+        break;
       case P_KICKER: snd = 400; p.counts[3]++; break;
       case P_SKATE: snd = 400; p.counts[4]++; break;
       case P_PUNCH: snd = 400; p.counts[5]++; playerDropExcess(s, p, P_TRIGGER); break;
