@@ -1060,22 +1060,34 @@ a.btn { text-decoration: none; }
 a.btn .ico { width: 16px; height: 16px; }
 
 /* the original menus' way back: a button in the style of 1997's desktops (outside the modern menus' DOM) */
+/* the way back from 1997 mode: in the style of the way in (the home screen's 1997 mode button), a rainbow edge that
+   keeps turning and the menus' display font, so that it reads as a button of this game, not of the old desktop */
 .back-today {
   position: fixed;
   top: max(8px, env(safe-area-inset-top));
   right: max(8px, env(safe-area-inset-right));
   z-index: 30;
-  padding: 4px 12px;
-  font: 700 12px Tahoma, 'MS Sans Serif', Verdana, sans-serif;
-  color: #000;
-  background: #c0c0c0;
-  border: 2px solid;
-  border-color: #fff #404040 #404040 #fff;
-  box-shadow: 1px 1px 0 #000;
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 14px;
+  border-radius: 10px;
+  border: 2px solid transparent;
+  background: linear-gradient(#1b1340, #1b1340) padding-box, linear-gradient(90deg, #ff4fe1, #3bf0ff, #ffd83b, #ff4fe1, #3bf0ff) border-box;
+  background-size: 100% 100%, 300% 100%;
+  color: #fff;
+  font: 400 16px/1 'Lilita One', system-ui, sans-serif;
+  letter-spacing: 0.03em;
+  text-shadow: 0 0 8px rgba(59, 240, 255, 0.55);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
   cursor: pointer;
+  animation: back-today-edge 6s linear infinite;
+  transition: transform 120ms ease, box-shadow 160ms ease, opacity 160ms ease;
 }
-.back-today:active { border-color: #404040 #fff #fff #404040; box-shadow: none; padding: 5px 11px 3px 13px; }
-.back-today:focus-visible { outline: 1px dotted #000; outline-offset: -5px; }
+.back-today:hover, .back-today:focus-visible { transform: translateY(-1px) scale(1.04); box-shadow: 0 0 18px rgba(255, 79, 225, 0.5); outline: none; }
+@keyframes back-today-edge { from { background-position: 0 0, 0% 0; } to { background-position: 0 0, 150% 0; } }
+@media (prefers-reduced-motion: reduce) { .back-today { animation: none; } }
 /* over the picture: faded until pointed at */
-.back-today.over { opacity: 0.55; transition: opacity 160ms ease; }
+.back-today.over { opacity: 0.6; }
 .back-today.over:hover { opacity: 1; }
