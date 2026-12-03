@@ -14,7 +14,7 @@ import { readFile, readdir, stat } from 'node:fs/promises';
 import { join, extname, normalize, sep } from 'node:path';
 import { networkInterfaces } from 'node:os';
 import { spawn } from 'node:child_process';
-import { attachSignaling } from './signaling.ts';
+import { attachSignaling, requestPath } from './signaling.ts';
 import { fileURLToPath } from 'node:url';
 
 const FIRST_PORT = Number(process.env.PORT ?? 8080);
@@ -58,8 +58,11 @@ async function exactCase(path: string): Promise<boolean> {
 }
 
 async function serveStatic(req: IncomingMessage, res: ServerResponse): Promise<void> {
-  const url = new URL(req.url ?? '/', 'http://x');
-  let path = decodeURIComponent(url.pathname);
+  let path = requestPath(req.url);
+  if (path === null) {
+    res.writeHead(400, { 'Content-Type': 'text/plain' }).end('bad request');
+    return;
+  }
   if (path.endsWith('/')) path += 'index.html';
   const file = normalize(join(ROOT, path));
   if (!file.startsWith(ROOT + sep) && file !== ROOT) {
@@ -114,10 +117,19 @@ function openBrowser(url: string): void {
   }
 }
 
+// (nothing a request holds may stop the server: an error is that request's answer)
 const server = createServer((req, res) => {
-  void serveStatic(req, res);
+  serveStatic(req, res).catch(() => {
+    if (!res.headersSent) res.writeHead(500);
+    res.end();
+  });
 });
-attachSignaling(server);
+// a request Node cannot parse is answered 400, never a crash
+server.on('clientError', (_e, socket) => {
+  if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
+  else socket.destroy();
+});
+attachSignaling(server, '/signal', true);
 
 let port = FIRST_PORT;
 server.on('error', (e: NodeJS.ErrnoException) => {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { RollbackSession, type RollbackGame, type InputMsg } from '../src/net/rollback.ts';
+import { RollbackSession, AHEAD, HISTORY, type RollbackGame, type InputMsg } from '../src/net/rollback.ts';
 
 class ToyGame implements RollbackGame<Int32Array> {
   s = new Int32Array(8);
@@ -100,5 +100,60 @@ describe('RollbackSession', () => {
     // a 133 ms round trip: the peer is 4 ticks further on than its message says, as far as we are
     s.delayTicks[1] = 4;
     expect(s.frameAdvantage()).toBe(0);
+  });
+  it('refuses inputs far beyond its own tick, which would overwrite inputs it still needs', () => {
+    const s = new RollbackSession(new ToyGame(), 2, [0], 1);
+    for (let t = 0; t < 10; t++) s.advance(new Map([[0, 0]]));
+    s.receive({ player: 1, tick: 1, inputs: [5, 5, 5], ack: -1, now: 3 });
+    // the same ring slot as tick 2, one lap ahead: refused, tick 2 keeps its input
+    s.receive({ player: 1, tick: 2 + HISTORY, inputs: [9], ack: -1, now: 2 + HISTORY });
+    s.receive({ player: 1, tick: 4, inputs: Array(AHEAD + 20).fill(5), ack: -1, now: 4 });
+    s.sync();
+    expect(s.usedInputs(2)[1]).toBe(5);
+    // (and its clock as heard stays near ours: the time sync is not thrown off)
+    expect(s.frameAdvantage()).toBeGreaterThan(-AHEAD - 1);
+  });
+
+  it('refuses malformed fields, and acknowledgements of inputs it has not made yet', () => {
+    const s = new RollbackSession(new ToyGame(), 2, [0], 1);
+    const sent: InputMsg[] = [];
+    s.send = (m) => sent.push(m);
+    for (let t = 0; t < 5; t++) s.advance(new Map([[0, t + 1]]));
+    for (const bad of [
+      { player: 1.5, tick: 1, inputs: [1], ack: 0, now: 1 },
+      { player: 7, tick: 1, inputs: [1], ack: 0, now: 1 },
+      { player: 1, tick: 0.5, inputs: [1], ack: 0, now: 1 },
+      { player: 1, tick: 1, inputs: [300, -1, 2.5], ack: 0, now: 1 },
+    ] as InputMsg[]) s.receive(bad);
+    expect(s.confirmedTick()).toBe(0);
+    // a peer claims to have every input of ours up to tick 1000: it still gets those we made
+    s.receive({ player: 1, tick: 1, inputs: [0], ack: 1000, now: 1 });
+    sent.length = 0;
+    s.advance(new Map([[0, 9]]));
+    const last = sent.at(-1)!;
+    expect(last.inputs.length).toBeGreaterThan(0);
+    expect(last.tick + last.inputs.length - 1).toBe(6);
+  });
+
+  it('sends a taken-over player\'s inputs again from the first one another peer may lack', () => {
+    // three players: 0 here, 1 a machine that left, 2 a peer that lost its link to 1 long before we did (more than
+    // the 64 inputs a message carries again anyway)
+    const s = new RollbackSession(new ToyGame(), 3, [0], 1);
+    const sent: InputMsg[] = [];
+    s.send = (m) => sent.push(m);
+    for (let t = 0; t < 90; t++) {
+      s.receive({ player: 1, tick: t + 1, inputs: [3], ack: t, now: t });
+      s.receive({ player: 2, tick: t + 1, inputs: [0], ack: t < 10 ? t : 9, now: t });
+      s.advance(new Map([[0, 0]]));
+    }
+    sent.length = 0;
+    const from = s.takeOver(1);
+    expect(from).toBe(91);
+    s.advance(new Map([[0, 0], [1, 0]]));
+    const p1 = sent.filter((m) => m.player === 1);
+    expect(p1.length).toBe(1);
+    // player 2 acknowledged everything up to tick 9 only: it gets player 1's inputs from tick 10
+    expect(p1[0].tick).toBe(10);
+    expect(p1[0].inputs.slice(0, 81)).toEqual(Array(81).fill(3));
   });
 });

@@ -67,6 +67,10 @@ export function NetworkGame(props: { enterLobby: (net: NetSession) => void }): J
   netRef.current = net;
   // the session being opened: Create and Join can be pressed before the meeting service answers
   const opening = useRef<Promise<NetSession | null>>(Promise.resolve(net));
+  // (Back during Create or Join closes the session and leaves this screen: what was awaited then counts no more)
+  const shown = useRef(true);
+  useEffect(() => () => void (shown.current = false), []);
+  const still = (n: NetSession) => shown.current && g.menus?.net === n;
 
   useEffect(() => {
     let live = true;
@@ -132,13 +136,14 @@ export function NetworkGame(props: { enterLobby: (net: NetSession) => void }): J
     setBusy('create');
     try {
       const n = await session();
-      if (!n) return;
+      if (!n || !still(n)) return;
       n.setName(name.trim() || 'Bud');
       await n.create();
+      if (!still(n)) return;
       sound('ok');
       props.enterLobby(n);
     } catch {
-      toast('Could not create the game', true);
+      if (shown.current) toast('Could not create the game', true);
     } finally {
       setBusy('');
     }
@@ -150,10 +155,11 @@ export function NetworkGame(props: { enterLobby: (net: NetSession) => void }): J
     if (busy) return;
     setBusy(`join ${c}`);
     const n = await session();
-    if (!n) return setBusy('');
+    if (!n || !still(n)) return setBusy('');
     n.setName(name.trim() || 'Bud');
     const r = await n.join(c);
     setBusy('');
+    if (!still(n)) return;
     if (r === 'ok') {
       sound('ok');
       props.enterLobby(n);

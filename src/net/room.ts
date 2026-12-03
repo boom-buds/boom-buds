@@ -3,8 +3,8 @@
 // carries the handshake, encrypted with a key derived from the room code.
 //
 // Messages on the room's topic (JSON envelope {v, mid, from, t, ...}):
-//   join    {name, build}               a machine asks to enter (repeated until answered)
-//   welcome {to, peers:[{id,name}]}     host -> newcomer: the machines to connect to
+//   join    {name, build, net}          a machine asks to enter (repeated until answered)
+//   welcome {to, peers:[{id,name}], net} host -> newcomer: the machines to connect to
 //   deny    {to, reason}                host -> newcomer: full / started / version / kicked
 //   sig     {to, name, data}            WebRTC offer / answer / ICE candidate for one machine
 //   bye     {}                          a machine leaves (the host leaving closes the room)
@@ -13,6 +13,13 @@ import type { Relay } from './relay.ts';
 import { buildId } from '../engine/build.ts';
 
 export const ROOM_PROTOCOL = 1;
+/**
+ * The version of what the machines of a room say to each other once connected (src/net/netSession.ts, the menus'
+ * and the rounds' messages). Raised whenever that changes, so that machines of different versions refuse each
+ * other ('version') instead of playing a game that stalls; release builds also refuse other builds (buildId).
+ * 2: takeovers name their match and round, a client reports lost links and leaving the match (2026-12-02).
+ */
+export const NET_PROTOCOL = 2;
 /** Room code symbols: letters and digits without the ones that look alike (0 O, 1 I L). */
 export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 export const CODE_LENGTH = 6;
@@ -82,6 +89,8 @@ export class RoomSignaling {
   open = true;
   /** host: machines in the room, the host included */
   memberCount: () => number = () => 1;
+  /** NET_PROTOCOL (tests play older machines with another value) */
+  protocol = NET_PROTOCOL;
   maxMembers = 10;
   private relay: Relay;
   private topic = '';
@@ -153,12 +162,17 @@ export class RoomSignaling {
         resolve(r);
       };
       const timer = setTimeout(() => finish({ ok: false, reason: 'not-found' }), timeoutMs);
-      const ask = () => this.post({ t: 'join', name: this.name, build: buildId() });
+      const ask = () => this.post({ t: 'join', name: this.name, build: buildId(), net: this.protocol });
       const again = setInterval(ask, 1500);
       const off = this.on('reply', (m) => {
         if (m.t === 'welcome') {
+          // (a host of another version: hosts before NET_PROTOCOL 2 do not say theirs)
+          if (Number(m.net ?? 1) !== this.protocol) return finish({ ok: false, reason: 'version' });
           this.hostId = Number(m.from);
-          const peers = (m.peers as { id: number; name: string }[]).filter((p) => p.id !== this.id);
+          // (only well-formed entries: a malformed welcome must not throw in this handler)
+          const peers = (Array.isArray(m.peers) ? (m.peers as { id: unknown; name: unknown }[]) : [])
+            .filter((p) => Number.isSafeInteger(p?.id) && (p.id as number) > 0 && p.id !== this.id)
+            .map((p) => ({ id: p.id as number, name: String(p.name ?? '?').slice(0, 32) }));
           for (const p of peers) this.names.set(p.id, p.name);
           finish({ ok: true, hostId: this.hostId, peers });
         } else if (m.t === 'deny') {
@@ -271,7 +285,7 @@ export class RoomSignaling {
     const deny = (reason: string) => this.post({ t: 'deny', to: from, reason });
     // the same release on every machine (two builds could simulate differently); development builds have no id
     const mine = buildId();
-    if (m.v !== ROOM_PROTOCOL || (mine && m.build && m.build !== mine)) return deny('version');
+    if (m.v !== ROOM_PROTOCOL || Number(m.net ?? 1) !== this.protocol || (mine && m.build && m.build !== mine)) return deny('version');
     if (this.banned.has(from)) return deny('kicked');
     const again = this.welcomed.has(from);
     if (!again) {
@@ -281,7 +295,7 @@ export class RoomSignaling {
     this.welcomed.add(from);
     const peers = [{ id: this.id, name: this.name }];
     for (const id of this.welcomed) if (id !== from) peers.push({ id, name: this.names.get(id) ?? '?' });
-    this.post({ t: 'welcome', to: from, peers });
+    this.post({ t: 'welcome', to: from, peers, net: this.protocol });
     if (!again) this.emit('peer-joined', { peer: { id: from, name: this.names.get(from) ?? '?' } });
   }
 

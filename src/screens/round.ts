@@ -5,7 +5,14 @@
 // Network games: every machine runs the same deterministic simulation. Inputs go through a rollback
 // session (src/net/rollback.ts) with 11 "players": the 10 slots plus a host command channel (F10, the pause). Human
 // slots are produced by their owner's machine, computer players and empty slots by the host (empty slots
-// are known to everybody and never sent).
+// are known to everybody and never sent). A player's inputs are only taken from the machine that plays it.
+//
+// Who is out of the match is the host's decision: a machine its own connection lost, one that another machine
+// reports it lost its link to ('lost': two machines that cannot reach each other cannot play on together), one
+// that left the match ('leave-match'), and one whose page stayed hidden for AWAY_TAKEOVER_MS of an unpaused
+// round. The host plays its players from then on and tells everybody from which tick ('takeover'); the machine
+// that is out, if it still hears the host, leaves the match. A machine that lost a link and hears no decision
+// leaves the match after LOST_GIVE_UP_MS.
 
 import type { Game } from '../app/Game.ts';
 import { AnimDB } from '../game/sim/anims.ts';
@@ -14,8 +21,8 @@ import { createGame, roundStart, step, type MatchConfig } from '../game/sim/sim.
 import { BombState, BombType, type GameState } from '../game/sim/types.ts';
 import { GameRenderer } from '../game/render/GameRenderer.ts';
 import { AudioPresenter } from '../game/audioPresenter.ts';
-import { IN_UP, IN_RIGHT, IN_DOWN, IN_LEFT, IN_ACT1, IN_ACT2, connectedPads, padBits, padButtonMask } from '../engine/input.ts';
-import { AI_DEFAULT, INPUT_AI, INPUT_JOY, INPUT_KEY, INPUT_OFF } from '../app/session.ts';
+import { IN_UP, IN_RIGHT, IN_DOWN, IN_LEFT, IN_ACT1, IN_ACT2, HeldButtons, connectedPads, padBits, padButtonMask } from '../engine/input.ts';
+import { AI_DEFAULT, INPUT_AI, INPUT_JOY, INPUT_KEY, INPUT_OFF, cleanSlots } from '../app/session.ts';
 import { gnwCode, K, PadKeys } from '../ui/menuInput.ts';
 import { helpScreen } from '../ui/helpViewer.ts';
 import { createAi, type AiOptions, type AiPlayer } from '../game/ai/index.ts';
@@ -43,6 +50,12 @@ const CMD_FORCED_DRAW = 1;
 const CMD_PAUSE = 2;
 /** the countdown (3, 2, 1) before a paused round goes on */
 const RESUME_TICKS = 108;
+/** host: a machine whose page stays hidden this long during an unpaused round is out of the match (ms) */
+export const AWAY_TAKEOVER_MS = 10_000;
+/** a machine that lost its link to another one tells the host again this often (ms) ... */
+export const LOST_REPORT_MS = 2_000;
+/** ... and leaves the match after this long without the host's decision (ms) */
+export const LOST_GIVE_UP_MS = 15_000;
 
 export type RoundEnd = 'over' | 'abort';
 
@@ -65,6 +78,16 @@ export class MatchRunner {
   private touchKey0 = true;
   /** the gamepads' keys for the 1997 pause box and the fast-forward (the modern pause menu reads them itself) */
   private padKeys = new PadKeys();
+  /** gamepad buttons held when the round started: no press until let go (the one that started it, say) */
+  private heldPads = new HeldButtons();
+  /** network: the machine each rollback player's inputs come from (-1: nobody's, an empty slot everybody knows) */
+  private owners: number[] = [];
+  /** clients: machines this one lost its link to, waiting for the host's decision (first seen, last report) */
+  private lost = new Map<number, { since: number; told: number }>();
+  /** host: since when each machine's page has been hidden */
+  private awaySince = new Map<number, number>();
+  /** host: machine `id` is out of the match (set by the match, src/screens/match.ts: its players become the host's) */
+  onMachineOut: (id: number) => void = () => {};
   private focusLost = false;
   /** a round is being played (not one of the screens between rounds): the TV remote's Back pauses it (android/tv/tv.js) */
   inRound = false;
@@ -133,7 +156,8 @@ export class MatchRunner {
     const net = this.net;
     if (net && net.role === 'client') {
       const m = net.take('slots');
-      if (m.length) sess.slots = (m[m.length - 1].msg.slots as typeof sess.slots).map((x) => ({ ...x }));
+      const slots = m.length ? cleanSlots(m[m.length - 1].msg.slots) : null;
+      if (slots) sess.slots = slots;
     }
     // slots may have changed between rounds (players who left a network game)
     for (let i = 0; i < 10; i++) {
@@ -169,6 +193,11 @@ export class MatchRunner {
     const mine = sess.slots.flatMap((sl, i) => (sl.type !== INPUT_OFF && sl.type !== INPUT_AI && sess.isLocalHuman(i) ? [i] : []));
     this.gr.you = modern && mine.length === 1 ? { slot: mine[0], until: performance.now() + 3000 } : null;
     g.app.input.clearLatched();
+    // (a button still down from the screen before is no press: a bomb, or the pause, at the first tick; 1997 mode
+    // keeps the original, whose joysticks counted a held button at once)
+    this.heldPads = new HeldButtons();
+    if (!originalMenus(g.settings)) this.heldPads.note();
+    this.startWas = [];
     this.gr.smooth = null;
     this.gr.easeReset();
     if (this.net) this.startNetRound();
@@ -202,7 +231,7 @@ export class MatchRunner {
           if (slot.dev === 0 && app.touch.visible && this.touchKey0) bits |= app.touch.bits();
         } else if (slot.type === INPUT_JOY) {
           const gp = connectedPads()[slot.dev];
-          if (gp) bits = this.wholePadBits(i, gp);
+          if (gp) bits = this.wholePadBits(i, this.heldPads.filter(gp));
         }
       } else if (this.ais[i]) {
         // (nothing moves in a paused round: the computer players need not think)
@@ -239,8 +268,9 @@ export class MatchRunner {
         return this.touchKey0 && set.id === CLASSIC_SET_IDS[0] && app.touch.visible ? bits | app.touch.bits() : bits;
       }
       case 'pad': {
-        const gp = padOfSet(set);
-        if (!gp) return 0;
+        const pad = padOfSet(set);
+        if (!pad) return 0;
+        const gp = this.heldPads.filter(pad);
         return set.half ? padBits(gp, set.half) : this.wholePadBits(i, gp);
       }
       case 'mouse': {
@@ -284,7 +314,7 @@ export class MatchRunner {
         if (speed === 0) this.lastAdvance = performance.now();
         // everybody waits for a machine that is late (its inputs did not arrive): say so after a second
         const late = !this.s.roundOver && performance.now() - this.lastAdvance > 1000;
-        this.showBadge(late ? `Waiting for ${this.lateNames()}…` : paused ? null : this.speedNote(speed));
+        this.showBadge(late ? this.lateNote() : paused ? null : this.speedNote(speed));
       } else if (!(this.focusLost || document.hidden)) {
         const speed = this.speedNow();
         this.showBadge(paused ? null : this.speedNote(speed));
@@ -423,12 +453,15 @@ export class MatchRunner {
 
   private startWas: boolean[] = [];
 
-  /** A gamepad's Start button (or Select, nearer to whoever plays the left half of a gamepad) was just pressed. */
+  /**
+   * A gamepad's Start button (or Select, nearer to whoever plays the left half of a gamepad) was just pressed (a
+   * gamepad's first reading in a round only notes what is held).
+   */
   private padStart(): boolean {
     let hit = false;
     for (const gp of connectedPads()) {
       const on = !!gp.buttons[9]?.pressed || !!gp.buttons[8]?.pressed;
-      if (on && !this.startWas[gp.index]) hit = true;
+      if (on && this.startWas[gp.index] === false) hit = true;
       this.startWas[gp.index] = on;
     }
     return hit;
@@ -683,9 +716,17 @@ export class MatchRunner {
     for (const q of quiet) rb.quiet.add(q);
     const round = this.round;
     rb.send = (msg) => net.mesh.broadcastInput(encodeInputMsg({ ...msg, round }));
-    net.onInput = (m) => {
-      if (m.round === (round & 0xff)) rb.receive(m);
+    // a player's inputs come from the machine that plays it (late inputs of a machine taken over are ignored)
+    this.owners = Array.from({ length: 11 }, (_, p) => {
+      if (p === CMD) return net.hostId;
+      const sl = sess.slots[p];
+      return sl.type === INPUT_OFF ? -1 : sl.type === INPUT_AI ? net.hostId : sl.owner;
+    });
+    net.onInput = (m, from) => {
+      if (m.round === (round & 0xff) && m.player < 11 && this.owners[m.player] === from) rb.receive(m);
     };
+    this.lost.clear();
+    this.awaySince.clear();
     this.rb = rb;
     // the other machines' bombers are eased into place when a rollback corrects them
     this.gr.smooth = new Set(Array.from({ length: 10 }, (_, i) => i).filter((i) => sess.slots[i].type !== INPUT_OFF && !local.includes(i)));
@@ -783,7 +824,7 @@ export class MatchRunner {
     return !!this.s.roundOver;
   }
 
-  /** Lost machines, host aborts. */
+  /** Lost machines, machines out of the match, host aborts (the host's messages: src/net/netSession.ts HOST_ONLY). */
   private async checkNet(): Promise<void> {
     const g = this.g;
     const net = this.net!;
@@ -797,9 +838,10 @@ export class MatchRunner {
       }
       if (net.aborted) sess.matchEnd = 2;
       for (const { msg } of net.take('takeover')) {
-        const p = Number(msg.p);
-        this.rb?.forceFrom(p, Number(msg.from));
+        if (Number(msg.m) !== this.seed || Number(msg.round) !== this.round) continue;
+        if (await this.takenOver(Number(msg.p), Number(msg.from))) return;
       }
+      if (await this.checkLinks()) return;
       for (const { msg } of net.take('ff')) {
         this.ffSpeed = Math.max(1, Math.min(FF_MAX, Math.round(Number(msg.speed)) || FF_START));
         this.ffPaused = !!msg.paused;
@@ -813,7 +855,106 @@ export class MatchRunner {
       for (const { from, msg } of net.take('pause-req')) {
         if (Number(msg.round) === this.round) this.setPause(!!msg.on, from, net.memberName(from));
       }
+      this.hostChecks();
     }
+  }
+
+  /** A human player of machine `id` plays in this match (not taken over by the host). */
+  private playsHere(id: number): boolean {
+    return id > 0 && this.g.session.slots.some((sl) => (sl.type === INPUT_KEY || sl.type === INPUT_JOY) && sl.owner === id);
+  }
+
+  /**
+   * Host: who is out of the match. A machine that another one lost its link to (the first reported), one that left
+   * the match, one whose page stayed hidden too long while the round runs.
+   */
+  private hostChecks(): void {
+    const net = this.net!;
+    for (const { from, msg } of net.take('lost')) {
+      const id = Number(msg.id);
+      if (Number(msg.m) !== this.seed || id === net.myId || !this.playsHere(from) || !this.playsHere(id)) continue;
+      console.warn(`network: ${net.memberName(from)} lost its link to ${net.memberName(id)}`);
+      this.onMachineOut(id);
+    }
+    for (const { from, msg } of net.take('leave-match')) {
+      if (Number(msg.m) === this.seed && this.playsHere(from)) this.onMachineOut(from);
+    }
+    const now = performance.now();
+    const running = !this.paused() && !this.s.roundOver;
+    for (const m of net.members) {
+      if (!m.away || !running || !this.playsHere(m.id)) {
+        this.awaySince.delete(m.id);
+        continue;
+      }
+      const since = this.awaySince.get(m.id);
+      if (since === undefined) this.awaySince.set(m.id, now);
+      else if (now - since > AWAY_TAKEOVER_MS) {
+        this.awaySince.delete(m.id);
+        console.warn(`network: ${m.name} left the game window for too long`);
+        this.onMachineOut(m.id);
+      }
+    }
+  }
+
+  /**
+   * Clients: the host plays player `p` from tick `from` on. True when this machine is out of the match (one of its own
+   * players was taken over, or the tick is further back than it can go).
+   */
+  private async takenOver(p: number, from: number): Promise<boolean> {
+    const net = this.net!;
+    const rb = this.rb;
+    if (!rb || !Number.isInteger(p) || p < 0 || p >= 10 || !Number.isInteger(from) || from < 0) return false;
+    const was = this.owners[p];
+    if (was === net.hostId || was < 0) return false;
+    if (was === net.myId) {
+      await this.outOfMatch('The game went on without you!');
+      return true;
+    }
+    if (!rb.canRewindTo(from)) {
+      console.error(`network: a takeover from tick ${from} at tick ${rb.tick}`);
+      await this.outOfMatch('This game fell out of step with the others!');
+      return true;
+    }
+    rb.forceFrom(p, from);
+    this.owners[p] = net.hostId;
+    return false;
+  }
+
+  /**
+   * Clients: a machine of the match this one has no connection to any more is reported to the host, which decides
+   * (it plays that machine's players from then on, or this machine's). Without a decision, this machine leaves.
+   */
+  private async checkLinks(): Promise<boolean> {
+    const net = this.net!;
+    const here = new Set(net.members.map((m) => m.id));
+    const now = performance.now();
+    for (const id of new Set(this.owners)) {
+      if (id <= 0 || id === net.myId || id === net.hostId) continue;
+      if (here.has(id)) {
+        this.lost.delete(id);
+        continue;
+      }
+      const l = this.lost.get(id);
+      if (!l || now - l.told > LOST_REPORT_MS) {
+        if (l) l.told = now;
+        else this.lost.set(id, { since: now, told: now });
+        net.send(net.hostId, { t: 'lost', m: this.seed, round: this.round, id });
+      } else if (now - l.since > LOST_GIVE_UP_MS) {
+        console.error(`network: no decision of the host about ${net.memberName(id)}`);
+        await this.outOfMatch('Lost the connection to another player!');
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** This machine is out of the match: it says why and leaves it (the host plays its players: src/screens/match.ts). */
+  private async outOfMatch(why: string): Promise<void> {
+    const g = this.g;
+    console.warn(`network: out of the match: ${why}`);
+    this.endPause();
+    await g.dlg.msgboxOk(g.ui.msg(95), why, g.ui.col.darkRed, g.ui.col.yellow);
+    g.session.matchEnd = 2;
   }
 
   /**
@@ -831,7 +972,8 @@ export class MatchRunner {
         const revert = !!g.settings.lost_net_revert_ai;
         if (this.rb) {
           const from = this.rb.takeOver(i);
-          net.broadcast({ t: 'takeover', p: i, from });
+          this.owners[i] = net.myId;
+          net.broadcast({ t: 'takeover', m: this.seed, round: this.round, p: i, from });
         }
         if (revert) {
           this.ais[i] = createAi({ level: this.aiLevel, seed: (this.seed ^ Math.imul(i + 7, 0x9e3779b1)) >>> 0 });
@@ -919,10 +1061,14 @@ export class MatchRunner {
     if (this.badge.textContent !== text) this.badge.textContent = text;
   }
 
-  /** Names of the machines that fell silent (or "the other players"). */
-  private lateNames(): string {
-    const names = this.net?.members.filter((m) => m.stale).map((m) => m.name) ?? [];
-    return names.length ? names.join(', ') : 'the other players';
+  /** Who everybody waits for: the machines of the match that fell silent, or left the game window (their page is hidden). */
+  private lateNote(): string {
+    const net = this.net;
+    const ids = new Set(this.owners.filter((o) => o > 0 && o !== net?.myId));
+    const late = net?.members.filter((m) => ids.has(m.id) && (m.stale || m.away)) ?? [];
+    const away = late.filter((m) => m.away).map((m) => m.name);
+    if (away.length) return `${away.join(', ')} left the game window…`;
+    return `Waiting for ${late.length ? late.map((m) => m.name).join(', ') : 'the other players'}…`;
   }
 
   /** Cheap hash of the simulation state (desync checks in tests). */

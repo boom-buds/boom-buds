@@ -149,13 +149,21 @@ level staying the current settings afterwards), and the others listed in the spe
   screen, where they show as "NET" on the other machines); computer players run on the host.
 * **Lost players.** When a machine leaves during a round its players stand still (or, with "Lost net players
   revert to AIs", become computer players) until the end of the round, and are switched off (or stay
-  computer players) from the next round on. The original switched them off immediately.
+  computer players) from the next round on. The original switched them off immediately. The host decides who is
+  out of a match, and every machine takes that player's moves from the host from the same frame on: a machine
+  that leaves the match (its player chose *Leave the match*), one the host lost its connection to, and one that
+  another machine lost its link to (two machines that cannot reach each other cannot play on together; the one
+  reported first is out). A machine that is out and still in the room says so ("The game went on without you!")
+  and goes back to the lobby; one that lost a link and hears nothing from the host leaves the match after 15 s.
 * **Losing focus** no longer aborts a network game (the original aborted when its window lost focus). A
   machine that closes its page says goodbye at once. One that goes silent (a phone locking its screen or
   switching apps, a busy or suspended page) is shown as "connection lost" after 3 s and counts as gone after
   8 s during a match, where everybody waits for it, or 20 s in the lobby (2 minutes when its page said it
   went to the background); a page that was itself stalled does not count the others' silence. A client that
-  loses the host in the lobby gets back into the room by itself.
+  loses the host in the lobby gets back into the room by itself. A page in the background stops playing (the
+  browser stops its frames) but keeps answering, so it would never count as gone: the others' games say
+  "<name> left the game window" while they wait for it, and after 10 s of an unpaused round the host takes its
+  players over (a pause waits for everybody, however long).
 
 ## 5. Computer players
 

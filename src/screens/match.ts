@@ -7,6 +7,9 @@
 //                 key {k: 0x385 setup done, 0x386 options done, 0x387 results, 0x388 draw} | abort
 //                 match {params} (everything needed to build the identical simulation)
 //   client -> host: set {s, type, dev} (change one of its own slots)
+//                   leave-match {m} (it left the match: the host plays its players), lost {m, round, id} (round.ts)
+// Only the host's messages are taken as the host's (src/net/netSession.ts HOST_ONLY), and its slot tables only
+// when they are ones (cleanSlots).
 
 import type { Game } from '../app/Game.ts';
 import { K } from '../ui/menuInput.ts';
@@ -15,7 +18,7 @@ import { helpScreen } from '../ui/helpViewer.ts';
 import { screenShowPcx } from './title.ts';
 import { MatchRunner, slotCtrl } from './round.ts';
 import { flattenValues, roundWinner, awardRoundPoint, type MatchConfig } from '../game/sim/sim.ts';
-import { AI_DEFAULT, INPUT_AI, INPUT_JOY, INPUT_KEY, INPUT_NET, INPUT_OFF, type Slot } from '../app/session.ts';
+import { AI_DEFAULT, INPUT_AI, INPUT_JOY, INPUT_KEY, INPUT_NET, INPUT_OFF, cleanSlots, type Slot } from '../app/session.ts';
 import type { Scheme } from '../engine/assets.ts';
 import { DrawMode } from '../engine/gl/Renderer.ts';
 import { TEXT_SHADOW } from '../ui/gnw.ts';
@@ -178,10 +181,14 @@ export async function playMatch(g: Game, params: MatchParams): Promise<void> {
   const runner = new MatchRunner(g, configFromParams(g, params));
   if (net) net.inMatch = true;
   if (net && net.role === 'host') {
-    net.onLeave = (id) => {
+    // a machine out of the match (it left the room, or the host decided so: src/screens/round.ts): the host plays
+    // its players from now on
+    const out = (id: number) => {
       runner.playerMachineLost(id);
       net.broadcast({ t: 'slots', slots: session.slots });
     };
+    net.onLeave = out;
+    runner.onMachineOut = out;
   }
   try {
     await runner.startRound();
@@ -208,6 +215,9 @@ export async function playMatch(g: Game, params: MatchParams): Promise<void> {
   } finally {
     runner.dispose();
     if (net) {
+      // a client that leaves the match itself (or is out of it) while it goes on tells the host, which plays its
+      // players from then on: otherwise everybody's game would wait for them
+      if (net.role === 'client' && session.matchEnd === 2 && !net.aborted && !net.hostLost) net.send(net.hostId, { t: 'leave-match', m: params.seed });
       net.onLeave = null;
       net.inMatch = false;
     }
@@ -349,7 +359,8 @@ async function clientSetup(g: Game): Promise<MatchParams | null> {
   let setup: SetupMsg | null = null;
   while (!setup) {
     const m = net.take('setup');
-    if (m.length) setup = m[m.length - 1].msg as unknown as SetupMsg;
+    const sm = m.length ? (m[m.length - 1].msg as unknown as SetupMsg) : null;
+    if (sm && cleanSlots(sm.slots)) setup = { ...sm, slots: cleanSlots(sm.slots)! };
     if (net.aborted || net.hostLost) {
       session.matchEnd = 2;
       return null;
@@ -489,7 +500,8 @@ async function playerSetupScreen(g: Game, view: SetupView): Promise<void> {
       if (changed) net.broadcast({ t: 'slots', slots: session.slots });
     } else if (client && net) {
       const m = net.take('slots');
-      if (m.length) session.slots = (m[m.length - 1].msg.slots as Slot[]).map((x) => ({ ...x }));
+      const slots = m.length ? cleanSlots(m[m.length - 1].msg.slots) : null;
+      if (slots) session.slots = slots;
       if (net.aborted || net.hostLost) {
         session.matchEnd = 2;
         return;
@@ -803,10 +815,11 @@ async function matchOptionsScreen(
         start = performance.now();
       }
       const pm = net.take('match');
-      if (pm.length) {
-        const m = pm[pm.length - 1].msg;
+      const m = pm.length ? pm[pm.length - 1].msg : null;
+      const slots = m && cleanSlots(m.slots);
+      if (m && slots && m.params && typeof m.params === 'object') {
         params = m.params as MatchParams;
-        session.slots = (m.slots as Slot[]).map((x) => ({ ...x }));
+        session.slots = slots;
         net.take('slots'); // older tables, superseded by this one
       }
       if (net.aborted || net.hostLost) {

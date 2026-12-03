@@ -31,6 +31,33 @@ export interface Slot {
 /** Default computer player: the original game's. */
 export const AI_DEFAULT = 0;
 
+/**
+ * A slot table as another machine sent it (network games: the host's), or null when it is not one: ten slots with
+ * values the screens and the simulation can use. Text fields are cut to a sensible length.
+ */
+export function cleanSlots(v: unknown): Slot[] | null {
+  if (!Array.isArray(v) || v.length !== 10) return null;
+  const int = (x: unknown, lo: number, hi: number): number | null => (Number.isInteger(x) && (x as number) >= lo && (x as number) <= hi ? (x as number) : null);
+  const out: Slot[] = [];
+  for (const raw of v) {
+    if (!raw || typeof raw !== 'object') return null;
+    const s = raw as Record<string, unknown>;
+    const type = int(s.type, INPUT_OFF, INPUT_NET);
+    const dev = int(s.dev ?? 0, 0, 15);
+    const team = int(s.team ?? 0, 0, 1);
+    const owner = int(s.owner ?? 0, 0, 0x7fffffff);
+    const ai = int(s.ai ?? AI_DEFAULT, 0, 5);
+    if (type === null || dev === null || team === null || owner === null || ai === null) return null;
+    const slot: Slot = { type, dev, team, owner, ai };
+    // (a control set id names a gamepad by its own id: kept whole, or its machine would not find it)
+    if (typeof s.ctl === 'string' && s.ctl.length <= 300) slot.ctl = s.ctl;
+    if (typeof s.name === 'string') slot.name = s.name.slice(0, 40);
+    if (s.teamChosen) slot.teamChosen = true;
+    out.push(slot);
+  }
+  return out;
+}
+
 export class Session {
   slots: Slot[] = Array.from({ length: 10 }, (_, i) => ({ type: INPUT_OFF, dev: 0, team: i & 1, owner: 0, ai: AI_DEFAULT }));
   /** g_gold_player: winning slot of the previous match (team play: 0 or 2), -1 none */

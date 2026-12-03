@@ -11,7 +11,7 @@
 
 import type { Game } from '../app/Game.ts';
 import type { NetSession } from '../net/netSession.ts';
-import { INPUT_AI, INPUT_KEY, INPUT_OFF, AI_DEFAULT, type Slot } from '../app/session.ts';
+import { INPUT_AI, INPUT_KEY, INPUT_OFF, AI_DEFAULT, cleanSlots, type Slot } from '../app/session.ts';
 import { applyRules, describeRules, rulesFromSettings, type Rules } from './rules.tsx';
 import { buildParams, type MatchParams } from '../screens/match.ts';
 import { schemeFileText, allSchemes } from '../app/schemes.ts';
@@ -118,6 +118,25 @@ function changeKey(c: LobbyChange): string {
   ].join('|');
 }
 
+/** A chat line as the host sent it, or null. */
+function cleanLine(v: unknown): ChatLine | null {
+  if (!v || typeof v !== 'object') return null;
+  const l = v as Record<string, unknown>;
+  const kind = l.kind === 'say' || l.kind === 'ask' || l.kind === 'info' ? l.kind : null;
+  if (!kind || !Number.isInteger(l.id)) return null;
+  const change = l.change ? cleanChange(l.change) : null;
+  return {
+    id: l.id as number,
+    kind,
+    from: Number.isInteger(l.from) ? (l.from as number) : 0,
+    name: String(l.name ?? '').slice(0, 40),
+    text: String(l.text ?? '').slice(0, CHAT_CHARS * 2),
+    ...(change ? { change } : {}),
+    ...(l.done ? { done: true } : {}),
+    at: Number(l.at) || 0,
+  };
+}
+
 function emptySlots(): Slot[] {
   return Array.from({ length: 10 }, (_, i) => ({ type: INPUT_OFF, dev: 0, team: i & 1, owner: 0, ai: AI_DEFAULT }));
 }
@@ -146,6 +165,7 @@ export class LobbyModel {
   private present = new Map<number, string>();
   /** host: machines it removed (their departure is said differently) */
   private removed = new Set<number>();
+  private disposed = false;
 
   constructor(g: Game, net: NetSession, players: LocalPlayer[], bots: number[]) {
     this.g = g;
@@ -326,7 +346,10 @@ export class LobbyModel {
     this.net.aborted = false;
     if (this.isHost) {
       this.net.setOpen(true);
-      this.beacon?.start();
+      // (still listed on the home network only if the choice is still on)
+      if (!this.g.settings.lanVisible) this.beacon?.stop();
+      else if (this.beacon) this.beacon.start();
+      else void this.startBeacon();
     }
     // (the host arranges the table again; the others tell the host their players)
     this.refreshMine(true);
@@ -335,7 +358,9 @@ export class LobbyModel {
   private async startBeacon(): Promise<void> {
     if (!this.g.settings.lanVisible) return;
     const keys = await lanKeys(this.net.relay);
-    if (!keys.length || !this.isHost || !this.net.code) return;
+    // (the choice may have changed while the keys were looked up, the lobby closed or a match started)
+    if (!this.g.settings.lanVisible || this.disposed || !this.net.open) return;
+    if (!keys.length || !this.isHost || !this.net.code || this.beacon) return;
     this.beacon = new LanBeacon(this.net.relay, keys, { code: this.net.code, host: this.net.name, players: this.count(), max: 10, level: this.view.rules.level });
     this.beacon.start();
   }
@@ -489,15 +514,22 @@ export class LobbyModel {
       }
       if (changed) this.arrange();
     } else {
+      // (the host's messages only, src/net/netSession.ts HOST_ONLY; tables that are not ones are ignored)
       const lobby = net.take('lobby');
       if (lobby.length) {
         const m = lobby[lobby.length - 1].msg;
-        this.view = { slots: m.slots as Slot[], labels: m.labels as string[], rules: m.rules as Rules, botOf: (m.botOf as number[]) ?? new Array(10).fill(-1) };
-        this.onChange();
+        const slots = cleanSlots(m.slots);
+        if (slots && m.rules && typeof m.rules === 'object') {
+          const list = (v: unknown, fill: string | number) => Array.from({ length: 10 }, (_, i) => (Array.isArray(v) && typeof v[i] === typeof fill ? v[i] : fill));
+          this.view = { slots, labels: list(m.labels, '') as string[], rules: m.rules as Rules, botOf: list(m.botOf, -1) as number[] };
+          this.onChange();
+        }
       }
       for (const { msg } of net.take('chat')) {
         if (msg.reset) this.chat = [];
-        for (const l of (msg.lines as ChatLine[] | undefined) ?? []) {
+        for (const raw of Array.isArray(msg.lines) ? msg.lines : []) {
+          const l = cleanLine(raw);
+          if (!l) continue;
           const i = this.chat.findIndex((x) => x.id === l.id);
           if (i >= 0) this.chat[i] = l;
           else this.chat.push(l);
@@ -506,9 +538,10 @@ export class LobbyModel {
         this.onChange();
       }
       const start = net.take('start');
-      if (start.length) {
-        const m = start[start.length - 1].msg;
-        this.g.session.slots = (m.slots as Slot[]).map((s) => ({ ...s }));
+      const m = start.length ? start[start.length - 1].msg : null;
+      const slots = m && cleanSlots(m.slots);
+      if (m && slots && m.params && typeof m.params === 'object') {
+        this.g.session.slots = slots;
         this.onStart(m.params as MatchParams);
       }
       // the member list (pings, names) changes the display too
@@ -521,6 +554,7 @@ export class LobbyModel {
   }
 
   dispose(): void {
+    this.disposed = true;
     clearInterval(this.timer);
     this.net.onRejoined = null;
     this.beacon?.stop();

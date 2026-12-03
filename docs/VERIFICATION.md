@@ -79,10 +79,32 @@ edge, trigger bombs), and the computer players exercise every rule in long tourn
   the Network Game screen and refused if it tries to come back; over a simulated slow network
   (50 ms each way, 10 ms jitter, 1 % loss) a round runs at full speed (over 54 of 60 ticks a second) and in
   sync. The same checks with an emulated phone (CPU slowed 6x): a 7 s freeze in the lobby keeps it in the room.
-* `tests/room.test.ts`: room codes, joining, refusals (unknown code, full, playing, other version), message
-  relay between machines, leaving, and the MQTT packet codec.
+  Departures the host decides (2026-12-02): with three
+  machines, the link between the two clients breaks while both still reach the host; the host takes one of them
+  out, that one says so and goes back to the lobby, and the host and the other play on in sync (before, all three
+  waited for ever). A client's page goes to the background (its frames stop, its pings go on): the host and the
+  other client say it left the game window, after 10 s the host plays its player and the round goes on; inputs of
+  that player which the other client then gets from the machine that left are ignored (taken, they put the two
+  games out of step: checked by removing the check), and the machine that left is back in the lobby once it comes
+  back. A client that chooses *Leave the match* is in the lobby and the host's round goes on (before, it waited for
+  the client for ever). Esc on the Network Game screen closes the network session, also while a join is under way
+  (before, the join went on and ended in the lobby on another screen).
+* `tests/signaling.test.ts`: the relay of the LAN server and the development server survives a frame with an
+  invalid opcode (that socket closes 1002), a frame over 64 kB (closes 1009), upgrade requests for `//` and `/%`
+  and unparsable JSON (the former relay crashed the server on the first two: an uncaught `Invalid URL` and an
+  `invalid opcode` error); refuses pages of other sites (403), follows at most 32 topics per socket, and drops room
+  messages that a second socket sends with a machine id already in use (a forged goodbye); the LAN server answers
+  `/%`, `//` and garbage with 400 and keeps serving.
+* `tests/mesh.test.ts`: an answer nobody waits for (a second copy, or one from a machine never offered to) is
+  ignored, and a signal that fails is logged, never an uncaught error of the page.
+* `tests/input.test.ts`: gamepad buttons held when a round starts are no press until let go;
+  `tests/e2e/modern.spec.ts`: keys the menus make up for gamepads are never keys the game holds down.
+* `tests/room.test.ts`: room codes, joining, refusals (unknown code, full, playing, other version, and machines
+  of another network protocol either way), message relay between machines, leaving, and the MQTT packet codec.
 * `tests/rollback.test.ts`: the rollback session converges with latency, jitter and 35 % packet loss, and
-  its clock comparison counts the ticks a peer played while its last message travelled.
+  its clock comparison counts the ticks a peer played while its last message travelled; it refuses inputs far
+  ahead of its tick (they overwrote the ring's entries still needed), malformed fields and acknowledgements of
+  inputs it has not made yet, and a player taken over is sent again from the first input another machine may lack.
 * `tools/dev/net2.ts` against a production build with the **public relays**: the host's game appears in the
   other browser's *Games on your network* list about 0.2 s after it was created; the other browser is in the
   lobby 1.2–2.2 s after clicking *Join*; the connection is a direct host-to-host UDP path with a 1 ms round

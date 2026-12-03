@@ -128,7 +128,8 @@ npm start
 
 The launcher also prints your computer's address on the network, for example `http://192.168.1.20:8080`.
 Phones, tablets and other computers can open it to play, and their network games meet through your computer, so
-a LAN party works even without internet.
+a LAN party works even without internet. Only the game's own pages can use that meeting point, and nothing another
+device sends can stop it.
 
 | Command | What it does |
 |---|---|
@@ -203,7 +204,9 @@ countdown starts everybody at once.
   a code*.
 
 Every device brings its own players (keyboards, gamepads, touch). The host adds computer players, picks the
-arena and the rules, and starts the match.
+arena and the rules, and starts the match. A device that leaves a match, loses its connection or keeps the game
+in the background for more than 10 seconds no longer holds up the others: they play on, and its bombers stand
+still, or computer players take them over if the host's options say so.
 
 <details>
 <summary><b>How does it connect without a server?</b></summary>

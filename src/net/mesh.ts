@@ -301,7 +301,8 @@ export class Mesh {
 
   constructor(sig: Signaler) {
     this.sig = sig;
-    this.unsub.push(sig.on('signal', (m) => void this.onSignal(Number(m.from), m.data as SignalData)));
+    // (a signal that fails, for a connection given up meanwhile, say, is the end of that connection, not an error of the page)
+    this.unsub.push(sig.on('signal', (m) => void this.onSignal(Number(m.from), m.data as SignalData).catch((e) => console.warn('network: a signal failed', e))));
     this.unsub.push(sig.on('peer-left', (m) => this.drop(Number(m.peer))));
   }
 
@@ -376,6 +377,9 @@ export class Mesh {
   private async onSignal(from: number, data: SignalData): Promise<void> {
     let p = this.peers.get(from);
     if (data.sdp) {
+      // an answer counts only while this machine waits for one (a late copy, or the answer to an offer of a
+      // connection tried again, would throw: the connection is "stable" by then)
+      if (data.sdp.type === 'answer' && p?.pc.signalingState !== 'have-local-offer') return;
       if (!p) {
         const servers = await this.serversFor(from);
         if (!servers) return;

@@ -53,9 +53,12 @@ export class Menus {
     // gamepad's made-up keys do not count as keyboard use)
     this.nav.onKeyboardUse = () => this.root.classList.add('kbd');
     this.root.addEventListener('pointerdown', () => this.root.classList.remove('kbd'), { capture: true });
+    // Back (Esc, gamepad B, the TV remote's Back) does what the screen's own Back button does: out of the lobby
+    // leaves the room, out of the Network Game screen closes the network session
     this.nav.onBack = () => {
       if (this.root.querySelector('.modal-wrap')) return;
       if (this.screen === 'lobby') this.leaveLobby();
+      else if (this.screen === 'network') this.leaveNetwork();
       else if (this.screen !== 'home') this.back();
     };
     render(<App menus={this} />, this.root);
@@ -155,6 +158,13 @@ export class Menus {
     this.g.ui.menuExit();
     this.stack = this.stack.filter((s) => s !== 'lobby' && s !== 'network');
     this.show('network', false);
+  }
+
+  /** Out of the Network Game screen: the network session closes (a Create or Join still running counts no more). */
+  leaveNetwork(): void {
+    this.net?.close();
+    this.net = null;
+    this.back();
   }
 
   /** After a network match: back to the lobby (or the Network Game screen if the room is gone). */

@@ -1,6 +1,6 @@
 // Room signaling over a relay: codes, joining, refusals, message relay, leaving; and the MQTT packet codec.
 import { describe, it, expect } from 'vitest';
-import { RoomSignaling, normalizeRoomCode, newRoomCode, roomTopic, CODE_ALPHABET } from '../src/net/room.ts';
+import { RoomSignaling, normalizeRoomCode, newRoomCode, roomTopic, CODE_ALPHABET, NET_PROTOCOL } from '../src/net/room.ts';
 import { MemoryRelay } from '../src/net/relay.ts';
 import { mqttPacket, mqttParse } from '../src/net/mqtt.ts';
 
@@ -81,7 +81,15 @@ describe('room signaling', () => {
     host.memberCount = () => 10;
     const b = new RoomSignaling(new MemoryRelay(), 'B');
     expect(await b.join(code, 2000)).toEqual({ ok: false, reason: 'full' });
-    for (const r of [host, a, b, lonely]) r.close();
+    host.memberCount = () => 1;
+    // what the machines say to each other changed (NET_PROTOCOL): an older machine and a newer one refuse each other
+    b.protocol = NET_PROTOCOL - 1;
+    expect(await b.join(code, 2000)).toEqual({ ok: false, reason: 'version' });
+    const old = new RoomSignaling(new MemoryRelay(), 'Old');
+    old.protocol = NET_PROTOCOL - 1;
+    const oldCode = await old.create();
+    expect(await a.join(oldCode, 2000)).toEqual({ ok: false, reason: 'version' });
+    for (const r of [host, a, b, lonely, old]) r.close();
   });
 
   it('does not mix up rooms', async () => {

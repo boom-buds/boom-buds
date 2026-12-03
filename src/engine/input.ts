@@ -161,6 +161,39 @@ export function padBits(gp: Gamepad, half?: PadHalf): number {
 }
 
 /**
+ * Buttons held when something starts (a round: the button that started it, or closed the screen before it, may still
+ * be down) count once they were let go, as a key held over a flush does (Input.onKey): a held button is no press.
+ * `filter` gives a gamepad whose buttons noted as held read as up until they are released.
+ */
+export class HeldButtons {
+  private held = new Map<number, Set<number>>();
+
+  /** Note the buttons held now on every gamepad. */
+  note(): void {
+    this.held.clear();
+    for (const gp of connectedPads()) {
+      const on = new Set<number>();
+      gp.buttons.forEach((b, i) => b.pressed && on.add(i));
+      if (on.size) this.held.set(gp.index, on);
+    }
+  }
+
+  /** `gp` with the buttons still held since note() read as up (a button let go counts again from then on). */
+  filter(gp: Gamepad): Gamepad {
+    const on = this.held.get(gp.index);
+    if (!on) return gp;
+    for (const i of [...on]) if (!gp.buttons[i]?.pressed) on.delete(i);
+    if (!on.size) {
+      this.held.delete(gp.index);
+      return gp;
+    }
+    const up = { pressed: false, touched: false, value: 0 } as GamepadButton;
+    const buttons = gp.buttons.map((b, i) => (on.has(i) ? up : b));
+    return { id: gp.id, index: gp.index, mapping: gp.mapping, axes: gp.axes, buttons, connected: gp.connected, timestamp: gp.timestamp } as unknown as Gamepad;
+  }
+}
+
+/**
  * A gamepad in the menus: either stick (the right one only where the browser knows the layout: the standard
  * mapping) or the d-pad give the directions, A (or X) is Enter, B (or Y) Escape (IN_ACT1 / IN_ACT2).
  */
@@ -221,6 +254,9 @@ export class Input {
   private onKey(e: KeyboardEvent, isDown: boolean): void {
     // (keys the menus make up for a gamepad's buttons are no keyboard, nor a TV remote's search or media key)
     if (isDown && e.isTrusted && dikFromCode(e.code)) this.keyboardSeen = true;
+    // keys the page makes up itself (the menus' gamepad and remote navigation, src/menu/nav.ts) come without their
+    // release: they are the menus' business, never keys the game holds down
+    if (isDown && !e.isTrusted) return;
     if (this.suspended) {
       if (!isDown) this.down[dikFromCode(e.code)] = 0;
       return;

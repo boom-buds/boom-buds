@@ -228,3 +228,24 @@ test('1997 mode: ?1997 opens the original menus, Ctrl+M comes back', async ({ pa
   await expect(page.getByRole('button', { name: 'Local Game' })).toBeVisible({ timeout: 15_000 });
   expect(errors).toEqual([]);
 });
+
+test('keys the page makes up (the menus\' gamepad navigation) are never keys the game holds down', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Local Game' }).click();
+  await expect(page.getByText('Player 1')).toBeVisible();
+  await page.getByRole('button', { name: /Add computer player/ }).click();
+  await page.getByRole('button', { name: 'Start ▶' }).click();
+  await expect.poll(() => inRound(page), { timeout: 10_000 }).toBe(true);
+  const RIGHT = 0xcd; // DIK_RIGHT
+  const down = () => page.evaluate((dik) => (window as unknown as { __boombuds: { app: { input: { isDown(d: number): boolean } } } }).__boombuds.app.input.isDown(dik), RIGHT);
+  // a made-up keydown (no keyup ever follows one): ignored
+  await page.evaluate(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', code: 'ArrowRight', bubbles: true })));
+  expect(await down()).toBe(false);
+  // a real key: down, then up
+  await page.keyboard.down('ArrowRight');
+  expect(await down()).toBe(true);
+  await page.keyboard.up('ArrowRight');
+  expect(await down()).toBe(false);
+  expect(errors).toEqual([]);
+});

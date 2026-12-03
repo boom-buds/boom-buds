@@ -290,3 +290,161 @@ test('a machine dropped in the lobby comes back by itself; a 5 s stall during a 
   expect(lost).toBe(false);
   expect(errors).toEqual([]);
 });
+
+type Win = { __boombuds: { game: { menus: { net: { myId: number; mesh: { drop(id: number): void } } | null; screen: string } } } };
+
+/** Messages a page logs about being out of the match (src/screens/round.ts outOfMatch). */
+function outOfMatch(p: Page): string[] {
+  const out: string[] = [];
+  p.on('console', (m) => {
+    if (m.text().includes('out of the match')) out.push(m.text());
+  });
+  return out;
+}
+
+/** Two machines' games at a common tick: the same, no desync seen. */
+async function inSync(a: Page, b: Page): Promise<void> {
+  let x = await snap(a);
+  let y = await snap(b);
+  for (let i = 0; i < 40 && x && y && x.tick !== y.tick; i++) {
+    await a.waitForTimeout(16);
+    [x, y] = await Promise.all([snap(a), snap(b)]);
+  }
+  expect(x?.desyncs ?? 0).toBe(0);
+  expect(y?.desyncs ?? 0).toBe(0);
+  if (x && y && x.tick === y.tick) expect(x.hash).toBe(y.hash);
+}
+
+const netErrors = (errors: string[]) => errors.filter((e) => !/WebRTC|ICE|DataChannel/i.test(e));
+
+test('two machines that lose their link to each other: the host decides who is out, the others play on in sync', async ({ browser }) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  const host = await open(browser, errors, 'host');
+  const c1 = await open(browser, errors, 'c1');
+  const c2 = await open(browser, errors, 'c2');
+  const code = await createRoom(host);
+  await joinByCode(c1, code);
+  await joinByCode(c2, code);
+  await expect(host.locator('.chip', { hasText: 'ms' })).toHaveCount(2, { timeout: 15_000 });
+  await startMatch(host, [host, c1, c2], errors);
+  await host.waitForTimeout(1500);
+  const outs = [outOfMatch(c1), outOfMatch(c2)];
+  // the link between the two clients breaks; both still reach the host (whose pings would never time anybody out)
+  const id2 = await c2.evaluate(() => (window as unknown as Win).__boombuds.game.menus.net!.myId);
+  await c1.evaluate((id) => (window as unknown as Win).__boombuds.game.menus.net!.mesh.drop(id), id2);
+  await expect.poll(() => outs[0].length + outs[1].length, { timeout: 20_000 }).toBe(1);
+  const [out, kept] = outs[0].length ? [c1, c2] : [c2, c1];
+  // the machine that is out says so, and goes back to the lobby: still in the room
+  await out.keyboard.press('Enter');
+  await expect(out.locator('.code-big')).toHaveText(code, { timeout: 15_000 });
+  const t0 = (await snap(host))!.tick;
+  await bothMove([host, kept]);
+  expect((await snap(host))!.tick).toBeGreaterThan(t0 + 60);
+  await inSync(host, kept);
+  expect(netErrors(errors)).toEqual([]);
+});
+
+test('a machine that leaves the game window: everybody sees why, the host plays its player after 10 s, its late inputs count nowhere', async ({ browser }) => {
+  test.setTimeout(180_000);
+  const errors: string[] = [];
+  const host = await open(browser, errors, 'host');
+  const c1 = await open(browser, errors, 'c1');
+  const c2 = await open(browser, errors, 'c2');
+  const code = await createRoom(host);
+  await joinByCode(c1, code);
+  await joinByCode(c2, code);
+  await expect(host.locator('.chip', { hasText: 'ms' })).toHaveCount(2, { timeout: 15_000 });
+  await startMatch(host, [host, c1, c2], errors);
+  await host.waitForTimeout(1500);
+  const out = outOfMatch(c2);
+  // c2's page goes to the background: it says so, its frames stop, its timers (the pings) go on
+  await c2.evaluate(() => {
+    const w = window as unknown as { __rafs: FrameRequestCallback[]; __raf: typeof requestAnimationFrame; requestAnimationFrame: typeof requestAnimationFrame };
+    w.__rafs = [];
+    w.__raf = w.requestAnimationFrame;
+    w.requestAnimationFrame = (cb) => (w.__rafs.push(cb), 0);
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect(host.getByText(/left the game window/)).toBeVisible({ timeout: 5000 });
+  await expect(c1.getByText(/left the game window/)).toBeVisible({ timeout: 5000 });
+  const stalled = (await snap(host))!.tick;
+  // after 10 s the host plays c2's player: the round goes on
+  await expect(host.getByText(/left the game window/)).toHaveCount(0, { timeout: 20_000 });
+  await expect.poll(async () => (await snap(host))!.tick, { timeout: 5000 }).toBeGreaterThan(stalled + 30);
+  // inputs of c2's player that c1 gets from c2 for ticks still ahead (c2 is still linked to c1): only the host's count now
+  const id2 = await c2.evaluate(() => (window as unknown as Win).__boombuds.game.menus.net!.myId);
+  await c1.evaluate((id) => {
+    type R = { rb: { tick: number }; round: number };
+    const g = (window as unknown as { __boombuds: { game: { runner: R; session: { slots: { owner: number }[]; net: { onInput(m: unknown, from: number): void } } } } }).__boombuds.game;
+    const p = g.session.slots.findIndex((sl) => sl.owner === id);
+    const t = g.runner.rb.tick;
+    g.session.net.onInput({ player: p, tick: t + 2, inputs: Array(60).fill(0x13), ack: -1, now: t, round: g.runner.round & 0xff }, id);
+  }, id2);
+  // c2 comes back: before it learns it is out, it sends inputs of its player; neither the host nor c1 takes them
+  await c2.evaluate(() => {
+    const w = window as unknown as { __rafs: FrameRequestCallback[]; __raf: typeof requestAnimationFrame; requestAnimationFrame: typeof requestAnimationFrame };
+    delete (document as unknown as { hidden?: boolean }).hidden;
+    delete (document as unknown as { visibilityState?: string }).visibilityState;
+    w.requestAnimationFrame = w.__raf;
+    document.dispatchEvent(new Event('visibilitychange'));
+    for (const cb of w.__rafs.splice(0)) w.requestAnimationFrame(cb);
+  });
+  await expect.poll(() => out.length, { timeout: 10_000 }).toBe(1);
+  await c2.keyboard.press('Enter');
+  await expect(c2.locator('.code-big')).toHaveText(code, { timeout: 15_000 });
+  await bothMove([host, c1]);
+  await inSync(host, c1);
+  expect(netErrors(errors)).toEqual([]);
+});
+
+test('a client that leaves the match goes back to the lobby; the host plays its player and the round goes on', async ({ browser }) => {
+  const errors: string[] = [];
+  const host = await open(browser, errors, 'host');
+  const client = await open(browser, errors, 'client');
+  const code = await createRoom(host);
+  await joinByCode(client, code);
+  await expect(host.locator('.pcard', { hasText: 'Keyboard right' })).toHaveCount(2, { timeout: 15_000 });
+  await startMatch(host, [host, client], errors);
+  await host.waitForTimeout(1500);
+  await client.keyboard.press('Escape');
+  await client.getByRole('button', { name: 'Leave the match' }).click();
+  await expect(client.locator('.code-big')).toHaveText(code, { timeout: 15_000 });
+  // (the client's Esc paused the round for everybody: the host resumes, once its menu takes clicks)
+  await expect(host.locator('#pause-root.open')).toContainText('Paused by', { timeout: 5000 });
+  await host.waitForTimeout(1000);
+  await host.getByRole('button', { name: 'Resume' }).click();
+  const t0 = (await snap(host))!.tick;
+  await expect.poll(async () => (await snap(host))!.tick, { timeout: 8000 }).toBeGreaterThan(t0 + 240);
+  await expect(host.getByText(/^Waiting for /)).toHaveCount(0);
+  expect(netErrors(errors)).toEqual([]);
+});
+
+test('Back (Esc) on the Network Game screen closes the network session, also while a join is under way', async ({ browser }) => {
+  const errors: string[] = [];
+  const host = await open(browser, errors, 'host');
+  const client = await open(browser, errors, 'client');
+  const code = await createRoom(host);
+  const net = () => client.evaluate(() => !!(window as unknown as Win).__boombuds.game.menus.net);
+  const screen = () => client.evaluate(() => (window as unknown as Win).__boombuds.game.menus.screen);
+  await client.getByRole('button', { name: /Network Game/ }).click();
+  await expect(client.getByRole('button', { name: 'Create a game' })).toBeEnabled({ timeout: 10_000 });
+  await client.locator('body').press('Escape');
+  await expect.poll(screen).toBe('home');
+  expect(await net()).toBe(false);
+  // again, and Back while the join of a code runs: it does not end in the lobby
+  await client.getByRole('button', { name: /Network Game/ }).click();
+  await expect(client.getByRole('button', { name: 'Create a game' })).toBeEnabled({ timeout: 10_000 });
+  await client.getByLabel('code letter 1').click();
+  await client.keyboard.type(code.toLowerCase());
+  await client.getByRole('button', { name: 'Create a game' }).focus();
+  await client.keyboard.press('Escape');
+  await expect.poll(screen).toBe('home');
+  await client.waitForTimeout(4000);
+  expect(await screen()).toBe('home');
+  expect(await net()).toBe(false);
+  await expect(client.locator('.code-big')).toHaveCount(0);
+  expect(netErrors(errors)).toEqual([]);
+});
