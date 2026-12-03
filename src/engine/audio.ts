@@ -69,8 +69,8 @@ export class AudioEngine {
   /** cached one-shots currently playing (the 6-voice pool) */
   private sfxPlaying = 0;
   maxSfx = 6;
-  sfxVolume = 1;
-  musicVolume = 0.8;
+  sfxVolume = 0.8;
+  musicVolume = 0.6;
   private music: { src: AudioBufferSourceNode | null; el: HTMLAudioElement | null; node: MediaElementAudioSourceNode | null; id: number; token: number } = { src: null, el: null, node: null, id: -1, token: 0 };
   private pendingMusic = -1;
   enabled = true;

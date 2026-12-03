@@ -118,8 +118,8 @@ export function defaultSettings(): Settings {
     netprotocol: 4, // Internet (Boom Buds' addition to the original list)
     smallmemory: 0,
     keydefs: { sets: DEFAULT_KEYDEFS.map((s) => [...s]) },
-    sfxVolume: 1,
-    musicVolume: 0.8,
+    sfxVolume: 0.8,
+    musicVolume: 0.6,
     integerScale: 0,
     aiLevel: 0,
     touchLayout: 0,
