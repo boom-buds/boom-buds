@@ -10,7 +10,9 @@ Ideas for after the first version, roughly in order of value.
   first. Rooms could carry a "public" flag set by the host, with the room code still working for private
   games.
 * **Joining a match in progress** as a spectator, and taking over a computer player at the next round.
-* **Host migration**: today the room closes when its host leaves.
+* **Host migration**: today the room closes and the match ends when its host leaves. Another machine could
+  take over as host: the room, the computer players and the bombers the host played for, with the match going
+  on from the last state every machine agrees on (the same idea is on Capsule Reloaded's roadmap).
 * **Chat and emotes** in the lobby.
 
 ## Local play
