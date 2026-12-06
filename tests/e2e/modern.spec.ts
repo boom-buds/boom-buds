@@ -249,3 +249,38 @@ test('keys the page makes up (the menus\' gamepad navigation) are never keys the
   expect(await down()).toBe(false);
   expect(errors).toEqual([]);
 });
+
+test('arena pictures are drawn one at a time and encoded off the main thread (no menu freeze on a TV)', async ({ page }) => {
+  const errors = trackErrors(page);
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Local Game' })).toBeVisible();
+  // record when each picture is being drawn, from before the Local Game screen asks for them
+  await page.evaluate(() => {
+    type Art = { drawArena: (l: number) => Promise<string>; spans?: [number, number][] };
+    const art = (window as unknown as { __boombuds: { game: { menus: { art: Art } } } }).__boombuds.game.menus.art;
+    const draw = art.drawArena.bind(art);
+    art.spans = [];
+    art.drawArena = async (l: number) => {
+      const t = performance.now();
+      const u = await draw(l);
+      art.spans!.push([t, performance.now()]);
+      return u;
+    };
+  });
+  await page.getByRole('button', { name: 'Local Game' }).click();
+  await expect(page.locator('.arena .name').first()).toBeVisible();
+  const r = await page.evaluate(async () => {
+    type Art = { arena: (l: number) => Promise<string>; spans: [number, number][] };
+    const art = (window as unknown as { __boombuds: { game: { menus: { art: Art } } } }).__boombuds.game.menus.art;
+    const urls = await Promise.all(Array.from({ length: 11 }, (_, l) => art.arena(l)));
+    const s = art.spans.slice().sort((a, b) => a[0] - b[0]);
+    const overlaps = s.filter((x, i) => i > 0 && x[0] < s[i - 1][1]).length;
+    const sizes = await Promise.all(urls.map(async (u) => (await (await fetch(u)).blob()).type));
+    return { n: s.length, overlaps, blob: urls.every((u) => u.startsWith('blob:')), sizes };
+  });
+  expect(r.n).toBe(11);
+  expect(r.overlaps).toBe(0);
+  expect(r.blob).toBe(true);
+  expect(new Set(r.sizes)).toEqual(new Set(['image/webp']));
+  expect(errors).toEqual([]);
+});

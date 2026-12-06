@@ -117,3 +117,25 @@ for (const [label, width, height] of [['1920x1080', 960, 540], ['3840x2160', 192
     });
   });
 }
+
+test('the index buffer read back without waiting for the GPU is the same as the synchronous read', async ({ page }) => {
+  await page.goto('/?1997');
+  await page.waitForFunction(() => !!(window as unknown as { __boombuds?: unknown }).__boombuds);
+  await page.waitForTimeout(2500);
+  const r = await page.evaluate(async () => {
+    type R = { beginFrame(): void; fillRect(x: number, y: number, w: number, h: number, c: number): void; readIndices(): Uint8Array; readIndicesAsync(): Promise<Uint8Array> };
+    const R = (window as unknown as { __boombuds: { app: { renderer: R } } }).__boombuds.app.renderer;
+    R.beginFrame();
+    for (let i = 0; i < 40; i++) R.fillRect((i * 37) % 600, (i * 53) % 440, 40, 30, 1 + i * 5);
+    const sync = R.readIndices();
+    const pending = R.readIndicesAsync();
+    R.fillRect(0, 0, 640, 480, 0); // drawing on after the read must not change what it returns
+    const late = await pending;
+    let diff = 0;
+    for (let i = 0; i < sync.length; i++) if (sync[i] !== late[i]) diff++;
+    return { diff, len: late.length, nonzero: sync.some((v) => v !== 0) };
+  });
+  expect(r.len).toBe(640 * 480);
+  expect(r.nonzero).toBe(true);
+  expect(r.diff).toBe(0);
+});

@@ -548,13 +548,40 @@ export class Renderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
     const rgba = new Uint8Array(SCREEN_W * SCREEN_H * 4);
     gl.readPixels(0, 0, SCREEN_W, SCREEN_H, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
-    const out = new Uint8Array(SCREEN_W * SCREEN_H);
-    for (let y = 0; y < SCREEN_H; y++) {
-      for (let x = 0; x < SCREEN_W; x++) {
-        out[(SCREEN_H - 1 - y) * SCREEN_W + x] = rgba[(y * SCREEN_W + x) * 4];
+    return flipIndices(rgba);
+  }
+
+  /**
+   * readIndices without waiting for the GPU: the pixels are copied into a buffer on the GPU side and fetched once
+   * a fence says the copy is done (a synchronous readPixels held the main thread for up to 160 ms on a Google TV
+   * Streamer while the GPU caught up). Call it after drawing; drawing over the buffer afterwards is safe.
+   */
+  async readIndicesAsync(): Promise<Uint8Array> {
+    this.flush();
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
+    gl.bufferData(gl.PIXEL_PACK_BUFFER, SCREEN_W * SCREEN_H * 4, gl.STREAM_READ);
+    gl.readPixels(0, 0, SCREEN_W, SCREEN_H, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    try {
+      for (let i = 0; sync && i < 300; i++) {
+        const st = gl.clientWaitSync(sync, 0, 0);
+        if (st === gl.ALREADY_SIGNALED || st === gl.CONDITION_SATISFIED || st === gl.WAIT_FAILED) break;
+        await new Promise((done) => setTimeout(done, 8));
       }
+      const rgba = new Uint8Array(SCREEN_W * SCREEN_H * 4);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
+      gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, rgba);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      return flipIndices(rgba);
+    } finally {
+      if (sync) gl.deleteSync(sync);
+      gl.deleteBuffer(buf);
     }
-    return out;
   }
 }
 
@@ -562,4 +589,15 @@ export function identityTable(): Uint8Array {
   const t = new Uint8Array(256);
   for (let i = 0; i < 256; i++) t[i] = i;
   return t;
+}
+
+/** The index channel of a bottom-up RGBA read-back, top row first. */
+function flipIndices(rgba: Uint8Array): Uint8Array {
+  const out = new Uint8Array(SCREEN_W * SCREEN_H);
+  for (let y = 0; y < SCREEN_H; y++) {
+    for (let x = 0; x < SCREEN_W; x++) {
+      out[(SCREEN_H - 1 - y) * SCREEN_W + x] = rgba[(y * SCREEN_W + x) * 4];
+    }
+  }
+  return out;
 }

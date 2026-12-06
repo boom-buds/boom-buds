@@ -12,6 +12,17 @@ import { ownPalette } from '../engine/gfx.ts';
 
 export const ARENA_COUNT = 11;
 
+/** Resolves on the next display frame (or soon, where frames do not come: a hidden tab). */
+function nextFrame(): Promise<void> {
+  return new Promise((done) => {
+    const t = setTimeout(done, 100);
+    requestAnimationFrame(() => {
+      clearTimeout(t);
+      done();
+    });
+  });
+}
+
 /** Copy the index buffer region into an image (index 0 transparent when `alpha`). */
 function toImage(idx: Uint8Array, pal: Uint8Array, x0: number, y0: number, w: number, h: number, alpha: boolean): HTMLCanvasElement {
   const c = document.createElement('canvas');
@@ -53,6 +64,7 @@ export class MenuArt {
   readonly powers: Record<string, string> = {};
   readonly bombers: string[] = [];
   private arenas = new Map<number, Promise<string>>();
+  private queue: Promise<unknown> = Promise.resolve();
   private g: Game;
 
   constructor(g: Game) {
@@ -153,11 +165,16 @@ export class MenuArt {
     return toImage(idx, pal, 190, 6, 310, 172, false).toDataURL('image/png');
   }
 
-  /** The first frame of a round on arena `level` (four bombers, the basic scheme), field area only. */
+  /**
+   * The first frame of a round on arena `level` (four bombers, the basic scheme), field area only. The pictures
+   * are drawn one after the other, a display frame apart, and encoded off the main thread: drawn all at once
+   * with a synchronous encode, the eleven of them froze the menus for about 1.5 s on a Google TV Streamer.
+   */
   arena(level: number): Promise<string> {
     let p = this.arenas.get(level);
     if (!p) {
-      p = this.drawArena(level);
+      p = this.queue.then(() => this.drawArena(level));
+      this.queue = p.catch(() => undefined);
       this.arenas.set(level, p);
     }
     return p;
@@ -196,11 +213,14 @@ export class MenuArt {
     gr.values = s.opts.values;
     gr.messages = app.text.messages;
     await gr.prepareLevel(level);
+    await nextFrame();
     const r = gfx.r;
     r.beginFrame();
     gr.render(s, ctx);
-    const idx = r.readIndices();
+    const read = r.readIndicesAsync();
     r.fillRect(0, 0, 640, 480, 0);
+    const idx = await read;
+    await nextFrame();
     const full = toImage(idx, gfx.gamePalette, 0, 52, 640, 428, false);
     const out = document.createElement('canvas');
     out.width = 384;
@@ -208,6 +228,8 @@ export class MenuArt {
     const c2 = out.getContext('2d')!;
     c2.imageSmoothingQuality = 'high';
     c2.drawImage(full, 0, 0, out.width, out.height);
-    return out.toDataURL('image/webp', 0.9);
+    // toBlob encodes on another thread (toDataURL took about 95 ms of main thread per arena on the Streamer)
+    const blob = await new Promise<Blob | null>((done) => out.toBlob(done, 'image/webp', 0.9));
+    return blob ? URL.createObjectURL(blob) : out.toDataURL('image/webp', 0.9);
   }
 }

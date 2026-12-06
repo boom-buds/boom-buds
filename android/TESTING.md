@@ -118,8 +118,15 @@ On a Google TV Streamer (Android 14, MediaTek MT8696, WebView 158; its UI is com
 - Measured with `tv-trace.ts` without `--trace`, 1.0.10: main menu 60 pictures a second; a round 35.3 (median
   33.3 ms); its end to the menus with tasks up to 830 ms; launch: Android 1.4 s, the menus at 2.8 s, a 776 ms task.
   Fixed, before the box went to standby: rounds 59.8 to 60.0; the end of a round to the menus without a long task
-  (a CPU profile of it on the box); launch: the menus at 2.6 s, longest task 658 ms. Still to be run in one piece
-  with the box awake: the whole of `tv-trace.ts`, and the screenshots.
+  (a CPU profile of it on the box); launch: the menus at 2.6 s, longest task 658 ms.
+- 6 December 2026, the whole of `tv-trace.ts` in one piece: home 60, a round 58.9 to 59.5 (95th percentile 16.8 ms),
+  but the end of a round to the menus still had 11 long tasks up to 768 ms. The Local Game screen draws a picture
+  of every arena: all eleven at once, each read back with a synchronous `readPixels` (up to 160 ms while the GPU
+  caught up) and encoded with `toDataURL('image/webp')` (95 ms each, on the main thread). They are now drawn one
+  at a time, a display frame apart, read back through a pixel buffer and a fence, and encoded with `toBlob` (off
+  the main thread; the same WebP at 0.9). After: the end of a round to the menus 59.6 pictures a second, one long
+  task of 134 ms (the Local Game screen built and laid out the first time it shows); launch: Android 1.3 s, the
+  menus at 2.8 s.
 
 ## Results (18 October 2026)
 
