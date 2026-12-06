@@ -54,7 +54,8 @@ export class App {
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
-    this.renderer = new Renderer(canvas);
+    // (the TV app: no desynchronized canvas, src/engine/gl/Renderer.ts)
+    this.renderer = new Renderer(canvas, !isTvApp());
     this.gfx = new Gfx(this.renderer);
     this.input = new Input(canvas);
     this.settings = loadSettings();

@@ -36,6 +36,7 @@ import { MenuBox } from '../ui/dialogs.ts';
 import { fastForward, originalMenus } from '../app/modes.ts';
 import { playersAliveCount } from '../game/sim/players.ts';
 import { timeRemainingS } from '../game/sim/enclosure.ts';
+import { Pacer } from '../app/pacing.ts';
 
 const STEP_MS = 1000 / 60;
 /** at most this many simulation steps per display frame (a stalled tab must not fast-forward) */
@@ -69,6 +70,12 @@ export class MatchRunner {
   private ais: (AiPlayer | null)[] = [];
   private aiLevels: number[] = [];
   private acc = 0;
+  /** a local round: the ticks of each refresh of the screen (src/app/pacing.ts) */
+  private readonly pacer = new Pacer();
+  /** where each bomber was before the last tick (x, y per player), for the pictures between two ticks */
+  private readonly prevPos = new Float64Array(20);
+  /** the last picture was one between two ticks */
+  private wasBetween = false;
   private inputs = new Uint8Array(11);
   /** the TV remote's OK button of each slot that plays with it */
   private remotes: (RemoteButton | undefined)[] = [];
@@ -173,6 +180,8 @@ export class MatchRunner {
     if (g.settings.disable_game_music) g.app.audio.stopMusic();
     else g.app.audio.playMusic(g.app.audio.hasSound(1100 + this.s.opts.level) ? 1100 + this.s.opts.level : 1120);
     this.acc = 0;
+    this.pacer.restart();
+    this.gr.between = null;
     this.cmd = 0;
     this.ffPaused = false;
     this.endPause();
@@ -318,16 +327,24 @@ export class MatchRunner {
       } else if (!(this.focusLost || document.hidden)) {
         const speed = this.speedNow();
         this.showBadge(paused ? null : this.speedNote(speed));
-        this.acc += f.dt * speed;
-        let steps = 0;
-        while (this.acc >= STEP_MS && steps < MAX_STEPS && !this.s.roundOver) {
-          this.acc -= STEP_MS;
-          steps++;
+        // the ticks of this refresh, times the fast-forward speed (src/app/pacing.ts: one per refresh of a 60 Hz
+        // screen, a missed refresh made up at the next one)
+        const due = Math.min(this.pacer.refresh(f.now) * speed, Math.max(MAX_STEPS, speed));
+        for (let steps = 0; steps < due && !this.s.roundOver; steps++) {
+          for (let i = 0; i < 10; i++) {
+            this.prevPos[2 * i] = this.s.players[i].x;
+            this.prevPos[2 * i + 1] = this.s.players[i].y;
+          }
           this.sampleInputs();
           this.simStep(this.inputs, false);
           this.localTick++;
         }
-        if (steps >= MAX_STEPS) this.acc = 0;
+        // a screen that is not about 60 Hz (50, 100, 120, 144 Hz...): the bombers where they are between two ticks,
+        // drawn at every refresh (the ticks themselves, their number and their times, are unchanged)
+        const between = !this.pacer.locked && this.pacer.alpha < 1 && speed > 0 && !this.s.roundOver && !paused;
+        this.gr.between = between ? { alpha: this.pacer.alpha, prev: this.prevPos } : null;
+        if (between || this.wasBetween) this.dirty = true;
+        this.wasBetween = between;
       }
       this.syncPause();
       const box = this.menu?.box;
@@ -678,6 +695,7 @@ export class MatchRunner {
     await fn();
     if (clock && this.s.timerRunning) this.s.elapsedMs += Math.round(performance.now() - t0);
     this.acc = 0;
+    this.pacer.restart();
     this.dirty = true;
     this.g.app.input.clearLatched();
   }

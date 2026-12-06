@@ -117,17 +117,49 @@ describe('TV controllers as gamepads', () => {
     expect(seen.at(-1)).toBe('disconnected:0:Xbox Wireless Controller');
   });
 
-  it('keeps a quick tap pressed for a while and through the next display frame', () => {
+  it('keeps a quick tap until a display frame has read it, then lets go as a key does', () => {
     const { pads, advance } = setup();
     pads.input(key(pad, 'BUTTON_A', 'down'));
     pads.input(key(pad, 'BUTTON_A', 'up'));
+    advance(100); // a slow frame: nothing has read the press yet, it is still there
     expect(pressed(pads.snapshot()[0])).toEqual([0]);
-    advance(100); // a slow frame: the tap time is over, but no frame has seen the press yet
+    // the same display frame reads the same picture of the gamepads
     expect(pressed(pads.snapshot()[0])).toEqual([0]);
-    pads.frame++;
-    expect(pressed(pads.snapshot()[0])).toEqual([0]);
+    // the next one: let go (it used to stay 60 ms and two display frames: a d-pad tap walked a bomber 3 or 4 ticks)
     pads.frame++;
     expect(pressed(pads.snapshot()[0])).toEqual([]);
+  });
+
+  it('a d-pad on the hat axes: a tap reads as long as it was, a bounce of its contact is not a second press', () => {
+    const { pads, advance } = setup();
+    const hat = (x: number) => pads.input({ type: 'motion', device: pad, axes: { x: 0, y: 0, hatX: x, hatY: 0 }, time: 0 });
+    const right = () => pressed(pads.snapshot()[0]).includes(15);
+    hat(1);
+    expect(right()).toBe(true);
+    advance(70);
+    pads.frame += 5;
+    hat(0);
+    expect(right()).toBe(false);
+    advance(10);
+    hat(1);
+    expect(right()).toBe(false);
+    advance(5);
+    hat(0);
+    expect(right()).toBe(false);
+    advance(150);
+    pads.frame += 9;
+    hat(1);
+    expect(right()).toBe(true);
+  });
+
+  it('a flick of the stick between two display frames is read once, as a key tap is', () => {
+    const { pads } = setup();
+    const stick = (x: number) => pads.input({ type: 'motion', device: pad, axes: { x, y: 0, hatX: 0, hatY: 0 }, time: 0 });
+    stick(0.9);
+    stick(0);
+    expect(pads.snapshot()[0]!.axes[0]).toBe(0.9);
+    pads.frame++;
+    expect(pads.snapshot()[0]!.axes[0]).toBe(0);
   });
 
   it('reports a press once (not its key repeats) and lets go of everything when the app is paused', () => {
@@ -146,6 +178,7 @@ describe('TV controllers as gamepads', () => {
     const { pads, advance } = setup(() => back);
     expect(pads.input(key(remote, 'BACK', 'down'))).toBe(1);
     pads.input(key(remote, 'BACK', 'up'));
+    pads.snapshot(); // (the game reads its gamepads at every frame: the tap is seen)
     back = 9;
     pads.frame += 2;
     advance(100);
@@ -153,6 +186,7 @@ describe('TV controllers as gamepads', () => {
     // the screen changed while Back was down: its release still lets go
     back = 1;
     pads.input(key(remote, 'BACK', 'up'));
+    pads.snapshot();
     pads.frame += 2;
     advance(100);
     expect(pressed(pads.snapshot()[0])).toEqual([]);

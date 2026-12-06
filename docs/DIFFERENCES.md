@@ -122,7 +122,11 @@ choice holds for everybody); 1997 mode leaves it out, and its rounds are the ori
   the cursor blink and the roulette spun at whatever speed the PC reached).
 * **Dud bombs** are scheduled in game seconds instead of wall-clock `time()` seconds.
 * **Display rate.** The picture is presented at the display's refresh rate (60–240 Hz); the simulation does
-  not depend on it.
+  not depend on it. On a screen of about 60 Hz a round makes one tick per refresh, also at 59.94 Hz (then 0.1 %
+  slow, evenly, instead of two ticks in one refresh every 8 s or so), and a refresh the page missed is made up at the
+  next one (src/app/pacing.ts). On other screens (50, 100, 120, 144 Hz...) a local round draws its bombers where
+  they are between two ticks, to the whole pixel, at every refresh, so that they walk evenly; bombs that slide or
+  fly, flames and the rest stay as at the last tick. At 60 Hz every picture is a tick, as the original drew it.
 
 ## 3. Original bugs that are fixed
 
@@ -238,7 +242,9 @@ keeps its original meaning, off), and so does a tap on the "AI n" text on a touc
   in menus either stick or the d-pad move and B is also Esc; during a round Start or Select pauses, the d-pad,
   a stick, A and B work the 1997 pause box (after a moment: another player may be pressing a bomb button), the
   d-pad sets the fast-forward, and A, B or Start end the attract-mode demo). They are numbered JOY 0,
-  JOY 1... in the order the browser reports them.
+  JOY 1... in the order the browser reports them. A stick counts from half way and as let go only back under
+  0.3 (a thumb resting near half way is one press). The input devices a TV box makes for itself and shows as
+  gamepads (a Google TV Streamer's `virtual-search` and `virtual-remote`) are no gamepads: in no list, never JOY 0.
 * Phones and tablets get on-screen controls (stick, A, B, ESC) that play KEY 0; taps select and activate
   menu entries and dismiss the title picture; holding ESC for 0.7 s quits a round (Ctrl-Q). The original
   ignored the mouse on menu screens; Boom Buds treats a click there like a tap, except in 1997 mode (§0b).

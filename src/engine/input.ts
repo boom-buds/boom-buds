@@ -91,7 +91,8 @@ export function connectedPads(): Gamepad[] {
   const out: Gamepad[] = [];
   const pads = typeof navigator !== 'undefined' && navigator.getGamepads ? navigator.getGamepads() : [];
   for (const p of pads) {
-    if (!p || !p.connected) continue;
+    // (the box's own devices, as a Google TV Streamer's "virtual-search", are no gamepads: systemPad)
+    if (!p || !p.connected || systemPad(p.id)) continue;
     out.push(p);
     seenAt[p.index] = p.id;
   }
@@ -120,14 +121,41 @@ export function forgetPads(): void {
 export type PadHalf = 'left' | 'right';
 
 const STICK = 0.5;
+/** A stick pushed past STICK counts as that direction until it comes back under STICK_OFF. */
+const STICK_OFF = 0.3;
+/** the direction each stick axis counts as now, by gamepad place and axis */
+const sticks = new Map<number, number>();
 
-function stickBits(x: number | undefined, y: number | undefined): number {
-  let bits = 0;
-  if ((y ?? 0) < -STICK) bits |= IN_UP;
-  if ((y ?? 0) > STICK) bits |= IN_DOWN;
-  if ((x ?? 0) < -STICK) bits |= IN_LEFT;
-  if ((x ?? 0) > STICK) bits |= IN_RIGHT;
-  return bits;
+/**
+ * The direction (-1, 0, 1) a stick's axis counts as, with hysteresis: pushed past half way it is pressed, and let go
+ * only back under 0.3. A thumb resting near half way, or a stick that wobbles there, is one press held, not a press
+ * at every wobble (5 December 2026, Xbox controllers on a TV).
+ */
+function stickDir(gp: Gamepad, axis: number): number {
+  const v = gp.axes[axis] ?? 0;
+  const key = gp.index * 8 + axis;
+  const was = sticks.get(key) ?? 0;
+  const d = v > STICK || (was > 0 && v > STICK_OFF) ? 1 : v < -STICK || (was < 0 && v < -STICK_OFF) ? -1 : 0;
+  if (d !== was) sticks.set(key, d);
+  return d;
+}
+
+/** IN_* bits of the stick whose axes are `ax` and `ax + 1`. */
+function stickBits(gp: Gamepad, ax: number): number {
+  const x = stickDir(gp, ax);
+  const y = stickDir(gp, ax + 1);
+  return (y < 0 ? IN_UP : 0) | (y > 0 ? IN_DOWN : 0) | (x < 0 ? IN_LEFT : 0) | (x > 0 ? IN_RIGHT : 0);
+}
+
+/**
+ * Input devices a TV box or a computer makes for itself, which some show as gamepads: a Google TV Streamer's
+ * "virtual-search" and "virtual-remote", virtual keyboards, uinput helpers, the HDMI-CEC link to the television's
+ * remote. Never a player's gamepad: left out wherever gamepads are listed, counted or read (the TV app sends them
+ * as part of the TV remote; this is for anything else).
+ */
+export function systemPad(id: string): boolean {
+  const name = id.replace(/\s*\(.*\)\s*$/, '').trim();
+  return /^(virtual[-_ ].*|virtual|uinput[-_].*)$|hdmi[-_ ]?cec|^cec[-_ ]|gpio[-_]keys|power ?button|sleep ?button|^qpnp|lid switch/i.test(name);
 }
 
 function dpadBits(gp: Gamepad): number {
@@ -144,12 +172,12 @@ function dpadBits(gp: Gamepad): number {
 export function padBits(gp: Gamepad, half?: PadHalf): number {
   const b = (n: number) => !!gp.buttons[n]?.pressed;
   if (half === 'right') {
-    let bits = gp.mapping === 'standard' ? stickBits(gp.axes[2], gp.axes[3]) : 0;
+    let bits = gp.mapping === 'standard' ? stickBits(gp, 2) : 0;
     if (b(0) || b(5)) bits |= IN_ACT1;
     if (b(1) || b(7)) bits |= IN_ACT2;
     return bits;
   }
-  let bits = stickBits(gp.axes[0], gp.axes[1]) | dpadBits(gp);
+  let bits = stickBits(gp, 0) | dpadBits(gp);
   if (half === 'left') {
     if (b(4)) bits |= IN_ACT1;
     if (b(6)) bits |= IN_ACT2;
@@ -199,8 +227,8 @@ export class HeldButtons {
  */
 export function padMenuBits(gp: Gamepad): number {
   const b = (n: number) => !!gp.buttons[n]?.pressed;
-  let bits = stickBits(gp.axes[0], gp.axes[1]) | dpadBits(gp);
-  if (gp.mapping === 'standard') bits |= stickBits(gp.axes[2], gp.axes[3]);
+  let bits = stickBits(gp, 0) | dpadBits(gp);
+  if (gp.mapping === 'standard') bits |= stickBits(gp, 2);
   if (b(0) || b(2)) bits |= IN_ACT1;
   if (b(1) || b(3)) bits |= IN_ACT2;
   return bits;

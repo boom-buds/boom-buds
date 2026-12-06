@@ -340,3 +340,18 @@ test('the Controls screen shows everything the arrows reach on a television-size
   await expect(page.locator('#menu-root .cart-svg').last()).toBeInViewport();
   expect(errors).toEqual([]);
 });
+
+test("a TV box's own devices (virtual-search, virtual-remote) are no gamepads: not listed, not JOY 0 in 1997 mode", async ({ page }) => {
+  const errors = trackErrors(page);
+  await fakePads(page);
+  await page.goto('/?1997');
+  // (a Google TV Streamer has them from the start, before any controller)
+  await addPad(page, 'virtual-search');
+  await addPad(page, 'virtual-remote');
+  await addPad(page, XBOX);
+  await page.waitForTimeout(300);
+  expect(await game<number>(page, 'g.joystickCount()')).toBe(1);
+  expect(await game<string>(page, 'g.joystickName(0)')).toContain('Xbox');
+  expect(errors).toEqual([]);
+});
+

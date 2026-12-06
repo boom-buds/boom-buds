@@ -76,6 +76,13 @@ export class GameRenderer {
    */
   smooth: Set<number> | null = null;
   private ease: { x: number; y: number; tick: number; ox: number; oy: number; at: number }[] = [];
+  /**
+   * A picture between two ticks (a local round on a screen that is not about 60 Hz, src/app/pacing.ts): `alpha` of
+   * the way from the tick before the last one to the last one, and where each bomber was at the tick before
+   * (`prev`: x, y per player). Bombers are drawn where they are at that moment, to the whole pixel; everything else
+   * as at the last tick. Null: the picture is the last tick, as the original drew it (every 60 Hz screen).
+   */
+  between: { alpha: number; prev: Float64Array } | null = null;
 
   /** A new round: no bomber is being eased. */
   easeReset(): void {
@@ -143,6 +150,13 @@ export class GameRenderer {
     // 3. plain sprites: timer digits first (queued at the start of game_frame)
     this.drawTimer(s);
     const off = this.easeOffsets(s);
+    if (this.between) {
+      for (let i = 0; i < 10; i++) {
+        const p = s.players[i];
+        const [bx, by] = betweenOffset(this.between.prev[2 * i], this.between.prev[2 * i + 1], p.x, p.y, this.between.alpha);
+        if (bx || by) off[i] = [(off[i]?.[0] ?? 0) + bx, (off[i]?.[1] ?? 0) + by];
+      }
+    }
     for (const d of ctx.draws) {
       if (d.remap !== 0) continue;
       const o = d.who >= 0 ? off[d.who] : null;
@@ -162,7 +176,7 @@ export class GameRenderer {
       const o = d.who >= 0 ? off[d.who] : null;
       g.drawFrame(d.frame, d.x + (o?.[0] ?? 0), d.y + (o?.[1] ?? 0), d.remap);
     }
-    if (you >= 0 && s.players[you].alive) this.drawYou(s.players[you].x, s.players[you].y, now);
+    if (you >= 0 && s.players[you].alive) this.drawYou(s.players[you].x + (off[you]?.[0] ?? 0), s.players[you].y + (off[you]?.[1] ?? 0), now);
   }
 
   /**
@@ -340,4 +354,15 @@ export class GameRenderer {
       x += g.sprites.frames[frame][3] + this.val(112);
     }
   }
+}
+
+/**
+ * Where a bomber is drawn in a picture `alpha` of the way from the tick before (at px, py) to the last tick (at x, y):
+ * the offset from its place at the last tick, to the whole pixel. A move longer than a bomber walks in a tick (a warp,
+ * a trampoline landing, a new round) is drawn where it lands, not slid.
+ */
+export function betweenOffset(px: number, py: number, x: number, y: number, alpha: number): [number, number] {
+  if (!(alpha < 1) || Math.abs(px - x) + Math.abs(py - y) > 12) return [0, 0];
+  const k = 1 - Math.max(0, alpha);
+  return [Math.round((px - x) * k), Math.round((py - y) * k)];
 }

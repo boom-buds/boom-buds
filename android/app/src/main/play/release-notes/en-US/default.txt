@@ -1,1 +1,1 @@
-Quieter by default, and a new Angel power-up: for 15 seconds flames cannot hurt you (the closing walls still can). It cures a disease, and catching one ends it.
+Smoother on TV boxes: rounds hold 60 frames a second on a Google TV Streamer (they could drop to 35), and the box's own devices no longer show up as gamepads. A tap of a gamepad's d-pad or stick now moves a bomber exactly as far as a tap of a key.

@@ -6,8 +6,11 @@ only what a TV needs, in this folder:
 
 - **Controllers** (`tv/tv.js`, `MainActivity.java`): the WebView has no Gamepad API, so the app forwards the
   key and stick events of gamepads and of the TV remote, and `tv.js` answers `navigator.getGamepads()` with
-  them in the standard mapping the game already reads. Keyboards and mice reach the WebView as usual. The
-  website never loads `tv.js`.
+  them in the standard mapping the game already reads. A press of a d-pad or a stick lasts as long as it did, as a
+  key's (a tap shorter than a frame is seen once), so a bomber walks as far for a tap of the d-pad as for a tap of a
+  key. The devices a box makes for itself (a Google TV Streamer's `virtual-search` and `virtual-remote`, which
+  Android counts as gamepads) are part of the TV remote, never a player's gamepad. Keyboards and mice reach the
+  WebView as usual. The website never loads `tv.js`.
 - **Sound** (`NativeAudio.java`): the WebView's audio output adds a noticeable delay on TVs, so the game's
   effects and voices play through Android's `SoundPool`, preloaded from the packaged files in the background
   from the first press on (the menus' own sounds first, then the round's effects, then each announcer's next
@@ -17,7 +20,10 @@ only what a TV needs, in this folder:
   once a round starts. A sound not loaded yet plays through the WebView, which decodes it only then.
   Only the music stays on Web Audio: it follows no action, and `SoundPool` is meant for short sounds.
 - **Picture**: the app asks the TV for its 4K mode at the current refresh rate (never 4K at 30 Hz) and for
-  its low-latency game mode, and the game draws at the WebView's full physical resolution.
+  its low-latency game mode, and the game draws at the WebView's full physical resolution, with sharp pixel
+  edges: the picture is turned into colours once at 640 x 480, then enlarged with one filtered read per screen
+  pixel. The TV app's canvas is a normal one, not desynchronized (that path kept a Google TV Streamer's graphics
+  busy all the time).
 
 Network games work as on the web, with the website's players too.
 

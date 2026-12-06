@@ -5,9 +5,17 @@
 - `npm test` (repository root) includes `tests/tv.test.ts`: the controller adapter `tv/tv.js` (standard
   mapping of buttons, d-pad, hat, sticks and triggers; the right stick from Z / RZ, or RX / RY on gamepads
   without them; the remote's devices merged into one "TV remote" gamepad; quick taps kept until a display frame
-  has seen them; key repeats; Back meaning B in the menus and between rounds, Start in a round; releasing everything when the
+  has seen them, then let go (a tap reads as long as it lasted, as a key's); a d-pad contact that bounces within
+  24 ms is no second press; a flick of a stick between two frames read once; key repeats; Back meaning B in the menus and between rounds, Start in a round; releasing everything when the
   app goes to the background; one snapshot per display frame; the events waiting in the app fetched when the
   game reads its controllers, acted on once each; a remote press the game saw only once taken for a tap), and
+  `tests/pads-tv.test.ts` (the same taps and holds as a key, the d-pad on the hat axes and the left stick, through
+  `tv.js` and the game's readers, hold "right" for the same ticks; a stick wobbling near half way is one press;
+  `virtual-search` and `virtual-remote` are no gamepads, never JOY 0), `tests/pacing.test.ts` (a round's ticks per
+  refresh at 30 to 165 Hz, with refreshes missed and timestamps that wobble), `tests/between.test.ts` (at 50, 100,
+  120 and 144 Hz a walking bomber is drawn where it is at each refresh; at 60 Hz each picture is a tick),
+  `tests/e2e/renderer.spec.ts` (the picture is the former sharp shader's to 1/255, at 1920 x 1080 and 3840 x 2160),
+  and
   `tests/controls.test.ts` (gamepads known by name, halves of a gamepad — A / RB bomb and B / RT special on the
   right one — the 1997 menus' KEY n / JOY n L / R).
 - `npm run e2e` includes `tests/e2e/controls.spec.ts`, with made-up gamepads in Chrome: holding a button
@@ -16,7 +24,7 @@
   about, the Controls screen shows everything the arrows reach on a television-sized screen, sticks in the pause
   menus, the d-pad in the fast-forward and the 1997 pause box, the modern line-up in the 1997 player setup.
 - `gradlew.bat test lint` (in `android/`): `DisplayPolicy` (which display mode is 4K at the current refresh
-  rate), `InputMath` (stick dead zones), `NativeAudio.assetPath` (game URLs to packaged files, nothing outside
+  rate), `InputMath` (stick dead zones, the box's own input devices told from controllers), `NativeAudio.assetPath` (game URLs to packaged files, nothing outside
   them).
 
 ## Google TV emulators
@@ -70,6 +78,48 @@ DevTools there) with the virtual remote and takes screenshots to look at.
 
 The emulators render with SwiftShader at a few frames per second: they prove input paths, sound routing and
 pixels, not smoothness or real audio latency (HDMI, soundbars and a TV's own processing are outside the app).
+
+## Performance on a TV box: `tools/dev/tv-trace.ts`
+
+Frame times and long tasks of the debug APK on the emulator or on a real box, through adb and the WebView's
+DevTools. It presses nothing: it drives the page through `window.__boombuds`.
+
+```powershell
+node tools\dev	v-trace.ts --serial <box> --phases launch,startup,home,level,end    # a real box (--trace: Chrome traces too)
+node tools\dev	v-trace.ts --serial emulator-5556 --throttle 4                       # the emulator, CPU slowed 4 times
+```
+
+`launch` restarts the app (Android's launch time, then the page's long tasks), `startup` reloads the page,
+`home` is 10 s of the main menu, `level` 15 s of a round of four computer players (skill 5, fast-forward off),
+`end` that match to its end and back to the menus (the results wait 6 s when only computers play). For each:
+pictures a second, the time between pictures (median, 95th and 99th percentile, longest), refreshes missed, long
+tasks, the scripts that took the time, and how often `tv.js` asked the app for events. It writes
+`tmp/tv-trace/<serial>/summary.json`. Chrome's tracing (`--trace`) costs a box a lot itself: compare runs made the
+same way. A box left alone goes to sleep (and puts the television in standby over HDMI-CEC): the page then
+stops, and the numbers of that run are not the game's.
+
+## Results (5 December 2026, a Google TV Streamer)
+
+On a Google TV Streamer (Android 14, MediaTek MT8696, WebView 158; its UI is composed at 1920 x 1080, the page sees
+960 x 540 at a device pixel ratio of 2, the TV gets 4K), the debug build of 1.0.10, then the fixed one:
+
+- **Rounds ran at 35 pictures a second** (the main menu at 60). The present pass looked up index and palette for
+  four neighbours at every pixel of the 1920 x 1080 canvas (sharp edges at a scale of 2.25): eight dependent reads
+  at 2 million pixels a frame. The picture is now turned into colours once at 640 x 480, then enlarged with one
+  filtered read per pixel, the same sharp edges: **rounds at 60 (59.8 to 60.0), 95th percentile 16.8 ms**. The
+  desynchronized canvas also kept the WebView's graphics thread busy 98 % of the time (30 % without it, the same 60
+  pictures a second): the TV app's canvas is a normal one now; the website keeps its low-latency canvas.
+- **The controllers**: `tv.js` asked the app for its events at every reading of the gamepads (about once a
+  picture, 1 ms each) and held every press for 60 ms and two display frames, so a quick tap of the d-pad walked a
+  bomber three or four ticks against a key's one; the box's `virtual-search` and two `virtual-remote` (remote keys
+  and one gamepad button: Android counts them as gamepads; `dumpsys input`) showed up as gamepads and took the 1997
+  menus' JOY 0. Now: a press reads as long as it lasted, the app is asked once a picture and only for a second after
+  a controller event, a stick has hysteresis, and the box's own devices are part of the TV remote.
+- Measured with `tv-trace.ts` without `--trace`, 1.0.10: main menu 60 pictures a second; a round 35.3 (median
+  33.3 ms); its end to the menus with tasks up to 830 ms; launch: Android 1.4 s, the menus at 2.8 s, a 776 ms task.
+  Fixed, before the box went to standby: rounds 59.8 to 60.0; the end of a round to the menus without a long task
+  (a CPU profile of it on the box); launch: the menus at 2.6 s, longest task 658 ms. Still to be run in one piece
+  with the box awake: the whole of `tv-trace.ts`, and the screenshots.
 
 ## Results (18 October 2026)
 

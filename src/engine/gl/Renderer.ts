@@ -87,38 +87,52 @@ void main() {
 // Converts indices to colors and scales with "sharp bilinear" filtering: nearest neighbour inside
 // source pixels, a one-output-pixel wide linear blend at pixel boundaries. This keeps pixels crisp at
 // non-integer scale factors without uneven pixel widths.
-const PRESENT_FS = `#version 300 es
+/**
+ * The picture's colours, once per pixel of the game (640 x 480): the palette entry of each index. The present pass
+ * then reads colours, one filtered read per pixel of the screen. (Until 5 December 2026 the present pass looked up
+ * index and palette for four neighbours at every pixel of the screen: eight dependent reads at each of 2 million
+ * pixels a frame, which held a Google TV Streamer's rounds at 37 pictures a second.)
+ */
+const COLOR_FS = `#version 300 es
 precision highp float;
 precision highp int;
 uniform sampler2D uIndex;
 uniform sampler2D uPalette; // 256x1 RGBA8
+out vec4 outColor;
+void main() {
+  int idx = int(texelFetch(uIndex, ivec2(gl_FragCoord.xy), 0).r * 255.0 + 0.5);
+  outColor = vec4(texelFetch(uPalette, ivec2(idx, 0), 0).rgb, 1.0);
+}`;
+
+const PRESENT_FS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uColor;    // the game's picture in colour (COLOR_FS), stored bottom-up, linear filtering
 uniform vec2 uSrcSize;
 uniform vec4 uViewport;      // x, y, w, h of the game image inside the canvas (device pixels)
 uniform float uScale;        // device pixels per source pixel
 uniform vec4 uBorder;        // border color
 uniform int uSharp;
 out vec4 outColor;
-vec3 col(ivec2 p) {
-  p = clamp(p, ivec2(0), ivec2(uSrcSize) - 1);
-  int idx = int(texelFetch(uIndex, ivec2(p.x, int(uSrcSize.y) - 1 - p.y), 0).r * 255.0 + 0.5);
-  return texelFetch(uPalette, ivec2(idx, 0), 0).rgb;
-}
 void main() {
   vec2 frag = gl_FragCoord.xy;
   vec2 rel = (frag - uViewport.xy);
   if (rel.x < 0.0 || rel.y < 0.0 || rel.x >= uViewport.z || rel.y >= uViewport.w) { outColor = uBorder; return; }
-  // source pixel coords, y down
   vec2 src = vec2(rel.x, uViewport.w - rel.y) / uScale;
-  if (uSharp == 0) { outColor = vec4(col(ivec2(floor(src))), 1.0); return; }
+  if (uSharp == 0) {
+    ivec2 p = clamp(ivec2(floor(src)), ivec2(0), ivec2(uSrcSize) - 1);
+    outColor = vec4(texelFetch(uColor, ivec2(p.x, int(uSrcSize.y) - 1 - p.y), 0).rgb, 1.0);
+    return;
+  }
+  // sharp edges: each game pixel solid, only the last screen pixel before a seam mixed with the next one. The mix of
+  // the four game pixels around this point (weights r) is one filtered read at the point between their centres
+  // where the weights are r (rows stored bottom-up: one row lower on the screen is one row up in the texture)
   vec2 s = src - 0.5;
   vec2 base = floor(s);
   vec2 f = s - base;
-  // sharpen: only blend within ~1 device pixel around the texel edge
   vec2 r = clamp((f - 0.5) * uScale + 0.5, 0.0, 1.0);
-  ivec2 b = ivec2(base);
-  vec3 c00 = col(b), c10 = col(b + ivec2(1, 0)), c01 = col(b + ivec2(0, 1)), c11 = col(b + ivec2(1, 1));
-  vec3 c = mix(mix(c00, c10, r.x), mix(c01, c11, r.x), r.y);
-  outColor = vec4(c, 1.0);
+  vec2 t = vec2(base.x + 0.5 + r.x, uSrcSize.y - 0.5 - base.y - r.y);
+  outColor = vec4(texture(uColor, t / uSrcSize).rgb, 1.0);
 }`;
 
 function compile(gl: WebGL2RenderingContext, type: number, src: string): WebGLShader {
@@ -145,6 +159,10 @@ export class Renderer {
   readonly canvas: HTMLCanvasElement;
   private spriteProg: WebGLProgram;
   private presentProg: WebGLProgram;
+  /** the picture in colour (COLOR_FS): its program, its texture and framebuffer */
+  private colorProg: WebGLProgram;
+  private colorTex: WebGLTexture;
+  private colorFbo: WebGLFramebuffer;
   private vao: WebGLVertexArrayObject;
   private presentVao: WebGLVertexArrayObject;
   private instBuf: WebGLBuffer;
@@ -167,7 +185,12 @@ export class Renderer {
   /** Clip rectangle (x0,y0,x1,y1) in screen pixels, applied with scissor. */
   private clip: [number, number, number, number] | null = null;
 
-  constructor(canvas: HTMLCanvasElement) {
+  /**
+   * `lowLatency`: a desynchronized canvas (pictures past the browser's compositor, a frame sooner on a computer). Not
+   * in the TV app: in Android's WebView that path kept a Google TV Streamer's graphics busy 98 % of the time in a
+   * round (30 % without it, the same 60 pictures a second).
+   */
+  constructor(canvas: HTMLCanvasElement, lowLatency = true) {
     this.canvas = canvas;
     const gl = canvas.getContext('webgl2', {
       alpha: false,
@@ -177,7 +200,7 @@ export class Renderer {
       premultipliedAlpha: false,
       preserveDrawingBuffer: false,
       powerPreference: 'high-performance',
-      desynchronized: true,
+      desynchronized: lowLatency,
     });
     if (!gl) throw new Error('WebGL2 is not available');
     this.gl = gl;
@@ -187,11 +210,15 @@ export class Renderer {
 
     this.spriteProg = link(gl, SPRITE_VS, SPRITE_FS);
     this.presentProg = link(gl, PRESENT_VS, PRESENT_FS);
+    this.colorProg = link(gl, PRESENT_VS, COLOR_FS);
+    gl.useProgram(this.colorProg);
+    gl.uniform1i(gl.getUniformLocation(this.colorProg, 'uIndex'), 0);
+    gl.uniform1i(gl.getUniformLocation(this.colorProg, 'uPalette'), 1);
     this.uTargetLoc = gl.getUniformLocation(this.spriteProg, 'uTarget')!;
     gl.useProgram(this.spriteProg);
     gl.uniform1i(gl.getUniformLocation(this.spriteProg, 'uAtlas'), 0);
     gl.uniform1i(gl.getUniformLocation(this.spriteProg, 'uRemap'), 1);
-    for (const n of ['uIndex', 'uPalette', 'uSrcSize', 'uViewport', 'uScale', 'uBorder', 'uSharp']) {
+    for (const n of ['uColor', 'uSrcSize', 'uViewport', 'uScale', 'uBorder', 'uSharp']) {
       this.presentLocs[n] = gl.getUniformLocation(this.presentProg, n);
     }
 
@@ -222,6 +249,17 @@ export class Renderer {
     gl.bindTexture(gl.TEXTURE_2D, this.paletteTex);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 256, 1);
     this.setNearest(gl.TEXTURE_2D);
+
+    this.colorTex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, this.colorTex);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, SCREEN_W, SCREEN_H);
+    this.setNearest(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    this.colorFbo = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.colorFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.colorTex, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
     this.remapTex = gl.createTexture()!;
     this.setRemapTables([identityTable()]);
@@ -447,17 +485,24 @@ export class Renderer {
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.palette);
       this.paletteDirty = false;
     }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-    gl.useProgram(this.presentProg);
+    // the picture in colour, at the game's size
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.colorFbo);
+    gl.viewport(0, 0, SCREEN_W, SCREEN_H);
+    gl.useProgram(this.colorProg);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.indexTex);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.paletteTex);
+    gl.bindVertexArray(this.presentVao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    // then enlarged onto the screen
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    gl.useProgram(this.presentProg);
     gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, this.colorTex);
     const L = this.presentLocs;
-    gl.uniform1i(L.uIndex, 0);
-    gl.uniform1i(L.uPalette, 1);
+    gl.uniform1i(L.uColor, 0);
     gl.uniform2f(L.uSrcSize, SCREEN_W, SCREEN_H);
     const v = this.viewportPx;
     // gl_FragCoord origin is bottom-left
@@ -466,10 +511,9 @@ export class Renderer {
     gl.uniform4f(L.uBorder, 0, 0, 0, 1);
     const integral = Math.abs(v.scale - Math.round(v.scale)) < 1e-6;
     gl.uniform1i(L.uSharp, this.sharp && !integral ? 1 : 0);
-    gl.bindVertexArray(this.presentVao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
-    this.drawCalls++;
+    this.drawCalls += 2;
   }
 
   /**
