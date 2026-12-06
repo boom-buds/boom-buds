@@ -12,6 +12,11 @@ import { ownPalette } from '../engine/gfx.ts';
 
 export const ARENA_COUNT = 11;
 
+/** A PNG of `c`, encoded off the main thread, as an object URL (a data URL where toBlob gives nothing). */
+function blobUrl(c: HTMLCanvasElement): Promise<string> {
+  return new Promise((done) => c.toBlob((b) => done(b ? URL.createObjectURL(b) : c.toDataURL('image/png')), 'image/png'));
+}
+
 /** Resolves on the next display frame (or soon, where frames do not come: a hidden tab). */
 function nextFrame(): Promise<void> {
   return new Promise((done) => {
@@ -69,10 +74,39 @@ export class MenuArt {
 
   constructor(g: Game) {
     this.g = g;
-    this.drawSprites();
   }
 
-  /** Power-up icons and the ten bombers, drawn in one frame and read back once. */
+  /**
+   * Draw the power-up icons, the ten bombers and the walk strips `walks` before the menus first show, without
+   * holding the main thread: read back through a fenced pixel buffer, encoded with toBlob. Done synchronously
+   * (readPixels, toDataURL) this was a 0.5 to 0.7 s task before the menus appeared on a Google TV Streamer.
+   */
+  async prepare(walks: readonly (readonly [number, 'east' | 'west'])[] = []): Promise<void> {
+    const r = this.g.app.gfx.r;
+    // every frame drawn and its read-back queued first, then one wait for the GPU and the encodes side by side
+    this.drawSprites();
+    const sprites = r.readIndicesAsync();
+    r.fillRect(0, 0, 640, 480, 0);
+    const todo = walks.map(([colour, dir]) => `${colour}:${dir}`).filter((k, i, all) => !this.walks.has(k) && all.indexOf(k) === i);
+    const strips = todo.map((key) => {
+      const [colour, dir] = key.split(':');
+      this.drawWalk(+colour, dir as 'east' | 'west');
+      const read = r.readIndicesAsync();
+      r.fillRect(0, 0, 640, 480, 0);
+      return read;
+    });
+    const [urls, stripUrls] = await Promise.all([
+      sprites.then((idx) => Promise.all(this.cutSprites(idx).map(blobUrl))),
+      Promise.all(strips.map((read) => read.then((idx) => blobUrl(this.walkImage(idx))))),
+    ]);
+    POWER_NAMES.forEach((name, k) => (this.powers[name] = urls[k]));
+    this.bombers.push(...urls.slice(POWER_NAMES.length));
+    todo.forEach((key, i) => {
+      if (!this.walks.has(key)) this.walks.set(key, stripUrls[i]);
+    });
+  }
+
+  /** Power-up icons and the ten bombers, drawn in one frame (read back once by the caller). */
   private drawSprites(): void {
     const gfx = this.g.app.gfx;
     const r = gfx.r;
@@ -82,18 +116,21 @@ export class MenuArt {
       if (gfx.hasSeq(`power ${name}`)) gfx.drawSeqByName(`power ${name}`, 0, 30 + (k % 7) * 60, 40 + Math.floor(k / 7) * 60);
     });
     for (let i = 0; i < 10; i++) gfx.drawSeqByName('stand south', 0, 32 + i * 60, 300, remapOf(i));
-    const idx = r.readIndices();
-    r.fillRect(0, 0, 640, 480, 0);
-    const pal = gfx.gamePalette;
-    POWER_NAMES.forEach((name, k) => {
+  }
+
+  /** The icons (in POWER_NAMES order), then the ten bombers, cut out of the frame drawSprites() drew. */
+  private cutSprites(idx: Uint8Array): HTMLCanvasElement[] {
+    const pal = this.g.app.gfx.gamePalette;
+    const out = POWER_NAMES.map((_, k) => {
       const cx = 30 + (k % 7) * 60, cy = 40 + Math.floor(k / 7) * 60;
       const [x, y, w, h] = bounds(idx, cx - 29, cy - 39, 58, 58);
-      this.powers[name] = toImage(idx, pal, x, y, w, h, true).toDataURL('image/png');
+      return toImage(idx, pal, x, y, w, h, true);
     });
     for (let i = 0; i < 10; i++) {
       const [x, y, w, h] = bounds(idx, 32 + i * 60 - 30, 200, 60, 140);
-      this.bombers.push(toImage(idx, pal, x, y, w, h, true).toDataURL('image/png'));
+      out.push(toImage(idx, pal, x, y, w, h, true));
     }
+    return out;
   }
 
   /** Walk cycle cell size and frame count of the strips made by walkStrip(). */
@@ -104,25 +141,40 @@ export class MenuArt {
 
   /**
    * The walk cycle of the bomber in colour `colour` facing east or west, as a strip of WALK_FRAMES cells
-   * (feet on a common baseline), for CSS sprite animation.
+   * (feet on a common baseline), for CSS sprite animation. Made by prepare() for the main menu's strollers.
    */
   walkStrip(colour: number, dir: 'east' | 'west'): string {
     const key = `${colour}:${dir}`;
     const have = this.walks.get(key);
     if (have) return have;
+    const r = this.g.app.gfx.r;
+    this.drawWalk(colour, dir);
+    const idx = r.readIndices();
+    r.fillRect(0, 0, 640, 480, 0);
+    const url = this.walkImage(idx).toDataURL('image/png');
+    this.walks.set(key, url);
+    return url;
+  }
+
+  // ten cells per row, the rows 40 px apart so that no frame spills into the cell below; the sprite's anchor
+  // 20 px above the cell's bottom (the frames reach up to 18 px below their anchor and 55 px above it)
+  private static walkCell(k: number): [number, number] {
+    return [(k % 10) * MenuArt.WALK_W, Math.floor(k / 10) * (MenuArt.WALK_H + 40)];
+  }
+
+  private drawWalk(colour: number, dir: 'east' | 'west'): void {
     const gfx = this.g.app.gfx;
     const r = gfx.r;
     const seq = gfx.seq(`walk ${dir}`);
-    const n = MenuArt.WALK_FRAMES, W = MenuArt.WALK_W, H = MenuArt.WALK_H;
+    const W = MenuArt.WALK_W, H = MenuArt.WALK_H, cell = MenuArt.walkCell;
     r.beginFrame();
     r.fillRect(0, 0, 640, 480, 0);
-    // ten cells per row, the rows 40 px apart so that no frame spills into the cell below; the sprite's anchor
-    // 20 px above the cell's bottom (the frames reach up to 18 px below their anchor and 55 px above it)
-    const pitch = H + 40;
-    const cell = (k: number): [number, number] => [(k % 10) * W, Math.floor(k / 10) * pitch];
-    for (let k = 0; k < n; k++) gfx.drawSeq(seq, k, cell(k)[0] + W / 2, cell(k)[1] + H - 20, remapOf(colour));
-    const idx = r.readIndices();
-    r.fillRect(0, 0, 640, 480, 0);
+    for (let k = 0; k < MenuArt.WALK_FRAMES; k++) gfx.drawSeq(seq, k, cell(k)[0] + W / 2, cell(k)[1] + H - 20, remapOf(colour));
+  }
+
+  private walkImage(idx: Uint8Array): HTMLCanvasElement {
+    const gfx = this.g.app.gfx;
+    const n = MenuArt.WALK_FRAMES, W = MenuArt.WALK_W, H = MenuArt.WALK_H, cell = MenuArt.walkCell;
     // the west frames hang lower below their anchor than the east ones: put the feet 5 px above the bottom
     // in both directions, over a soft shadow
     let bottom = 0, left = W, right = 0;
@@ -147,9 +199,7 @@ export class MenuArt {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.drawImage(toImage(idx, gfx.gamePalette, ...cell(k), W, H, true), k * W, dy);
     }
-    const url = out.toDataURL('image/png');
-    this.walks.set(key, url);
-    return url;
+    return out;
   }
 
   /** The Boom Buds logo, cut out of the title picture. */

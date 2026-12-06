@@ -11,7 +11,7 @@ import { Ctx, type MenuContext, type MenuExit, type ScreenId } from './ctx.ts';
 import { MenuArt } from './art.ts';
 import { Nav } from './nav.ts';
 import { Toast } from './ui.tsx';
-import { Home } from './home.tsx';
+import { Home, STROLLERS } from './home.tsx';
 import { LocalGame, initialLineup } from './local.tsx';
 import { NetworkGame, Lobby, hasJoinLink } from './network.tsx';
 import { Controls } from './controls.tsx';
@@ -41,9 +41,16 @@ export class Menus {
   /** the menus are on screen (closed during matches: no screen is mounted then, so none listens to keys or devices) */
   isOpen = false;
 
-  constructor(g: Game) {
+  /** The menus, with their pictures made first (without holding the main thread: see MenuArt.prepare). */
+  static async create(g: Game): Promise<Menus> {
+    const art = new MenuArt(g);
+    await art.prepare(STROLLERS.map((w) => [w.colour, w.dir] as const));
+    return new Menus(g, art);
+  }
+
+  private constructor(g: Game, art: MenuArt) {
     this.g = g;
-    this.art = new MenuArt(g);
+    this.art = art;
     void loadKeyboardLayout();
     this.root = document.createElement('div');
     this.root.id = 'menu-root';

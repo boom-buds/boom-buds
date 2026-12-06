@@ -127,6 +127,16 @@ On a Google TV Streamer (Android 14, MediaTek MT8696, WebView 158; its UI is com
   the main thread; the same WebP at 0.9). After: the end of a round to the menus 59.6 pictures a second, one long
   task of 134 ms (the Local Game screen built and laid out the first time it shows); launch: Android 1.3 s, the
   menus at 2.8 s.
+- Startup, the same day: one task of 0.5 to 0.7 s before the menus first showed. The menus' pictures (power-up
+  icons, the ten bombers, the main menu's walking bombers) were read back from the GPU with `readPixels` (about
+  220 ms, the GPU still busy with the sprite textures) and encoded with `toDataURL` (about 130 ms), all in one
+  task. They are now made before the menus show by `MenuArt.prepare()`: every read-back queued through a pixel
+  buffer and a fence, the PNGs encoded with `toBlob`. Longest task: launch 690 to 710 ms before, 180 to 210 ms
+  after; a page reload 490 to 570 ms before, 80 to 115 ms after. The menus come up about 0.1 to 0.3 s later
+  (the splash stays meanwhile).
+- The first opening of Local Game (60 to 130 ms) is the screen's first render and layout (cold layout 40 to
+  95 ms, 21 to 26 ms the next time). Left as is: building the screen ahead of time would mount it, with its
+  join-by-key listeners and arena pictures, while the main menu is on screen.
 
 ## Results (18 October 2026)
 

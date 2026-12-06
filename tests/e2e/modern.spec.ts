@@ -276,11 +276,16 @@ test('arena pictures are drawn one at a time and encoded off the main thread (no
     const s = art.spans.slice().sort((a, b) => a[0] - b[0]);
     const overlaps = s.filter((x, i) => i > 0 && x[0] < s[i - 1][1]).length;
     const sizes = await Promise.all(urls.map(async (u) => (await (await fetch(u)).blob()).type));
-    return { n: s.length, overlaps, blob: urls.every((u) => u.startsWith('blob:')), sizes };
+    // the icons, bombers and walk strips were made before the menus showed, the same way (MenuArt.prepare)
+    const a = art as unknown as { powers: Record<string, string>; bombers: string[]; walks: Map<string, string> };
+    const made = [...Object.values(a.powers), ...a.bombers, ...a.walks.values()];
+    return { n: s.length, overlaps, blob: urls.every((u) => u.startsWith('blob:')), sizes, made: made.length, madeBlob: made.every((u) => u.startsWith('blob:')) };
   });
   expect(r.n).toBe(11);
   expect(r.overlaps).toBe(0);
   expect(r.blob).toBe(true);
   expect(new Set(r.sizes)).toEqual(new Set(['image/webp']));
+  expect(r.made).toBeGreaterThanOrEqual(10 + 4);
+  expect(r.madeBlob).toBe(true);
   expect(errors).toEqual([]);
 });

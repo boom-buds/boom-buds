@@ -84,19 +84,18 @@ export function Icon(props: { name: IconName; class?: string }): JSX.Element {
   );
 }
 
+/** The bombers walking across the bottom of the main menu (their strips are made before the menus show). */
+export const STROLLERS = [
+  { colour: 2, dir: 'east', dur: 19, delay: -3 },
+  { colour: 6, dir: 'east', dur: 23, delay: -14 },
+  { colour: 0, dir: 'west', dur: 21, delay: -8 },
+  { colour: 5, dir: 'west', dur: 27, delay: -20 },
+] as const;
+
 /** Bombers walking across the bottom of the screen, both ways, at different paces. */
 function Strollers(): JSX.Element {
   const { art } = useMenu();
-  const walkers = useMemo(
-    () =>
-      [
-        { colour: 2, dir: 'east', dur: 19, delay: -3 },
-        { colour: 6, dir: 'east', dur: 23, delay: -14 },
-        { colour: 0, dir: 'west', dur: 21, delay: -8 },
-        { colour: 5, dir: 'west', dur: 27, delay: -20 },
-      ].map((w) => ({ ...w, strip: art.walkStrip(w.colour, w.dir as 'east' | 'west') })),
-    [],
-  );
+  const walkers = useMemo(() => STROLLERS.map((w) => ({ ...w, strip: art.walkStrip(w.colour, w.dir) })), []);
   return (
     <div class="strollers" aria-hidden="true">
       {walkers.map((w) => (

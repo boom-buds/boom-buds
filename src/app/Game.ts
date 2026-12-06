@@ -176,7 +176,7 @@ export class Game {
   /** The modern menus (src/menu): they hand over to the original game screens for the matches. */
   private async modernMenus(): Promise<void> {
     this.app.touchAuto = false;
-    const menus = new Menus(this);
+    const menus = await Menus.create(this);
     this.menus = menus;
     requestAnimationFrame(() => {
       this.removeSplash?.();
