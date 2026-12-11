@@ -1,1 +1,1 @@
-The start is smoother on TV boxes: the screen no longer freezes for a moment just before the menus first appear.
+A controller that goes to sleep or reconnects now comes back as the same player, instead of being added as a new one.
