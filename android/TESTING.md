@@ -127,6 +127,12 @@ On a Google TV Streamer (Android 14, MediaTek MT8696, WebView 158; its UI is com
   the main thread; the same WebP at 0.9). After: the end of a round to the menus 59.6 pictures a second, one long
   task of 134 ms (the Local Game screen built and laid out the first time it shows); launch: Android 1.3 s, the
   menus at 2.8 s.
+- 10 December 2026: a controller is known by its Android descriptor, not its device id, which Android changes at
+  every reconnection (Erwin's two Xbox controllers on a Google TV Streamer, in Capsule: after the box slept they
+  moved the menus, but the game no longer read them, and A held in the lobby added a third controller). `tv.js`
+  gives a returning controller its own gamepad and place back, a late removal of its old id changes nothing, and
+  coming back to the front the app lists its devices so that a controller whose removal was lost (the app frozen
+  in the background) is let go. Tests: `tests/tv.test.ts`, "a controller that comes back under a new device id".
 - Startup, the same day: one task of 0.5 to 0.7 s before the menus first showed. The menus' pictures (power-up
   icons, the ten bombers, the main menu's walking bombers) were read back from the GPU with `readPixels` (about
   220 ms, the GPU still busy with the sprite textures) and encoded with `toDataURL` (about 130 ms), all in one
