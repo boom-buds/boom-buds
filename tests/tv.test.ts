@@ -7,7 +7,7 @@ import { IN_ACT1, IN_ACT2, IN_LEFT } from '../src/engine/input.ts';
 
 interface Btn { pressed: boolean; value: number }
 interface Snap { id: string; index: number; axes: number[]; buttons: Btn[] }
-interface Device { id: number; name?: string; remote?: boolean; bridged?: boolean }
+interface Device { id: number; name?: string; remote?: boolean; bridged?: boolean; descriptor?: string }
 interface PadsApi {
   frame: number;
   input(e: object): number;
@@ -324,5 +324,62 @@ describe('the TV remote in a round', () => {
     expect(r.bits(0, true, 900)).toBe(0); // no bomb from the press that closed the menu
     expect(r.bits(IN_ACT1, true, 1000)).toBe(0);
     expect(r.bits(0, true, 1100)).toBe(IN_ACT1);
+  });
+});
+
+// Two identical controllers (an Xbox pair): Android gives each a new device id at every reconnection, while its
+// descriptor stays. 10 December 2026, a Google TV Streamer (in Capsule): after the box slept, the players'
+// controllers came back as new gamepads at new places, and holding A added a third controller as a new player.
+describe('a controller that comes back under a new device id', () => {
+  const xbox = (id: number, descriptor: string): Device => ({ id, name: 'Xbox Wireless Controller', descriptor, remote: false, bridged: false });
+  const places = (pads: PadsApi) => pads.snapshot().map((p) => (p ? `${p.index}:${p.id}` : null));
+  const tap = (pads: PadsApi, d: Device, code: string) => {
+    pads.input(key(d, code, 'down'));
+    pads.input(key(d, code, 'up'));
+  };
+
+  it('is the same gamepad at the same place, even when its removal was lost', () => {
+    const { pads } = setup();
+    tap(pads, xbox(110, 'aaa'), 'BUTTON_A');
+    tap(pads, xbox(111, 'bbb'), 'BUTTON_A');
+    pads.frame += 1;
+    // the removals never reached the page; the controllers come back, the second one first
+    pads.input(key(xbox(121, 'bbb'), 'BUTTON_B', 'down'));
+    pads.input(key(xbox(120, 'aaa'), 'BUTTON_X', 'down'));
+    expect(pads.snapshot().length).toBe(2);
+    // (X on the first controller, B on the second: each on its own gamepad)
+    expect(pressed(pads.snapshot()[0])).toContain(2);
+    expect(pressed(pads.snapshot()[0])).not.toContain(1);
+    expect(pressed(pads.snapshot()[1])).toContain(1);
+    expect(pressed(pads.snapshot()[1])).not.toContain(2);
+    // a late removal of an old device id does not take the controller away again
+    pads.input({ type: 'device', action: 'disconnected', device: xbox(110, 'aaa') });
+    pads.input({ type: 'device', action: 'disconnected', device: { id: 111 } });
+    expect(places(pads)).toEqual(['0:Xbox Wireless Controller', '1:Xbox Wireless Controller']);
+  });
+
+  it('gets its own place back, whatever order the controllers return in', () => {
+    const { pads } = setup();
+    tap(pads, xbox(110, 'aaa'), 'BUTTON_A');
+    tap(pads, xbox(111, 'bbb'), 'BUTTON_A');
+    pads.input({ type: 'device', action: 'disconnected', device: xbox(110, 'aaa') });
+    pads.input({ type: 'device', action: 'disconnected', device: { id: 111 } }); // (Android may send the id alone)
+    expect(places(pads)).toEqual([null, null]);
+    pads.input(key(xbox(131, 'bbb'), 'BUTTON_B', 'down'));
+    expect(pressed(pads.snapshot()[1])).toEqual([1]);
+    pads.input(key(xbox(130, 'aaa'), 'BUTTON_A', 'down'));
+    expect(pressed(pads.snapshot()[0])).toEqual([0]);
+    expect(pads.snapshot().length).toBe(2);
+  });
+
+  it('is let go when the app, back in front, no longer lists it (its removal was lost)', () => {
+    const { pads } = setup();
+    pads.input({ type: 'device', action: 'connected', device: remote });
+    tap(pads, xbox(110, 'aaa'), 'BUTTON_A');
+    tap(pads, xbox(111, 'bbb'), 'BUTTON_A');
+    pads.input({ type: 'lifecycle', action: 'resume', devices: [7, 111, 5, 6] });
+    expect(places(pads)).toEqual(['0:TV remote', null, '2:Xbox Wireless Controller']);
+    tap(pads, xbox(140, 'aaa'), 'BUTTON_A');
+    expect(places(pads)).toEqual(['0:TV remote', '1:Xbox Wireless Controller', '2:Xbox Wireless Controller']);
   });
 });

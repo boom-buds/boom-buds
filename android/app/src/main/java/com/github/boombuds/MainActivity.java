@@ -207,7 +207,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
                 int[] ids = InputDevice.getDeviceIds();
                 for (int id : ids) if (!describeDevice(id).optBoolean("remote")) onInputDeviceAdded(id);
                 for (int id : ids) if (describeDevice(id).optBoolean("remote")) onInputDeviceAdded(id);
-                emit(json("type", "lifecycle", "action", resumed ? "resume" : "pause"));
+                emit(lifecycle(resumed));
             });
         }
         /**
@@ -470,7 +470,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
         if (nativeAudio != null) nativeAudio.setActive(webView != null && webView.hasWindowFocus());
         if (webView != null) configureDisplay();
         if (webView != null) webView.onResume();
-        emit(json("type", "lifecycle", "action", "resume"));
+        emit(lifecycle(true));
         immersive();
     }
 
@@ -479,7 +479,7 @@ public final class MainActivity extends Activity implements InputManager.InputDe
         if (nativeAudio != null) nativeAudio.setActive(false);
         // (tv.js lets go of everything: the sticks are sent again from their next movement)
         lastAxes.clear();
-        emit(json("type", "lifecycle", "action", "pause"));
+        emit(lifecycle(false));
         flush();
         if (webView != null) webView.onPause();
         super.onPause();
@@ -490,10 +490,10 @@ public final class MainActivity extends Activity implements InputManager.InputDe
         if (nativeAudio != null) nativeAudio.setActive(hasFocus && resumed);
         if (hasFocus) {
             immersive();
-            if (resumed) emit(json("type", "lifecycle", "action", "resume"));
+            if (resumed) emit(lifecycle(true));
         } else {
             lastAxes.clear();
-            emit(json("type", "lifecycle", "action", "pause"));
+            emit(lifecycle(false));
             flush();
         }
     }
@@ -510,6 +510,18 @@ public final class MainActivity extends Activity implements InputManager.InputDe
             webView = null;
         }
         super.onDestroy();
+    }
+
+    /**
+     * The app going to the background or coming back. Coming back, it lists the input devices Android has now:
+     * the page lets go of the controllers that went away meanwhile, in case their removal never reached it (the
+     * process frozen in the background while the box slept).
+     */
+    private static JSONObject lifecycle(boolean resume) {
+        if (!resume) return json("type", "lifecycle", "action", "pause");
+        JSONArray ids = new JSONArray();
+        for (int id : InputDevice.getDeviceIds()) ids.put(id);
+        return json("type", "lifecycle", "action", "resume", "devices", ids);
     }
 
     private static JSONObject json(Object... entries) {
