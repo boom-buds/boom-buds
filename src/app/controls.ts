@@ -262,11 +262,29 @@ export function halfOf(id: string, half: PadHalf): string {
   return p ? `pad${half === 'left' ? 'L' : 'R'}:${p.rank}:${p.name}` : id;
 }
 
+/** The other side of a screen two players share, for the touch controls of one side (null for any other set). */
+function otherTouchSide(id: string): string | null {
+  return id === 'touch-left' ? 'touch-right' : id === 'touch-right' ? 'touch-left' : null;
+}
+
 /**
- * After a player left: whoever played the other half of their gamepad gets all of it. `ids` are the remaining
- * players' sets; returns them changed, or as they are.
+ * A player takes the touch controls of one side of the screen (`id`) while one of the others (`ids`) has those of
+ * the whole screen: that player moves to the other side, as when two players share a gamepad (the swap of a join,
+ * src/menu/players.tsx). Undefined when nobody has to move.
+ */
+export function touchSwap(ids: readonly string[], id: string): { from: string; to: string } | undefined {
+  const other = otherTouchSide(id);
+  return other && ids.includes('touch') && !ids.includes(other) ? { from: 'touch', to: other } : undefined;
+}
+
+/**
+ * After a player left: whoever played the other half of their gamepad gets all of it, and whoever shared the touch
+ * screen with them has the whole screen again. `ids` are the remaining players' sets; returns them changed, or as
+ * they are.
  */
 export function mergeHalves(ids: string[], gone: string): string[] {
+  const side = otherTouchSide(gone);
+  if (side) return ids.map((id) => (id === side ? 'touch' : id));
   if (wholePad(gone) === gone) return ids;
   const other = otherHalf(gone);
   const sharing = ids.filter((id) => wholePad(id) === wholePad(gone));

@@ -23,21 +23,23 @@ import {
   type Bot,
   type Human,
 } from './lineup.ts';
-import { availableSets, findSet, idsClash, isRemoteSet, isTouchOnly, isTvApp, mergeHalves, setName } from '../app/controls.ts';
+import { availableSets, findSet, idsClash, isRemoteSet, isTouchOnly, isTvApp, mergeHalves, setName, touchSwap } from '../app/controls.ts';
 import { AI_DEFAULT, INPUT_OFF } from '../app/session.ts';
 import type { Look } from '../app/settings.ts';
 import type { Game } from '../app/Game.ts';
+import { remoteInUse } from '../engine/input.ts';
 
 /**
  * The first player of a device: a gamepad on a TV (else its remote), touch controls on a phone, the arrow keys
- * elsewhere. The app on a touch screen that has been touched (a tablet, a car's head unit): a gamepad, else the
- * touch controls, as the "TV remote" there is only the Back key. A TV is never touched, whatever it says of its
- * screen.
+ * elsewhere. The app on a touch screen that has been touched, whose "TV remote" has sent nothing but Back (a
+ * tablet, a car's head unit: the remote there is only the Back key): a gamepad, else the touch controls. A remote
+ * that is used is a controller everywhere, and a TV is never touched, whatever it says of its screen.
  */
 export function firstPlayer(g: Game): Human {
   const pads = availableSets(g.settings.controls, g.app.input, g.app.isTouch).filter((s) => s.kind === 'pad' && !s.half);
   const touch = g.app.isTouch || isTouchOnly();
-  const tvPad = isTvApp() ? (pads.find((s) => !isRemoteSet(s)) ?? (touch && g.app.touched ? undefined : pads[0]))?.id : undefined;
+  const backKeyOnly = touch && g.app.touched && !remoteInUse();
+  const tvPad = isTvApp() ? (pads.find((s) => !isRemoteSet(s)) ?? (backKeyOnly ? undefined : pads[0]))?.id : undefined;
   return { ctl: tvPad ?? (touch ? 'touch' : 'kb-arrows'), look: NO_LOOK };
 }
 
@@ -110,7 +112,7 @@ export function LocalGame(): JSX.Element {
   const removePlayer = (who: Human) =>
     setPlayers((ps) => {
       const rest = ps.filter((p) => p !== who);
-      // whoever shared the gamepad gets all of it
+      // whoever shared the gamepad gets all of it (and whoever shared the touch screen)
       const ids = mergeHalves(rest.map((p) => p.ctl), who.ctl);
       return rest.map((p, i) => (p.ctl === ids[i] ? p : { ...p, ctl: ids[i] }));
     });
@@ -213,8 +215,10 @@ export function LocalGame(): JSX.Element {
           used={shown.map((p) => p.ctl)}
           onClose={() => setPicker(null)}
           onPick={(id) => {
-            if (picker === 'add') addPlayer({ id });
-            else setPlayers((ps) => ps.map((p) => (p === picker ? { ...p, ctl: id } : p)));
+            // (a side of the touch screen: the player who had the whole screen moves to the other side)
+            const swap = touchSwap(shown.filter((p) => p !== picker).map((p) => p.ctl), id);
+            if (picker === 'add') addPlayer({ id, swap });
+            else setPlayers((ps) => ps.map((p) => (p === picker ? { ...p, ctl: id } : swap && p.ctl === swap.from ? { ...p, ctl: swap.to } : p)));
             setPicker(null);
           }}
         />

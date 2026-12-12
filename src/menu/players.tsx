@@ -219,7 +219,9 @@ export function ControlPicker(props: {
       )}
       <div class="gamelist">
         {sets.map((s) => {
-          const clash = usedSets.find((u) => setsClash(u, s));
+          // (a side of the touch screen can be taken from a player who has the whole of it, who then moves to the
+          // other side: touchSwap, by whoever is told the choice)
+          const clash = usedSets.find((u) => setsClash(u, s) && !(u.id === 'touch' && s.kind === 'touch' && s.side !== 'both'));
           return (
             <button
               class={`btn ${s.id === props.current ? 'primary' : ''}`}
@@ -329,7 +331,7 @@ export function useDeviceChanges(onChange?: () => void): void {
 
 /** How players join on this device. */
 export function joinHint(g: Game): string {
-  if (g.app.isTouch && !g.app.input.keyboardSeen) return 'Two players can share this screen: choose “Touch, left side” and “Touch, right side”.';
+  if (g.app.isTouch && !g.app.input.keyboardSeen) return 'Two players can share this screen: add a player with “Touch, left side” or “Touch, right side”.';
   if (isTvApp()) return 'To join, hold any button of your gamepad (or OK on the remote) for a moment. Hold one again to share that gamepad between two players: its left half and its right half.';
   return 'To join, press a key of a free keyboard set (like A or the period key), or hold any gamepad button for a moment. Hold one again to share that gamepad between two players.';
 }

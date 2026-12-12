@@ -1,7 +1,7 @@
 // The first player of a device (src/menu/local.tsx): the one a new line-up starts with. In the TV app the Back
-// key makes a "TV remote" gamepad (android/tv/tv.js); on a touch screen that has been touched (a tablet, a car's
-// head unit) nobody holds a remote, so it does not take the first player there. A TV keeps its remote, also one
-// that says it has a touch screen.
+// key makes a "TV remote" gamepad (android/tv/tv.js); on a touch screen that has been touched, where that remote
+// has sent nothing but Back (a tablet, a car's head unit), nobody holds a remote, so it does not take the first
+// player there. A remote that is used keeps it, and so does a TV's, also on one that says it has a touch screen.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { defaultControlPrefs } from '../src/app/controls.ts';
 import { forgetPads, type Input } from '../src/engine/input.ts';
@@ -11,13 +11,14 @@ import { firstPlayer } from '../src/menu/local.tsx';
 const XBOX = 'Xbox Wireless Controller';
 const REMOTE = 'TV remote';
 
-const fake = (id: string, index: number) => ({
+/** A gamepad as the browser lists it (the TV app's remote is one), with `held` buttons pressed. */
+const fake = (id: string, index: number, held: number[] = []) => ({
   id,
   index,
   connected: true,
   mapping: 'standard',
   axes: [0, 0, 0, 0],
-  buttons: Array.from({ length: 17 }, () => ({ pressed: false, value: 0 })),
+  buttons: Array.from({ length: 17 }, (_, n) => ({ pressed: held.includes(n), value: held.includes(n) ? 1 : 0 })),
 });
 
 let pads: ReturnType<typeof fake>[] = [];
@@ -70,9 +71,16 @@ describe('the first player of a device', () => {
     expect(first(true, false)).toBe(`pad:0:${REMOTE}`);
   });
 
-  it('in the app on a touch screen that was touched: a gamepad, else touch controls, never the remote alone', async () => {
+  it('in the app on a touch screen that was touched: a gamepad, else touch controls, not a remote that is only Back', async () => {
     inApp(true);
     pads = [fake(REMOTE, 0)];
+    await later();
+    expect(first(true)).toBe('touch');
+    // (Back is B in the menus and Start during a round: neither makes it a remote somebody holds)
+    pads = [fake(REMOTE, 0, [1])];
+    await later();
+    expect(first(true)).toBe('touch');
+    pads = [fake(REMOTE, 0, [9])];
     await later();
     expect(first(true)).toBe('touch');
     pads = [fake(REMOTE, 0), fake(XBOX, 1)];
@@ -81,5 +89,19 @@ describe('the first player of a device', () => {
     pads = [];
     await later();
     expect(first(true)).toBe('touch');
+  });
+
+  it('in the app on a touch screen that was touched, with a remote that is used: the remote, as on a TV', async () => {
+    inApp(true);
+    // (an arrow of the remote, seen while it was held)
+    pads = [fake(REMOTE, 0, [13])];
+    await later();
+    expect(first(true)).toBe(`pad:0:${REMOTE}`);
+    pads = [fake(REMOTE, 0)];
+    await later();
+    expect(first(true)).toBe(`pad:0:${REMOTE}`);
+    pads = [fake(REMOTE, 0), fake(XBOX, 1)];
+    await later();
+    expect(first(true)).toBe(`pad:0:${XBOX}`);
   });
 });
