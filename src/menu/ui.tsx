@@ -21,6 +21,8 @@ export function Stepper<T>(props: {
   disabled?: boolean;
   wrap?: boolean;
   asked?: boolean;
+  /** a line under the label, in the label's column (like Toggle's) */
+  hint?: string;
 }): JSX.Element {
   const { options, value, onChange, disabled } = props;
   const i = Math.max(0, options.findIndex((o) => o.value === value));
@@ -36,6 +38,7 @@ export function Stepper<T>(props: {
       <label>
         {props.label}
         {props.asked && <span class="asked-tag">asked</span>}
+        {props.hint && <div class="small muted">{props.hint}</div>}
       </label>
       <div
         class="stepper"

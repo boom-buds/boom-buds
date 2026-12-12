@@ -5,7 +5,7 @@ of the original (spec), and uses the original's pictures, sounds, music and leve
 pictures, sprites, fonts, palettes, sounds, music, levels, schemes, rules, timings and the screens between
 rounds (draw, results, victory, Gold Bud roulette) — follows the original pixel for pixel, except for the
 Hockey Rink's ice, which is only for show outside 1997 mode (§0b), one power-up of Boom Buds' own, the
-Angel (§0c), and a few more additions of its own: idle animations, poop bombs, Bad Bomber, an arena, HD edges and
+Angel (§0c), and a few more additions of its own: idle animations, poop bombs, Bad Bomber, an arena and
 a choice of music and voices (§0d), all of which 1997 mode leaves out. The menus are new
 (§0); the original menus and dialogs are still available and are reproduced pixel for pixel too. This file
 lists every place where Boom Buds differs on purpose, and the original behaviours that cannot be carried
@@ -108,7 +108,7 @@ None of these is in 1997 mode, whose rounds stay the original's to the last rand
 * **Idle animations.** A bomber left standing for 5 s plays one of the original's unused idle animations
   (ZEN, HEADWIPE, APPLBITE, NUCKBLOW.ANI on the CD, never loaded by the game), in turn, until it moves. They come
   from the deterministic simulation (no random draw), so network games see them too.
-* **Poop bombs** (Options > Game, on by default): a bomb laid during the Poops or Crack Poops disease is drawn as
+* **Poop bombs** (Options > Game, off by default): a bomb laid during the Poops or Crack Poops disease is drawn as
   a poop (original artwork, `tools/brand/sprites/poop.png`). Only the picture changes, and only on the devices
   that want it.
 * **Bad Bomber** (Rules, off by default; On or Super): a person whose bomber is out of the round rides a hover
@@ -119,9 +119,6 @@ None of these is in 1997 mode, whose rounds stay the original's to the last rand
   artwork (`tools/brand/sprites/cart.png`). Fast-forward to the end waits while a cart rides.
 * **The Toy Box**, a twelfth arena of Boom Buds' own (wooden floorboards, toy-block solids, cardboard-box bricks;
   original artwork, `tools/brand/arena-toybox.ts`). No extras; it plays Green Acres' tune.
-* **HD: smooth edges** (Options > Display, off by default): the picture is enlarged with its edges redrawn at the
-  screen's resolution, by an edge-directed pixel-art scaler (in the manner of xBR) in the last pass of the
-  renderer. Off, the renderer runs exactly as before; the scaler is compiled the first time it is turned on.
 * **Music:** the five tunes that repeat their opening at their end (MENU, NETWORK, PYRAMID, BATTLE, SEWER) loop
   from the point where the repeat starts, so the opening is not heard twice (`tools/music-loops.ts`,
   `public/data/audio/loops.json`). *Round music* in Options picks which arena tracks play, in the arenas'

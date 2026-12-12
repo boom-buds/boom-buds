@@ -57,7 +57,7 @@ gamepads and touch controls, online play without a server, and computer players 
   often as the Golden Flame.
 - **More of its own**, all optional: bored bombers play idle animations; poops for bombs during the Poops
   disease; *Bad Bomber*, where the players out of a round ride carts round the arena and throw bombs in (with
-  *Super*, a kill brings them back); a twelfth arena, the Toy Box; *HD: smooth edges*; the music looping
+  *Super*, a kill brings them back); a twelfth arena, the Toy Box; the music looping
   seamlessly, with a choice of round tracks; and *Sounds & Voices*, to hear every recording of the CD, 1,056 of
   them never used by the original, and choose which play.
 - **1997 mode** brings back the original menus pixel for pixel, its hidden mouse, its waits between
