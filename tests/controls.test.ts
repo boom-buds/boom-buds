@@ -12,6 +12,7 @@ import {
   findSet,
   idsClash,
   mergeHalves,
+  touchSwap,
   migrateSetId,
   padOf,
   padSetId,
@@ -99,6 +100,25 @@ describe('gamepad sets', () => {
     // the remaining player of a shared gamepad gets all of it
     expect(mergeHalves([`padR:0:${XBOX}`, 'kb-esdf'], `padL:0:${XBOX}`)).toEqual([`pad:0:${XBOX}`, 'kb-esdf']);
     expect(mergeHalves(['kb-esdf'], 'kb-arrows')).toEqual(['kb-esdf']);
+  });
+
+  it('let two players share a touch screen, one side each, the second one taking a side from the first', () => {
+    const prefs = defaultControlPrefs();
+    expect(idsClash(prefs, 'touch-left', 'touch-right')).toBe(false);
+    expect(idsClash(prefs, 'touch', 'touch-right')).toBe(true);
+    expect(idsClash(prefs, 'touch-left', 'touch-left')).toBe(true);
+    // a second player takes a side: the player who had the whole screen moves to the other side
+    expect(touchSwap(['touch'], 'touch-right')).toEqual({ from: 'touch', to: 'touch-left' });
+    expect(touchSwap(['kb-esdf', 'touch'], 'touch-left')).toEqual({ from: 'touch', to: 'touch-right' });
+    // nobody has to move: no other touch player, the other side taken already, or not a side at all
+    expect(touchSwap(['kb-esdf'], 'touch-left')).toBeUndefined();
+    expect(touchSwap(['touch-left'], 'touch-right')).toBeUndefined();
+    expect(touchSwap(['touch'], 'kb-esdf')).toBeUndefined();
+    expect(touchSwap(['touch'], 'touch')).toBeUndefined();
+    // the player left alone on a side has the whole screen again
+    expect(mergeHalves(['touch-left', 'kb-esdf'], 'touch-right')).toEqual(['touch', 'kb-esdf']);
+    expect(mergeHalves(['touch-right'], 'touch-left')).toEqual(['touch']);
+    expect(mergeHalves(['touch'], 'kb-esdf')).toEqual(['touch']);
   });
 
   it('offer each half of a gamepad whose layout is known, never of the TV remote', async () => {

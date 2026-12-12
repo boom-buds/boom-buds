@@ -73,6 +73,15 @@ let padCache: Gamepad[] = [];
 let padCacheAt = -Infinity;
 /** the name of the gamepad last seen at each place of the browser's list, during this visit */
 const seenAt: string[] = [];
+/** the gamepad the TV app presents its remote as (android/tv/tv.js; TV_REMOTE of src/app/controls.ts) */
+const REMOTE_PAD = 'TV remote';
+/**
+ * The TV remote's keys that play: OK and the arrows. Back is not one: the app gives the Back key of any device to
+ * the "TV remote", so on a tablet or a car's head unit the remote is that key and nothing else.
+ */
+const REMOTE_PLAY_BUTTONS = [0, 12, 13, 14, 15];
+/** the TV remote has sent OK or an arrow during this visit: somebody holds a remote */
+let remoteUsed = false;
 
 // a gamepad that comes or goes is seen at once (by the listeners of these events too)
 if (typeof window !== 'undefined') {
@@ -95,9 +104,19 @@ export function connectedPads(): Gamepad[] {
     if (!p || !p.connected || systemPad(p.id)) continue;
     out.push(p);
     seenAt[p.index] = p.id;
+    if (!remoteUsed && p.id === REMOTE_PAD && REMOTE_PLAY_BUTTONS.some((n) => p.buttons[n]?.pressed)) remoteUsed = true;
   }
   padCache = out;
   return out;
+}
+
+/**
+ * Somebody holds a TV remote: it has sent OK or an arrow during this visit (see REMOTE_PLAY_BUTTONS). A remote
+ * known only by Back so far may be the Back key of a touch screen.
+ */
+export function remoteInUse(): boolean {
+  connectedPads();
+  return remoteUsed;
 }
 
 /**
@@ -115,6 +134,7 @@ export function padRank(gp: Gamepad): number {
 export function forgetPads(): void {
   seenAt.length = 0;
   padCacheAt = -Infinity;
+  remoteUsed = false;
 }
 
 /** Half of a gamepad: two players on one gamepad, one on each side. */

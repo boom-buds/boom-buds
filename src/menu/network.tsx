@@ -13,7 +13,7 @@ import { BotCard, ColorPicker, ControlPicker, PlayerCard, TeamBalance, joinHint,
 import { withColor, withTeam } from './lineup.ts';
 import { RulesPanel, type Rules } from './rules.tsx';
 import { LobbyChat } from './chat.tsx';
-import { findSet, idsClash, mergeHalves } from '../app/controls.ts';
+import { findSet, idsClash, mergeHalves, touchSwap } from '../app/controls.ts';
 import { AI_DEFAULT, INPUT_AI, INPUT_KEY, INPUT_OFF } from '../app/session.ts';
 import type { Game } from '../app/Game.ts';
 import type { LobbyChange, LobbyModel, LocalPlayer } from './lobbyModel.ts';
@@ -298,7 +298,7 @@ export function Lobby(props: { model: LobbyModel; onLeave: () => void }): JSX.El
   const removeMine = (k: number) => {
     const now = model.myPlayers;
     const rest = now.filter((_, i) => i !== k);
-    // whoever shared the gamepad gets all of it
+    // whoever shared the gamepad gets all of it (and whoever shared the touch screen)
     const ids = mergeHalves(rest.map((p) => p.ctl), now[k].ctl);
     setMine(rest.map((p, i) => (ids[i] === p.ctl ? p : entry(ids[i], p))));
   };
@@ -468,7 +468,10 @@ export function Lobby(props: { model: LobbyModel; onLeave: () => void }): JSX.El
           used={myIds}
           onClose={() => setPicker(null)}
           onPick={(id) => {
-            setMine(picker >= 0 ? mine.map((p, k) => (k === picker ? entry(id, p) : p)) : [...mine, entry(id)]);
+            // (a side of the touch screen: the player who had the whole screen moves to the other side)
+            const swap = touchSwap(myIds.filter((_, k) => k !== picker), id);
+            const moved = mine.map((p, k) => (k !== picker && swap && p.ctl === swap.from ? entry(swap.to, p) : p));
+            setMine(picker >= 0 ? moved.map((p, k) => (k === picker ? entry(id, p) : p)) : [...moved, entry(id)]);
             setPicker(null);
           }}
         />
