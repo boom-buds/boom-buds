@@ -917,6 +917,10 @@ details.more[open] summary::before { content: '▾ '; }
   background: #191144;
 }
 .modal .cart-svg { width: min(100%, 230px); }
+/* the upright drawings (the TV remote, the mouse) are as high as a gamepad's (230 wide is 144 high): the list
+   under the drawing keeps its place when the drawing changes with the row looked at. A finger's tap looks at a
+   row first, and a row that moved away under the finger was not chosen. */
+.modal .cart-svg.remote, .modal .cart-svg.mouse { width: auto; height: 144px; }
 .cart-box > h3 { margin: 0; font: 400 calc(var(--fs) * 1.1)/1 'Lilita One', system-ui; color: var(--accent-2); text-align: center; }
 .key kbd.ask { outline: 2px dashed var(--cyan); animation: blink 900ms infinite; }
 @keyframes blink { 50% { outline-color: transparent; } }

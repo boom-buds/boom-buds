@@ -284,6 +284,15 @@ test('the controls dialog draws the controller, and a gamepad is shared only aft
   await whole.focus();
   await expect(page.locator('.modal .cart-box h3')).toContainText('Xbox');
   await expect(page.locator('.modal .cart-legend')).toContainText('A or X');
+  // an upright drawing (the mouse, the TV remote) is as high as a gamepad's: the list under the drawing keeps
+  // its place when the drawing changes, or a finger's tap, which looks at a row before it presses it, would
+  // miss the row
+  const drawing = () => page.locator('.modal .cart-svg').evaluate((e) => e.getBoundingClientRect().height);
+  const high = await drawing();
+  await page.locator('.modal .gamelist button', { hasText: 'Mouse' }).first().focus();
+  await expect(page.locator('.modal .cart-box h3')).toHaveText('Mouse');
+  expect(Math.abs((await drawing()) - high)).toBeLessThan(1);
+  await whole.focus();
   await whole.click();
   await expect(cards(page).first()).toContainText('A bomb');
   expect(await stored(page)).toEqual([`pad:0:${XBOX}`]);
