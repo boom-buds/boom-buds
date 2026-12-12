@@ -9,8 +9,11 @@ import { GameRenderer } from '../game/render/GameRenderer.ts';
 import { POWER_NAMES } from '../game/sim/powers.ts';
 import { remapOf } from '../game/sim/flames.ts';
 import { ownPalette } from '../engine/gfx.ts';
+import { mode1997 } from '../app/modes.ts';
+import { ALL_ARENAS, LEVEL_COUNT } from '../game/levels.ts';
 
-export const ARENA_COUNT = 11;
+/** the arenas the menus offer: the original's eleven, and Boom Buds' Toy Box except in 1997 mode */
+export const ARENA_COUNT = mode1997() ? LEVEL_COUNT : ALL_ARENAS;
 
 /** A PNG of `c`, encoded off the main thread, as an object URL (a data URL where toBlob gives nothing). */
 function blobUrl(c: HTMLCanvasElement): Promise<string> {

@@ -11,6 +11,7 @@ import { bombAtCell, cellFreeForBomb, bombKick, bombsStopKicked, bombPunch, bomb
 import { extraAt, warpFindDest, EXTRA_WARP, EXTRA_TRAMPOLINE, EXTRA_CONVEYOR } from './extras.ts';
 import { playerDiseaseTick, playerCureDiseases, D_MOLASSES, D_CRACK, D_CONSTIPATION, D_POOPS, D_SHORT_FLAME, D_CRACK_POOPS, D_SHORT_FUZE, D_REVERSED } from './diseases.ts';
 import { IN_UP, IN_RIGHT, IN_DOWN, IN_LEFT, IN_ACT1, IN_ACT2 } from '../../engine/input.ts';
+import { cartKill } from './carts.ts';
 
 export const CTRL_OFF = 0, CTRL_AI = 1, CTRL_KEY = 2, CTRL_JOY = 3, CTRL_NET = 4;
 export const A_NORMAL = 0, A_KICK = 1, A_PUNCH = 2, A_STUN = 3, A_PICKUP = 4, A_TRAMPOLINE = 5, A_WARP_OUT = 6, A_WARP_IN = 7, A_CORNER = 20;
@@ -36,6 +37,7 @@ export function newPlayer(index: number): Player {
     fuse: 40, anim: 0, animFrame: 0, animMs: 0, team: index & 1, triggerUsed: 0, counts: new Array(15).fill(0), awesome: 0,
     invulnMs: 0, lives: 0, score: 0, kills: 0, speed: 923, accum: 0, diseaseMs: 0, diseaseLen: 0, diseaseFresh: 0,
     disease: new Array(14).fill(0), startCleared: 0, held: -1, index, tauntRolled: 0, flicker: -1, angelMs: 0,
+    idleMs: 0, idleCount: 0,
   };
 }
 
@@ -111,6 +113,7 @@ export function playersRoundStart(s: GameState): void {
     }
     playerCureDiseases(s, p);
     p.angelMs = 0;
+    p.idleMs = 0;
     // remake: do not keep a stale held pointer across rounds (player Q2)
     p.held = -1;
   }
@@ -405,6 +408,8 @@ function playerUpdate(s: GameState, ctx: FrameCtx, p: Player, inputBits: number)
   if (!p.angelMs) {
     const f = flameAt(s, pxToCx(p.x), pyToCy(p.y));
     if (f >= 0 && playerKillAttempt(s, ctx, p, s.flames[f].owner)) {
+      // Bad Bomber's Super: a cart bomb's kill brings its thrower back (carts.ts)
+      if (s.flames[f].cart) cartKill(s, s.flames[f].owner, p.index);
       playerDying(s, ctx, p);
       return;
     }
@@ -526,8 +531,45 @@ function playerUpdate(s: GameState, ctx: FrameCtx, p: Player, inputBits: number)
   playerBombActions(s, ctx, p);
 }
 
+/** Boom Buds' idle animations: p.anim A_IDLE + n plays IDLE_SEQS[n] (the CD's unused ZEN, HEADWIPE, APPLBITE, NUCKBLOW). */
+export const A_IDLE = 40;
+export const IDLE_SEQS = ['idle zen', 'idle headwipe', 'idle applbite', 'idle nuckblow'];
+/** how long a bomber stands still before an idle animation starts */
+const IDLE_AFTER_MS = 5000;
+
+/**
+ * Idle animations (MatchOptions.idles): after IDLE_AFTER_MS standing still, facing the screen, the bomber plays one
+ * of them, in turn (no random number is drawn, so the round goes exactly as without them); a move, a button or
+ * anything else that happens to the bomber ends it.
+ */
+function playerIdle(s: GameState, ctx: FrameCtx, p: Player): void {
+  const still = p.wantDir === -1 && p.held < 0 && !p.stun && !p.btn1 && !p.btn2 && !p.diseaseMs;
+  if (p.anim >= A_IDLE && p.anim < A_IDLE + IDLE_SEQS.length) {
+    if (!still) {
+      p.anim = A_NORMAL;
+      p.animFrame = 0;
+      p.idleMs = 0;
+    }
+    return;
+  }
+  if (!still || p.anim !== A_NORMAL || s.pl.roundFreezeMs > 0) {
+    p.idleMs = 0;
+    return;
+  }
+  p.idleMs += ctx.dt;
+  if (p.idleMs < IDLE_AFTER_MS) return;
+  const n = (p.index + p.idleCount) % IDLE_SEQS.length;
+  if (ctx.anims.find(IDLE_SEQS[n]) < 0) return;
+  p.idleCount++;
+  p.anim = A_IDLE + n;
+  p.animFrame = 0;
+  p.animMs = 0;
+  p.dir = 2;
+}
+
 function playerAnimate(s: GameState, ctx: FrameCtx, p: Player): void {
   const dt = ctx.dt;
+  if (s.opts.idles) playerIdle(s, ctx, p);
   let base: string;
   if (p.wantDir !== -1) {
     base = `${p.held >= 0 ? 'walkbomb' : 'walk'} ${DIR_NAMES[p.dir & 3]}`;
@@ -609,7 +651,16 @@ function playerAnimate(s: GameState, ctx: FrameCtx, p: Player): void {
       if (p.animFrame > 8) { p.anim = 0; p.animFrame = 0; }
       break;
     default:
-      if (p.anim >= 20 && p.anim < 40) {
+      if (p.anim >= A_IDLE && p.anim < A_IDLE + IDLE_SEQS.length) {
+        const seq = IDLE_SEQS[p.anim - A_IDLE];
+        ref = seqFrameRef(ctx, seq, p.animFrame);
+        advanceAnim(p, dt);
+        if (p.animFrame >= ctx.anims.states(ctx.anims.get(seq))) {
+          p.anim = 0;
+          p.animFrame = 0;
+          p.idleMs = 0;
+        }
+      } else if (p.anim >= 20 && p.anim < 40) {
         ref = seqFrameRef(ctx, `cornerhead ${p.anim - 20}`, p.animFrame);
         advanceAnim(p, dt);
         if (p.animFrame >= 50) { p.anim = 0; p.animFrame = 0; }
@@ -664,7 +715,8 @@ function playerDropBomb(s: GameState, p: Player, cx: number, cy: number, n: numb
   if (p.counts[8]) flame = Math.max(W, H);
   let fuse = p.fuse;
   if (p.disease[D_SHORT_FUZE]) fuse = Math.trunc(fuse / 3);
-  bombCreate(s, cx, cy, type, p.colour, p.id, flame, fuse, n);
+  const b = bombCreate(s, cx, cy, type, p.colour, p.id, flame, fuse, n);
+  if (b >= 0 && (p.disease[D_POOPS] || p.disease[D_CRACK_POOPS])) s.bombs[b].poop = 1;
 }
 
 function playerBombActions(s: GameState, ctx: FrameCtx, p: Player): void {

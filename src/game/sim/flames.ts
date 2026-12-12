@@ -10,7 +10,7 @@ export const FLAME_NAMES = ['tipnorth', 'tipeast', 'tipsouth', 'tipwest', 'midno
 export const FLAME_CENTER = 8;
 export const FLAME_BRICK = 9;
 
-export function flameSet(s: GameState, cx: number, cy: number, type: number, colour: number, owner: number): void {
+export function flameSet(s: GameState, cx: number, cy: number, type: number, colour: number, owner: number, cart = 0): void {
   if (!inBounds(cx, cy)) return;
   dangerRaise(s, cx, cy, 1000);
   const f = s.flames[cy * W + cx];
@@ -21,6 +21,7 @@ export function flameSet(s: GameState, cx: number, cy: number, type: number, col
   f.colour = colour;
   f.owner = owner;
   f.age = 0;
+  f.cart = cart;
 }
 
 export function flameAt(s: GameState, cx: number, cy: number): number {

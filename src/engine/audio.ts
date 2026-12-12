@@ -2,7 +2,8 @@
 //  - cached one-shot effects (sound_play_group / sound_play_id) share a 6-voice pool; a request made while
 //    6 are playing is dropped (nothing is stolen), its play count still increments;
 //  - streamed voices (draw / match winner / quit) are unlimited;
-//  - one music tune at a time, looped seamlessly, hard cuts (restarting even the same tune);
+//  - one music tune at a time, looped, hard cuts (restarting even the same tune); the tunes that end with their
+//    opening bars again loop just before them (Boom Buds, not in 1997 mode: public/data/audio/loops.json);
 //  - SOUNDLST series are randomly culled to a few files at start-up and re-culled every 30 minutes;
 //    group plays pick a random least-played member.
 // Everything plays at full volume, centred, at the files' 22050 Hz rate; the volume sliders are web
@@ -61,8 +62,18 @@ export class AudioEngine {
   private buffers = new Map<string, AudioBuffer>();
   private loading = new Map<string, Promise<AudioBuffer | null>>();
   manifest: AudioManifest = {};
+  /**
+   * The tunes that end by playing their opening again (tools/music-loops.ts): looped from `start` to `end` (seconds)
+   * when `seamless`, instead of whole (which plays those bars twice, as the original did).
+   */
+  private loops: Record<string, { start: number; end: number }> = {};
+  seamless = true;
   /** SOUNDLST as loaded (id -> file name, upper case) */
+  readonly originalList: Record<number, string> = {};
+  /** the list the game plays from: SOUNDLST with Options > Sounds & Voices' ticks applied (setSoundList) */
   private soundListFull: Record<number, string> = {};
+  /** the CD's recordings the game never used (audio/voices.json, tools/extract.ts step voices) */
+  extras: Record<string, { file: string; samples: number; event?: number }> = {};
   /** after culling */
   soundList: Record<number, string> = {};
   private playCount = new Map<number, number>();
@@ -95,8 +106,13 @@ export class AudioEngine {
 
   async init(soundList: Record<string, string>): Promise<void> {
     this.watchVisibility();
-    for (const [k, v] of Object.entries(soundList)) this.soundListFull[Number(k)] = v.toUpperCase();
-    this.manifest = await loadJson<AudioManifest>('audio/audio.json').catch(() => ({}));
+    for (const [k, v] of Object.entries(soundList)) this.originalList[Number(k)] = this.soundListFull[Number(k)] = v.toUpperCase();
+    [this.manifest, this.loops] = await Promise.all([
+      loadJson<AudioManifest>('audio/audio.json').catch(() => ({})),
+      loadJson<Record<string, { start: number; end: number }>>('audio/loops.json').catch(() => ({})),
+    ]);
+    this.extras = await loadJson<Record<string, { file: string; samples: number; event?: number }>>('audio/voices.json').catch(() => ({}));
+    for (const [n, x] of Object.entries(this.extras)) this.manifest[n] ??= { file: x.file, samples: x.samples };
     this.cull();
     // opening the audio device takes tens of milliseconds (hundreds on some machines): do it while the
     // page is idle rather than in the first click; the context stays suspended until a gesture resumes it
@@ -174,6 +190,33 @@ export class AudioEngine {
     this.playCount.clear();
     this.lastCull = performance.now();
   }
+
+  /** The list the game plays from (src/app/voices.ts applyTicks), culled again. */
+  setSoundList(list: Record<number, string>): void {
+    this.soundListFull = { ...list };
+    this.cull();
+    if (this.preloaded) void this.preload();
+  }
+
+  /** One recording, now (Options > Sounds & Voices); stops the one this played before. */
+  preview(name: string): void {
+    this.previewSrc?.stop();
+    this.previewSrc = null;
+    if (!this.enabled) return;
+    this.unlock();
+    const token = ++this.previewToken;
+    void this.load(name).then((b) => {
+      if (!b || !this.ctx || token !== this.previewToken) return;
+      const src = this.ctx.createBufferSource();
+      src.buffer = b;
+      src.connect(this.sfxGain!);
+      src.start();
+      this.previewSrc = src;
+    });
+  }
+
+  private previewSrc: AudioBufferSourceNode | null = null;
+  private previewToken = 0;
 
   /** A round is about to start: the TV app's mixer loads the effects it still misses at full speed. */
   forMatch(): void {
@@ -386,6 +429,11 @@ export class AudioEngine {
       const src = this.ctx.createBufferSource();
       src.buffer = buf;
       src.loop = true;
+      const cut = this.seamless ? this.loops[name] : undefined;
+      if (cut && cut.end > cut.start && cut.end <= buf.duration) {
+        src.loopStart = cut.start;
+        src.loopEnd = cut.end;
+      }
       src.connect(this.musicGain!);
       src.start();
       this.music.src = src;

@@ -94,6 +94,10 @@ step('sprites', () => {
     const line = raw.trim();
     if (line.startsWith('-')) aniFiles.push(line.slice(1).trim().toUpperCase());
   }
+  // Boom Buds: the idle animations the CD has but MASTER.ALI leaves out (after the list, so every original frame
+  // and sequence keeps its number); each file's only sequence ("Unnamed") gets a name of its own
+  const IDLE_FILES: Record<string, string> = { 'ZEN.ANI': 'idle zen', 'HEADWIPE.ANI': 'idle headwipe', 'APPLBITE.ANI': 'idle applbite', 'NUCKBLOW.ANI': 'idle nuckblow' };
+  for (const f of Object.keys(IDLE_FILES)) aniFiles.push(f);
   interface Frame { file: string; name: string; w: number; h: number; hx: number; hy: number; px: Uint8Array; }
   const frames: Frame[] = [];
   const seqs: Record<string, [number, number, number][][]> = {};
@@ -137,6 +141,7 @@ step('sprites', () => {
     }
     files[f] = [];
     for (const s of ani.seqs) {
+      if (IDLE_FILES[f]) s.name = IDLE_FILES[f];
       const states = s.states.map((st) => st.frames.map((r) => [base + r.frame, r.x, r.y] as [number, number, number]));
       if (seqs[s.name]) console.warn(`duplicate sequence name '${s.name}' in ${f}`);
       seqs[s.name] = states;
@@ -297,4 +302,59 @@ step('audio', () => {
   }
   writeJson(join(dir, 'audio.json'), manifest);
   console.log(`  ${done} audio files`);
+});
+
+// ---------------------------------------------------------------- the recordings the game never used
+// The CD has 2,027 sound files and SOUNDLST.RES names 971 of them. The others are mostly the voice actors' other
+// takes of the lines the game uses (same line number, another take letter: ZAA22B beside the used ZAA22A), and
+// lines that were never used at all. They go to audio/more/ (voice quality, loaded only when played), listed in
+// audio/voices.json: each file's length, and for another take of a used line, the event (SOUNDLST series) its
+// sibling plays in, so that Options > Sounds & Voices can add it to that event (src/app/voices.ts).
+step('voices', () => {
+  if (SKIP_AUDIO) { console.log('  skipped'); return; }
+  const sounds = parseSoundList(readFileSync(join(RES, 'SOUNDLST.RES'), 'latin1'));
+  const used = new Map<string, number[]>();
+  for (const [id, n] of Object.entries(sounds)) {
+    if (n === 'xxx' || n === '0') continue;
+    const N = n.toUpperCase();
+    if (!used.has(N)) used.set(N, []);
+    used.get(N)!.push(Number(id));
+  }
+  // the events whose takes can change: the culled voice series and the streamed announcers (src/app/voices.ts)
+  const RANGES: [number, number][] = [[200, 299], [400, 499], [700, 999], [1200, 1299], [1400, 1699], [2300, 2599], [2700, 2799], [1700, 1799], [2000, 2099], [2600, 2699]];
+  for (let k = 0; k < 9; k++) RANGES.push([3000 + 50 * k, 3049 + 50 * k]);
+  const eventOf = (id: number) => RANGES.find(([a, b]) => id >= a && id <= b)?.[0] ?? -1;
+  // a line: the name without its take letter (and the digit some takes have after it)
+  const line = (n: string) => /^([A-Z_]+\d+)[A-Z]?\d?$/.exec(n)?.[1] ?? null;
+  const events = new Map<string, Set<number>>();
+  for (const [n, ids] of used) {
+    const l = line(n);
+    if (!l) continue;
+    if (!events.has(l)) events.set(l, new Set());
+    for (const id of ids) events.get(l)!.add(eventOf(id));
+  }
+  const dir = join(OUT, 'audio', 'more');
+  ensureDir(dir);
+  const out: Record<string, { file: string; samples: number; event?: number }> = {};
+  let takes = 0;
+  for (const f of listFiles(SND, '.rss')) {
+    const n = basename(f, extname(f)).toUpperCase();
+    if (used.has(n)) continue;
+    const src = join(SND, f);
+    const samples = Math.floor(statSync(src).size / 4);
+    const file = `more/${n.toLowerCase()}.ogg`;
+    const dst = join(OUT, 'audio', file);
+    if (!existsSync(dst) || statSync(dst).mtimeMs < statSync(src).mtimeMs) {
+      const r = spawnSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 's16le', '-ar', '22050', '-ac', '2', '-i', src,
+        '-c:a', 'libopus', '-b:a', '32k', '-vbr', 'on', '-application', 'voip', dst], { stdio: 'inherit' });
+      if (r.status !== 0) throw new Error(`ffmpeg failed for ${n}`);
+    }
+    const ev = events.get(line(n) ?? '');
+    // a take of a line played in one event only (a line of two events stays out: which one it belongs to is a guess)
+    const event = ev && ev.size === 1 ? [...ev][0] : -1;
+    out[n] = event >= 0 ? { file, samples, event } : { file, samples };
+    if (event >= 0) takes++;
+  }
+  writeJson(join(OUT, 'audio', 'voices.json'), out);
+  console.log(`  ${Object.keys(out).length} unused recordings, ${takes} of them other takes of the lines the game plays`);
 });

@@ -38,6 +38,8 @@ export interface Settings {
   sfxVolume: number;
   musicVolume: number;
   integerScale: number;
+  /** Options > HD: the picture's edges redrawn at the screen's resolution (Renderer HD_FS); not in 1997 mode */
+  hd: number;
   aiLevel: number;
   touchLayout: number;
   /** control sets (src/app/controls.ts) */
@@ -50,8 +52,22 @@ export interface Settings {
   classicWaits: number;
   /** 1997 ways: the original's control delay on ice (the Hockey Rink) */
   classicIce: number;
+  /** 1997 ways: the CD's intro movie when the original menus start (src/app/intro.ts) */
+  introMovie: number;
   /** rounds run four times as fast once only computer players are left */
   fastForward: number;
+  /** Options > Sounds & Voices (src/app/voices.ts): 0 the original's recordings, 1 their other takes too, 2 voices off */
+  soundSet: number;
+  /** ticks changed by hand on top of the set: "<event>:<NAME>" -> 1 plays, 0 does not */
+  soundTicks: Record<string, number>;
+  /** Bad Bomber (src/game/sim/carts.ts): 0 off, 1 on, 2 super; a match rule, the host's in network games */
+  badBomber: number;
+  /** a bomb laid during a Poops disease is drawn as a poop (not in 1997 mode) */
+  poopBombs: number;
+  /** the arenas' tracks that may play during rounds (SOUNDLST ids, src/app/music.ts) */
+  roundTracks: number[];
+  /** 1: rounds play any ticked track at random; 0: each arena its own (a random ticked one when its own is not) */
+  trackShuffle: number;
   /** show the frame rate and the delay from a press to a drawn frame (src/app/diag.ts) */
   diagnostics: number;
   /** the last Local Game players' chosen colours and teams (by player, then by computer player; -1: none) */
@@ -76,10 +92,10 @@ export interface ArenaList {
   levels: number[];
 }
 
-/** Arena numbers 0-10, each once. */
+/** Arena numbers 0-11 (11: Boom Buds' Toy Box), each once. */
 export function cleanLevels(v: unknown): number[] {
   if (!Array.isArray(v)) return [];
-  return [...new Set(v.filter((x): x is number => Number.isInteger(x) && x >= 0 && x <= 10))].sort((a, b) => a - b);
+  return [...new Set(v.filter((x): x is number => Number.isInteger(x) && x >= 0 && x <= 11))].sort((a, b) => a - b);
 }
 
 /** A player's chosen colour (0-9, the bomber of that slot) and team (0 white, 1 red); -1 when not chosen. */
@@ -121,6 +137,7 @@ export function defaultSettings(): Settings {
     sfxVolume: 0.8,
     musicVolume: 0.6,
     integerScale: 0,
+    hd: 0,
     aiLevel: 0,
     touchLayout: 0,
     controls: defaultControlPrefs(),
@@ -128,7 +145,14 @@ export function defaultSettings(): Settings {
     classicMouse: 0,
     classicWaits: 0,
     classicIce: 0,
+    introMovie: 1,
     fastForward: 1,
+    roundTracks: [1100, 1101, 1102, 1103, 1104, 1105, 1106, 1107, 1108, 1109, 1110],
+    trackShuffle: 0,
+    soundSet: 1,
+    poopBombs: 1,
+    badBomber: 0,
+    soundTicks: {},
     diagnostics: 0,
     localLooks: { players: [], bots: [] },
     localPlayers: [],
@@ -151,7 +175,7 @@ export function loadSettings(): Settings {
     // options_load_ini clamps
     // (Boom Buds: -2 and -3 are its random choices among special arenas and among a list)
     if (s.levelno < -3) s.levelno = -1;
-    if (s.levelno > 10) s.levelno = 10;
+    if (s.levelno > 11) s.levelno = 11;
     s.levelList = cleanLevels(s.levelList);
     s.levelListName = typeof s.levelListName === 'string' ? s.levelListName.slice(0, 24) : '';
     if (s.levelno === -3 && !s.levelList.length) s.levelno = -1;
@@ -167,6 +191,10 @@ export function loadSettings(): Settings {
     // built-in control sets come back if a stored list lost them (or was stored before they existed)
     if (!s.controls || !Array.isArray(s.controls.sets)) s.controls = defaultControlPrefs();
     addMissingBuiltins(s.controls);
+    if (![0, 1, 2].includes(s.soundSet)) s.soundSet = 1;
+    if (!s.soundTicks || typeof s.soundTicks !== 'object' || Array.isArray(s.soundTicks)) s.soundTicks = {};
+    if (!Array.isArray(s.roundTracks)) s.roundTracks = defaultSettings().roundTracks;
+    s.roundTracks = s.roundTracks.filter((t) => Number.isInteger(t) && t >= 1100 && t <= 1110);
     if (!Array.isArray(s.localPlayers)) s.localPlayers = [];
     s.localPlayers = s.localPlayers.filter((id) => typeof id === 'string');
     if (!Array.isArray(s.localBots)) s.localBots = [0];

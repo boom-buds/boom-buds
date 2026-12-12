@@ -8,6 +8,7 @@ import { Gnw } from '../ui/gnw.ts';
 import { Dialogs } from '../ui/dialogs.ts';
 import { Session } from './session.ts';
 import { titleScreens } from '../screens/title.ts';
+import { introWanted, playIntro } from './intro.ts';
 import { mainMenu } from '../screens/mainMenu.ts';
 import { matchPlay, playMatch, buildParams, rouletteScreen, playCampaign, type MatchParams } from '../screens/match.ts';
 import { editorEnter } from '../screens/editor.ts';
@@ -68,6 +69,8 @@ export class Game {
       this.removeSplash = () => splash.done();
       return;
     }
+    // the CD's intro movie plays over the loading (src/app/intro.ts)
+    void this.intro();
     ui.gamePalette();
     ui.mouseHide();
     this.dlg.progressTitleSet(ui.msg(201));
@@ -149,12 +152,19 @@ export class Game {
     window.addEventListener('keydown', (e) => {
       if (e.ctrlKey && e.code === 'KeyM') toModern();
     });
+    await this.intro();
     for (;;) {
       await titleScreens(this);
       const quit = await mainMenu(this);
       if (!quit) break;
       await this.quitScreen();
     }
+  }
+
+  /** The CD's intro movie, once per visit, when the original menus start (setting introMovie, 1997 ways). */
+  private intro(): Promise<void> {
+    if (!this.settings.introMovie || !introWanted()) return Promise.resolve();
+    return playIntro(this.settings.musicVolume);
   }
 
   menus: Menus | null = null;

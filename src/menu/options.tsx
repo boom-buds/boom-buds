@@ -12,6 +12,8 @@ import { REPO_URL } from '../ui/helpViewer.ts';
 import { isTvApp } from '../app/controls.ts';
 import { GitHubMark } from './home.tsx';
 import { MySchemes } from './schemes.tsx';
+import { ROUND_TRACKS, tickedTracks } from '../app/music.ts';
+import { SoundsVoices } from './sounds.tsx';
 
 const VOLUMES = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1];
 
@@ -20,6 +22,8 @@ export function Options(): JSX.Element {
   const [schemes, setSchemes] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [privacy, setPrivacy] = useState(false);
+  const [tracks, setTracks] = useState(false);
+  const [voices, setVoices] = useState(false);
   const st = g.settings;
   const app = g.app;
   const [, redraw] = useState(0);
@@ -42,8 +46,28 @@ export function Options(): JSX.Element {
           <Stepper label="Music" value={st.musicVolume} wrap={false} options={VOLUMES.map(pct)} onChange={(v) => change(() => { st.musicVolume = v; app.audio.setMusicVolume(v); })} />
           <Stepper label="Sound effects" value={st.sfxVolume} wrap={false} options={VOLUMES.map(pct)} onChange={(v) => change(() => { st.sfxVolume = v; app.audio.setSfxVolume?.(v); app.audio.playGroup(20); })} />
           <Toggle label="Music during rounds" value={!st.disable_game_music} onChange={(v) => change(() => (st.disable_game_music = v ? 0 : 1))} />
+          <div class="setting">
+            <label>
+              Round music
+              <div class="small muted">{trackSummary(tickedTracks(st).length, !!st.trackShuffle)}</div>
+            </label>
+            <button class="btn small" disabled={!!st.disable_game_music} onClick={() => setTracks(true)}>Choose…</button>
+          </div>
+          <div class="setting">
+            <label>
+              Sounds &amp; Voices
+              <div class="small muted">every recording of the CD, 1,056 of them never used by the game: listen, and choose what plays</div>
+            </label>
+            <button class="btn small" onClick={() => setVoices(true)}>Open…</button>
+          </div>
           <h2>Display</h2>
           <Toggle label="Sharp pixels only (whole-number scaling)" hint="smaller picture, no blending between pixels" value={!!st.integerScale} onChange={(v) => change(() => { st.integerScale = v ? 1 : 0; app.layout(); })} />
+          <Toggle
+            label="HD: smooth edges"
+            hint="the game's outlines redrawn at your screen's resolution, without blur (a little more work for the graphics chip)"
+            value={!!st.hd}
+            onChange={(v) => change(() => { st.hd = v ? 1 : 0; app.layout(); })}
+          />
           <Toggle
             label="Frame rate and input delay"
             hint="how long a press takes to reach a drawn frame here: compare one screen with another"
@@ -70,6 +94,12 @@ export function Options(): JSX.Element {
             hint="rounds run four times as fast once every player of this device is out"
             value={!!st.fastForward}
             onChange={(v) => change(() => (st.fastForward = v ? 1 : 0))}
+          />
+          <Toggle
+            label="Poop bombs"
+            hint="a bomb laid during a Poops disease looks like a poop (only on this device; it is still a bomb)"
+            value={!!st.poopBombs}
+            onChange={(v) => change(() => (st.poopBombs = v ? 1 : 0))}
           />
           <Toggle label="Computer players take over lost network players" value={!!st.lost_net_revert_ai} onChange={(v) => change(() => (st.lost_net_revert_ai = v ? 1 : 0))} />
           <h2>1997 mode</h2>
@@ -112,6 +142,12 @@ export function Options(): JSX.Element {
               hint="your bomber starts, stops and turns a quarter of a second after you do (in network games, the host's choice)"
               value={!!st.classicIce}
               onChange={(v) => change(() => (st.classicIce = v ? 1 : 0))}
+            />
+            <Toggle
+              label="Intro movie of the 1997 CD"
+              hint="when the original menus start, once per visit; any key skips it"
+              value={!!st.introMovie}
+              onChange={(v) => change(() => (st.introMovie = v ? 1 : 0))}
             />
           </details>
           <h2>Extras</h2>
@@ -172,6 +208,8 @@ export function Options(): JSX.Element {
         />
       )}
       {privacy && <PrivacyPolicy onClose={() => setPrivacy(false)} />}
+      {tracks && <RoundMusic onClose={() => setTracks(false)} />}
+      {voices && <SoundsVoices onClose={() => setVoices(false)} />}
     </div>
   );
 }
@@ -199,6 +237,89 @@ function PrivacyPolicy(props: { onClose: () => void }): JSX.Element {
   return (
     <Modal title="Privacy policy" onClose={props.onClose} wide>
       <div class="small" tabIndex={0} data-autofocus="" onKeyDown={scroll} style={{ maxHeight: '60vh', overflowY: 'auto' }} dangerouslySetInnerHTML={{ __html: html }} />
+    </Modal>
+  );
+}
+
+function trackSummary(n: number, shuffle: boolean): string {
+  if (!n) return 'no music: every track is unticked';
+  const which = n === ROUND_TRACKS.length ? 'all the tracks' : n === 1 ? '1 track' : `${n} tracks`;
+  return shuffle ? `${which}, in random order` : `each arena its own (${which})`;
+}
+
+/**
+ * Round music: a tick for each arena's track, and the order. ▶ plays a track here; the menu's music comes back when
+ * the dialog closes.
+ */
+function RoundMusic(props: { onClose: () => void }): JSX.Element {
+  const { g, save } = useMenu();
+  const st = g.settings;
+  const audio = g.app.audio;
+  const [, redraw] = useState(0);
+  const [playing, setPlaying] = useState(-1);
+  useEffect(() => {
+    const before = audio.currentMusic;
+    return () => {
+      if (audio.currentMusic !== before) {
+        if (before >= 0) audio.playMusic(before);
+        else audio.stopMusic();
+      }
+    };
+  }, []);
+  const ticked = tickedTracks(st);
+  const set = (list: number[]) => {
+    st.roundTracks = ROUND_TRACKS.filter((t) => list.includes(t));
+    save();
+    redraw((x) => x + 1);
+  };
+  const play = (t: number) => {
+    if (playing === t) {
+      audio.stopMusic();
+      setPlaying(-1);
+    } else {
+      audio.playMusic(t);
+      setPlaying(t);
+    }
+  };
+  return (
+    <Modal title="Round music" onClose={props.onClose}>
+      <Stepper
+        label="Order"
+        value={st.trackShuffle ? 1 : 0}
+        options={[
+          { value: 0, label: 'Each arena its own' },
+          { value: 1, label: 'Shuffle the ticked tracks' },
+        ]}
+        onChange={(v) => {
+          st.trackShuffle = v;
+          save();
+          redraw((x) => x + 1);
+        }}
+      />
+      <div class="small muted">
+        {st.trackShuffle ? 'Every round plays one of the ticked tracks at random.' : 'An arena whose track is unticked plays one of the ticked tracks instead.'}
+      </div>
+      <div class="track-list">
+        {ROUND_TRACKS.map((t, n) => (
+          <div class="setting" key={t}>
+            <button class="btn small ghost" aria-label={playing === t ? 'Stop' : 'Listen'} onClick={() => play(t)}>
+              {playing === t ? '■' : '▶'}
+            </button>
+            <label>{g.app.text.messages[150 + n] ?? `Arena ${n + 1}`}</label>
+            <button
+              class={`toggle ${ticked.includes(t) ? 'on' : ''}`}
+              role="switch"
+              aria-checked={ticked.includes(t)}
+              aria-label={g.app.text.messages[150 + n] ?? `Arena ${n + 1}`}
+              onClick={() => set(ticked.includes(t) ? ticked.filter((x) => x !== t) : [...ticked, t])}
+            />
+          </div>
+        ))}
+      </div>
+      <div class="row">
+        <button class="btn small" onClick={() => set(ROUND_TRACKS)}>Tick all</button>
+        <button class="btn small ghost" onClick={() => set([])}>Untick all</button>
+      </div>
     </Modal>
   );
 }

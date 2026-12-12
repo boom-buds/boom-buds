@@ -59,6 +59,10 @@ export interface MatchParams {
   ice: number;
   /** 1: Boom Buds' Angel power-up is in the game (0 in 1997 mode: the host's choice holds for everybody) */
   angel: number;
+  /** 1: the idle animations of the CD that the original never used (0 in 1997 mode) */
+  idles?: number;
+  /** Bad Bomber: 0 off, 1 on (people out of a round throw bombs from carts), 2 super (a cart kill brings them back) */
+  badBomber?: number;
   goldWinner: number;
   goldPrize: number;
   seed: number;
@@ -98,6 +102,8 @@ export function buildParams(g: Game, level: number): MatchParams {
     smallMemory: st.smallmemory,
     ice: originalIce(st) ? 1 : 0,
     angel: boomBudsPowerups() ? 1 : 0,
+    idles: boomBudsPowerups() ? 1 : 0,
+    badBomber: boomBudsPowerups() ? st.badBomber ?? 0 : 0,
     goldWinner: local && st.goldman && !session.attract ? session.goldPlayer : -1,
     goldPrize: session.rouletteResult,
     seed: ((Date.now() & 0x7fffffff) ^ (ui.rand() << 15) ^ ui.rand()) >>> 0,
@@ -142,6 +148,8 @@ function configFromParams(g: Game, p: MatchParams): MatchConfig {
     attract: g.session.attract,
     seed: p.seed,
     angel: p.angel ? 1 : 0,
+    idles: p.idles ? 1 : 0,
+    badBomber: Math.max(0, Math.min(2, p.badBomber ?? 0)),
   };
 }
 

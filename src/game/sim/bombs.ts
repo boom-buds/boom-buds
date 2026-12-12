@@ -21,6 +21,8 @@ export function newBomb(): Bomb {
   return {
     active: 0, type: 0, x: 0, y: 0, startX: 0, startY: 0, dir: 0, state: 0, anim: 0, animAcc: 0, skipDir: 0, stop: 0,
     colour: 0, owner: 0, born: 0, fuseElapsed: 0, step: 0, bounce: 0, fuseLen: 0, flameLen: 0, speed: 0, accum: 0, holder: -1,
+    poop: 0,
+    cart: 0,
   };
 }
 
@@ -192,7 +194,7 @@ function bombExplode(s: GameState, ctx: FrameCtx, i: number): void {
     if (b.skipDir !== 0 && d + 1 === b.skipDir) continue;
     let cx = pxToCx(b.x);
     let cy = pyToCy(b.y);
-    flameSet(s, cx, cy, FLAME_CENTER, b.colour, b.owner);
+    flameSet(s, cx, cy, FLAME_CENTER, b.colour, b.owner, b.cart);
     let pw = powerAt(s, cx, cy);
     if (pw >= 0 && s.powers[pw].state === 2) powerDestroyByHit(s, pw);
     for (let k = 0; k < b.flameLen; k++) {
@@ -218,7 +220,7 @@ function bombExplode(s: GameState, ctx: FrameCtx, i: number): void {
         powerRevealAt(s, cx, cy);
         break;
       }
-      flameSet(s, cx, cy, k === b.flameLen - 1 ? d : d + 4, b.colour, b.owner);
+      flameSet(s, cx, cy, k === b.flameLen - 1 ? d : d + 4, b.colour, b.owner, b.cart);
     }
   }
 }
@@ -444,7 +446,7 @@ export function bombsUpdate(s: GameState, ctx: FrameCtx, heldPass: boolean): voi
       if (seq >= 0) {
         const n = ctx.anims.states(seq);
         const ref = ctx.anims.ref(seq, b.anim % n);
-        ctx.draw(ref.frame, dx, dy, remapOf(b.colour));
+        ctx.draw(ref.frame, dx, dy, remapOf(b.colour), -1, b.poop ? b.anim : -1);
       }
       void cx;
     }

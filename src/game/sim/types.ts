@@ -2,6 +2,7 @@
 // data (no classes, no functions) so a snapshot is a structuredClone and the state is deterministic.
 
 import type { RngState } from './rng.ts';
+import type { Cart } from './carts.ts';
 
 export const W = 15;
 export const H = 11;
@@ -46,6 +47,10 @@ export interface Bomb {
   accum: number;
   /** holding player index, -1 none */
   holder: number;
+  /** 1: laid during a Poops disease (drawn as a poop with Options > Poop bombs; the rules are the same) */
+  poop: number;
+  /** 1: thrown from a Bad Bomber cart (carts.ts) */
+  cart: number;
 }
 
 export interface FlameCell {
@@ -58,6 +63,8 @@ export interface FlameCell {
   colour: number;
   owner: number;
   age: number;
+  /** 1: a flame of a bomb thrown from a Bad Bomber cart (not of a bomb it set off) */
+  cart: number;
 }
 
 export interface PowerCell {
@@ -142,6 +149,9 @@ export interface Player {
   flicker: number;
   /** Boom Buds' Angel power-up: ms left during which flames do not hurt this player (0 = none) */
   angelMs: number;
+  /** Boom Buds' idle animations (MatchOptions.idles): ms stood still, and how many idles this player played */
+  idleMs: number;
+  idleCount: number;
 }
 
 export interface Sparkle {
@@ -204,6 +214,10 @@ export interface MatchOptions {
   forbidden: number[];
   /** 1: Boom Buds' own power-ups (the Angel) are hidden under bricks too; 0 in 1997 mode (the original's set) */
   angel: number;
+  /** 1: a bomber left standing still plays one of the idle animations the CD has but the original never used */
+  idles: number;
+  /** Bad Bomber (carts.ts): 0 off, 1 on, 2 super */
+  badBomber: number;
 }
 
 /** Campaign alien (0x98 bytes in the original). */
@@ -285,4 +299,6 @@ export interface GameState {
   /** campaign mode (s.pl.campaign) */
   aliens: Alien[];
   camp: CampaignState;
+  /** Bad Bomber's carts, one per player (carts.ts) */
+  carts: Cart[];
 }
