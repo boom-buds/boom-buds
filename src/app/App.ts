@@ -50,6 +50,8 @@ export class App {
   private fpsEl: HTMLDivElement | null = null;
   /** touch mode: on-screen controls shown, taps navigate menus (switches on the first touch) */
   isTouch: boolean;
+  /** a finger has touched the screen during this visit (what a device says of its screen does not count) */
+  touched = false;
   private fullscreenTried = false;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -62,6 +64,7 @@ export class App {
     this.isTouch = isTouchDevice();
     window.addEventListener('pointerdown', (e) => {
       if (e.pointerType !== 'touch') return;
+      this.touched = true;
       if (!this.isTouch) this.setTouchMode(true);
       // phones: use the whole screen (needs a user gesture; not available on iPhone Safari)
       if (!this.fullscreenTried) {

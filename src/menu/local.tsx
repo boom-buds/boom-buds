@@ -28,11 +28,17 @@ import { AI_DEFAULT, INPUT_OFF } from '../app/session.ts';
 import type { Look } from '../app/settings.ts';
 import type { Game } from '../app/Game.ts';
 
-/** The first player of a device: a gamepad on a TV (else its remote), touch controls on a phone, the arrow keys elsewhere. */
+/**
+ * The first player of a device: a gamepad on a TV (else its remote), touch controls on a phone, the arrow keys
+ * elsewhere. The app on a touch screen that has been touched (a tablet, a car's head unit): a gamepad, else the
+ * touch controls, as the "TV remote" there is only the Back key. A TV is never touched, whatever it says of its
+ * screen.
+ */
 export function firstPlayer(g: Game): Human {
   const pads = availableSets(g.settings.controls, g.app.input, g.app.isTouch).filter((s) => s.kind === 'pad' && !s.half);
-  const tvPad = isTvApp() ? (pads.find((s) => !isRemoteSet(s)) ?? pads[0])?.id : undefined;
-  return { ctl: tvPad ?? (g.app.isTouch || isTouchOnly() ? 'touch' : 'kb-arrows'), look: NO_LOOK };
+  const touch = g.app.isTouch || isTouchOnly();
+  const tvPad = isTvApp() ? (pads.find((s) => !isRemoteSet(s)) ?? (touch && g.app.touched ? undefined : pads[0]))?.id : undefined;
+  return { ctl: tvPad ?? (touch ? 'touch' : 'kb-arrows'), look: NO_LOOK };
 }
 
 /** The kept line-up (every player, also those whose device is not there now); the first time, the first player. */
