@@ -15,6 +15,9 @@ import { loadJson, type TextJson } from '../engine/assets.ts';
 import { loadSettings, saveSettings, type Settings } from './settings.ts';
 import { diagParam, showDiag } from './diag.ts';
 import { isTvApp } from './controls.ts';
+import { mode1997 } from './modes.ts';
+import { TOY_BOX, TOY_BOX_NAME } from '../game/levels.ts';
+import { applyTicks } from './voices.ts';
 import { SCREEN_W, SCREEN_H } from '../engine/constants.ts';
 import { flattenValues } from '../game/sim/sim.ts';
 
@@ -106,8 +109,12 @@ export class App {
     // the sprite atlas is loaded afterwards, under the "Loading data..." progress window (Game.boot)
     const [text] = await Promise.all([loadJson<TextJson>('text.json'), this.gfx.loadBase()]);
     this.text = text;
+    text.messages[150 + TOY_BOX] ??= TOY_BOX_NAME;
     this.values = flattenValues(text.values);
+    // 1997 mode loops the tunes whole, as the original did (their opening bars twice)
+    this.audio.seamless = !mode1997();
     await this.audio.init(text.sounds);
+    this.applySounds();
     this.audio.setSfxVolume(this.settings.sfxVolume);
     this.audio.setMusicVolume(this.settings.musicVolume);
     this.layout();
@@ -135,6 +142,7 @@ export class App {
     const w = vv ? vv.width : window.innerWidth;
     const h = vv ? vv.height : window.innerHeight;
     this.renderer.layout(w, h, window.devicePixelRatio || 1, !!this.settings.integerScale);
+    this.renderer.setHd(!!this.settings.hd && !mode1997());
     this.touch.layout(w, h, this.renderer.viewport);
   }
 
@@ -274,6 +282,11 @@ export class App {
 
   saveSettings(): void {
     saveSettings(this.settings);
+  }
+
+  /** The recordings each sound event plays, from Options > Sounds & Voices (1997 mode: the original's). */
+  applySounds(): void {
+    this.audio.setSoundList(applyTicks(this.audio.originalList, this.audio.extras, this.settings, mode1997()));
   }
 
   msg(id: number): string {

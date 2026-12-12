@@ -3,7 +3,7 @@
 import { Renderer, DrawMode, identityTable, type TextureHandle } from './gl/Renderer.ts';
 import { loadGz, loadJson, loadBinary, type SpriteManifest, type FontJson, type ScreenIndex } from './assets.ts';
 import { SCREEN_W, SCREEN_H } from './constants.ts';
-import { addBoomBudsSprites, paintBoomBudsSprites } from './sprites.ts';
+import { addBoomBudsSprites, mergeBoomBudsPage, paintBoomBudsSprites, type BoomBudsPage } from './sprites.ts';
 
 export interface FontGlyph {
   x: number;
@@ -54,8 +54,9 @@ export class Gfx {
 
   /** Everything except the sprite atlas: palette, colour tables, fonts, remaps, screen index. */
   async loadBase(): Promise<void> {
-    const [manifest, pal, lut, rmp, fonts, screenIndex] = await Promise.all([
+    const [manifest, own, pal, lut, rmp, fonts, screenIndex] = await Promise.all([
       loadJson<SpriteManifest>('sprites/sprites.json'),
+      loadJson<BoomBudsPage>('sprites/boombuds.json').catch(() => null),
       loadBinary('palette.bin'),
       loadBinary('lut555.bin'),
       loadBinary('remap.bin'),
@@ -63,8 +64,10 @@ export class Gfx {
       loadJson<ScreenIndex>('screens/index.json'),
     ]);
     addBoomBudsSprites(manifest);
+    this.originalPages = manifest.pages;
+    if (own) mergeBoomBudsPage(manifest, own);
     this.sprites = manifest;
-    this.screenIndex = screenIndex;
+    this.screenIndex = { ...screenIndex, ...(own?.screens ?? {}) };
     this.gamePalette6 = pal;
     this.gamePalette = expandPalette6(pal);
     this.lut555 = lut;
@@ -85,6 +88,9 @@ export class Gfx {
     this.r.setRemapTables(tables);
   }
 
+  /** the original's atlas pages (Boom Buds' own page, when there is one, comes after them) */
+  private originalPages = 0;
+
   /** The sprite atlas pages (the bulk of the data); `progress` receives 0..1. */
   async loadSprites(progress?: (f: number) => void): Promise<void> {
     const n = this.sprites.pages;
@@ -93,7 +99,7 @@ export class Gfx {
     const report = () => progress?.(done.reduce((a, b) => a + b, 0) / Math.max(1, total.reduce((a, b) => a + b, 0)));
     const pages = await Promise.all(
       Array.from({ length: n }, (_, i) =>
-        loadGz(`sprites/atlas${i}.bin.gz`, (got, size) => {
+        loadGz(i < this.originalPages ? `sprites/atlas${i}.bin.gz` : 'sprites/boombuds.bin.gz', (got, size) => {
           done[i] = got;
           total[i] = size;
           report();

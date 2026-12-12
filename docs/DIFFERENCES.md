@@ -4,8 +4,9 @@ Boom Buds rebuilds Atomic Bomberman (Interplay / Hudson Soft, 1997) rule by rule
 of the original (spec), and uses the original's pictures, sounds, music and levels. The game itself — rounds,
 pictures, sprites, fonts, palettes, sounds, music, levels, schemes, rules, timings and the screens between
 rounds (draw, results, victory, Gold Bud roulette) — follows the original pixel for pixel, except for the
-Hockey Rink's ice, which is only for show outside 1997 mode (§0b), and one power-up of Boom Buds' own, the
-Angel, which 1997 mode leaves out (§0c). The menus are new
+Hockey Rink's ice, which is only for show outside 1997 mode (§0b), one power-up of Boom Buds' own, the
+Angel (§0c), and a few more additions of its own: idle animations, poop bombs, Bad Bomber, an arena, HD edges and
+a choice of music and voices (§0d), all of which 1997 mode leaves out. The menus are new
 (§0); the original menus and dialogs are still available and are reproduced pixel for pixel too. This file
 lists every place where Boom Buds differs on purpose, and the original behaviours that cannot be carried
 over to a browser.
@@ -69,7 +70,8 @@ button in the top right corner (or Ctrl+M) ends it. It means:
   the input (VALUELST 452; the computer players are not delayed, spec: extras-levels §8.1). By default
   the ice is only for show: the delay made the arena feel like lag, more so on a TV, whose picture and
   controllers already add their own. In a network game the host's choice holds for everybody;
-* the original's power-ups only: no Angel (§0c).
+* the original's power-ups only: no Angel (§0c);
+* none of §0d's additions, and the intro movie of the CD before the title (§0d).
 
 Each of these can also be kept for good, on its own, under *Keep some of the original's ways* in Options.
 Whatever the mode, the system's mouse cursor shows beside the game picture (in the bars around it), so that
@@ -98,6 +100,40 @@ or the scheme's override): a count n > 0 hides 4n Angels, n < 0 gives 4|n| one-i
 after the original's power-ups, so the original's random draws come first. Lying in the open, an Angel burns
 like any power-up. Picked up, it plays the warp holes' shimmer (`transin`). Network games include it (the host's
 choice holds for everybody); 1997 mode leaves it out, and its rounds are the original's to the last random draw.
+
+## 0d. Boom Buds' other additions
+
+None of these is in 1997 mode, whose rounds stay the original's to the last random draw.
+
+* **Idle animations.** A bomber left standing for 5 s plays one of the original's unused idle animations
+  (ZEN, HEADWIPE, APPLBITE, NUCKBLOW.ANI on the CD, never loaded by the game), in turn, until it moves. They come
+  from the deterministic simulation (no random draw), so network games see them too.
+* **Poop bombs** (Options > Game, on by default): a bomb laid during the Poops or Crack Poops disease is drawn as
+  a poop (original artwork, `tools/brand/sprites/poop.png`). Only the picture changes, and only on the devices
+  that want it.
+* **Bad Bomber** (Rules, off by default; On or Super): a person whose bomber is out of the round rides a hover
+  cart round the arena's edge (left and right, or up and down on the sides) and throws one bomb at a time into
+  the arena (flame 2). With Super, a kill from the cart brings the rider back where the victim stood, with one
+  bomb and flame 1 and 2 s of protection. Computer players and the campaign have no carts; the carts leave when
+  the walls start closing in. The rider is the player's own bomber in its standing pose; the cart is original
+  artwork (`tools/brand/sprites/cart.png`). Fast-forward to the end waits while a cart rides.
+* **The Toy Box**, a twelfth arena of Boom Buds' own (wooden floorboards, toy-block solids, cardboard-box bricks;
+  original artwork, `tools/brand/arena-toybox.ts`). No extras; it plays Green Acres' tune.
+* **HD: smooth edges** (Options > Display, off by default): the picture is enlarged with its edges redrawn at the
+  screen's resolution, by an edge-directed pixel-art scaler (in the manner of xBR) in the last pass of the
+  renderer. Off, the renderer runs exactly as before; the scaler is compiled the first time it is turned on.
+* **Music:** the five tunes that repeat their opening at their end (MENU, NETWORK, PYRAMID, BATTLE, SEWER) loop
+  from the point where the repeat starts, so the opening is not heard twice (`tools/music-loops.ts`,
+  `public/data/audio/loops.json`). *Round music* in Options picks which arena tracks play, in the arenas'
+  order or shuffled.
+* **Sounds & Voices** (Options > Sound): every recording of the CD can be heard, and every voice line and
+  effect of the game turned on or off. The CD has 2,027 recordings; SOUNDLST names 971 of them. The other 1,056
+  (alternate takes, lines the game never used, effects) can be listened to, and the *Extended* set (the default)
+  lets the 304 alternate takes of lines the game does use play too. The original keeps only a few takes of each
+  line at random each time it starts; that stays.
+* **The intro movie of the CD** (`INTRO/BMINTRO`, re-encoded to `public/data/intro/intro.mp4`) plays before the
+  title in 1997 mode only (Options can turn it off). It ends with the original logo, as the CD did. Any key,
+  click, tap or button skips it.
 
 ## 1. Name and branding
 

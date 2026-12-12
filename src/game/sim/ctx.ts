@@ -18,6 +18,8 @@ export interface DrawCmd {
   remap: number;
   /** the player whose bomber this is (-1 for everything else): the modern menus' "you" marker */
   who: number;
+  /** a bomb laid during a Poops disease: its animation state (the renderer may draw a poop instead); -1 otherwise */
+  poop: number;
 }
 
 export const SoundKind = {
@@ -57,13 +59,13 @@ export class FrameCtx {
     this.events.length = 0;
   }
 
-  draw(frame: number, x: number, y: number, remap = 0, who = -1): void {
+  draw(frame: number, x: number, y: number, remap = 0, who = -1, poop = -1): void {
     if (this.draws.length >= 400) return; // the original's display list limit (fatal error 10)
-    this.draws.push({ kind: DrawKind.SPRITE, frame, x, y, remap, who });
+    this.draws.push({ kind: DrawKind.SPRITE, frame, x, y, remap, who, poop });
   }
 
   drawMask(frame: number, x: number, y: number, colour: number): void {
-    this.draws.push({ kind: DrawKind.MASK, frame, x, y, remap: colour, who: -1 });
+    this.draws.push({ kind: DrawKind.MASK, frame, x, y, remap: colour, who: -1, poop: -1 });
   }
 
   /** Draw state `state % nstates` of `seq` (frame only, the ANI per-state offsets are ignored). */

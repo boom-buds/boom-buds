@@ -30,6 +30,8 @@ export interface Rules {
   teamPlay: number;
   winByKills: number;
   goldman: number;
+  /** Bad Bomber: 0 off, 1 on, 2 super (src/game/sim/carts.ts) */
+  badBomber: number;
 }
 
 export function rulesFromSettings(st: Settings): Rules {
@@ -48,6 +50,7 @@ export function rulesFromSettings(st: Settings): Rules {
     teamPlay: st.team_play,
     winByKills: st.team_play ? 0 : st.win_by_kills,
     goldman: st.goldman,
+    badBomber: st.badBomber ?? 0,
   };
 }
 
@@ -66,11 +69,13 @@ export function applyRules(st: Settings, r: Rules): void {
   st.team_play = r.teamPlay;
   st.win_by_kills = r.teamPlay ? 0 : r.winByKills;
   st.goldman = r.goldman;
+  st.badBomber = Math.max(0, Math.min(2, r.badBomber ?? 0));
 }
 
 const PLAYTIMES = [60, 90, 120, 150, 180, 240, 300, 600, 1001];
 const WALLS = ['None', 'A little', 'A lot', 'All the way'];
 const CONVEYOR = ['Slow', 'Medium', 'Fast'];
+const BAD_BOMBER = ['Off', 'On', 'Super'];
 const timeLabel = (t: number) => (t === 1001 ? 'Unlimited' : `${Math.trunc(t / 60)}:${String(t % 60).padStart(2, '0')}`);
 
 /** Display name of a scheme ("Air Chaos! (10)" -> "Air Chaos!", with the player limit apart). */
@@ -123,6 +128,7 @@ export function describeRules(g: Game, rules: Rules, patch: Partial<Rules>): str
     else if (k === 'diseases') parts.push(`Diseases can be destroyed ${onOff(rules.diseases)}`);
     else if (k === 'winByKills' && !keys.includes('teamPlay')) parts.push(`Win the match by kills ${onOff(rules.winByKills)}`);
     else if (k === 'goldman') parts.push(`Gold Bud bonus game ${onOff(rules.goldman)}`);
+    else if (k === 'badBomber') parts.push(`Bad Bomber ${BAD_BOMBER[rules.badBomber] ?? rules.badBomber}`);
   }
   return parts.join(' · ');
 }
@@ -382,6 +388,20 @@ export function RulesPanel(props: { rules: Rules; onChange?: (r: Rules) => void;
       <div class={`setting ${is('scheme') ? 'asked' : ''}`}>
         <label>Scheme {sl.max && <span class="small">· up to {sl.max} players</span>}{tag('scheme')}</label>
         <button class="btn small" disabled={ro} onClick={() => setPickScheme(true)}>{sl.title}</button>
+      </div>
+      <Stepper
+        label="Bad Bomber"
+        value={rules.badBomber ?? 0}
+        asked={is('badBomber')}
+        options={BAD_BOMBER.map((l, i) => ({ value: i, label: l }))}
+        onChange={onChange ? (v) => set({ badBomber: v }) : undefined}
+      />
+      <div class="small muted">
+        {rules.badBomber === 2
+          ? 'Out of a round? Throw bombs from a hover cart round the edge; take out an enemy with one and you are back in.'
+          : rules.badBomber
+            ? 'Out of a round? Come back in a hover cart round the edge and throw bombs in. Not in 1997 mode.'
+            : 'Players who are out of a round could throw bombs in from hover carts round the edge.'}
       </div>
       <Toggle label="Teams (white against red)" value={!!rules.teamPlay} asked={is('teamPlay')} onChange={onChange ? (v) => set({ teamPlay: v ? 1 : 0, winByKills: v ? 0 : rules.winByKills }) : undefined} />
       <details class="more">

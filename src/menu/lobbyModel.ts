@@ -71,7 +71,7 @@ const MAX_LOCAL = 10;
 /** lines the chat keeps, characters per message */
 const CHAT_KEEP = 100;
 const CHAT_CHARS = 200;
-const RULE_KEYS: (keyof Rules)[] = ['level', 'levels', 'listName', 'wins', 'scheme', 'playtime', 'enclosement', 'conveyor', 'randomStart', 'stomped', 'diseases', 'teamPlay', 'winByKills', 'goldman'];
+const RULE_KEYS: (keyof Rules)[] = ['level', 'levels', 'listName', 'wins', 'scheme', 'playtime', 'enclosement', 'conveyor', 'randomStart', 'stomped', 'diseases', 'teamPlay', 'winByKills', 'goldman', 'badBomber'];
 
 /** One line of text, at most CHAT_CHARS characters (never half an emoji). */
 function cleanText(text: string): string {

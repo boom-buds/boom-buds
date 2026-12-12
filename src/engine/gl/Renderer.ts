@@ -135,6 +135,58 @@ void main() {
   outColor = vec4(texture(uColor, t / uSrcSize).rgb, 1.0);
 }`;
 
+/**
+ * Options > HD: the game's picture enlarged with its edges redrawn at the screen's resolution (an edge-directed
+ * pixel-art scaler in the manner of xBR, level 1): where two neighbours of a pixel along a diagonal are alike and the
+ * pixel itself is not (by a clear step: textures' speckles are left alone), the corner between them is cut along that
+ * diagonal, with one screen pixel of anti-aliasing.
+ * Each pixel of the screen looks at the corner of its game pixel it lies in, 13 reads. Only this program changes:
+ * with HD off, endFrame runs PRESENT_FS as before.
+ */
+const HD_FS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uColor;
+uniform vec2 uSrcSize;
+uniform vec4 uViewport;
+uniform float uScale;
+uniform vec4 uBorder;
+out vec4 outColor;
+ivec2 E; ivec2 dir; int H;
+vec3 at(int ox, int oy) {
+  ivec2 p = clamp(E + ivec2(ox * dir.x, oy * dir.y), ivec2(0), ivec2(uSrcSize) - 1);
+  return texelFetch(uColor, ivec2(p.x, H - 1 - p.y), 0).rgb;
+}
+float df(vec3 a, vec3 b) {
+  vec3 d = a - b;
+  return 48.0 * abs(dot(d, vec3(0.299, 0.587, 0.114))) + 7.0 * abs(dot(d, vec3(-0.169, -0.331, 0.5)))
+    + 6.0 * abs(dot(d, vec3(0.5, -0.419, -0.081)));
+}
+void main() {
+  vec2 rel = gl_FragCoord.xy - uViewport.xy;
+  if (rel.x < 0.0 || rel.y < 0.0 || rel.x >= uViewport.z || rel.y >= uViewport.w) { outColor = uBorder; return; }
+  vec2 src = vec2(rel.x, uViewport.w - rel.y) / uScale; // top-down
+  H = int(uSrcSize.y);
+  E = ivec2(floor(src));
+  vec2 fp = fract(src);
+  dir = ivec2(fp.x >= 0.5 ? 1 : -1, fp.y >= 0.5 ? 1 : -1);
+  // the corner this point is nearest, turned to be the bottom right one: B above E, D left, F right, H below, I diagonal
+  vec2 pos = vec2(dir.x > 0 ? fp.x : 1.0 - fp.x, dir.y > 0 ? fp.y : 1.0 - fp.y);
+  vec3 e = at(0, 0), b = at(0, -1), c = at(1, -1), d = at(-1, 0), f = at(1, 0);
+  vec3 g = at(-1, 1), h = at(0, 1), i = at(1, 1);
+  vec3 f4 = at(2, 0), i4 = at(2, 1), h5 = at(0, 2), i5 = at(1, 2);
+  float across = df(e, c) + df(e, g) + df(i, f4) + df(i, h5) + 4.0 * df(h, f);
+  float along = df(h, d) + df(h, i5) + df(f, i4) + df(f, b) + 4.0 * df(e, i);
+  vec3 col = e;
+  // only outlines: the speckles of grass and stone (small differences) stay as drawn
+  vec3 n = df(e, f) <= df(e, h) ? f : h;
+  if (across < along && df(e, n) > 9.0) {
+    float w = 0.75 / uScale;
+    col = mix(e, n, smoothstep(1.5 - w, 1.5 + w, pos.x + pos.y));
+  }
+  outColor = vec4(col, 1.0);
+}`;
+
 function compile(gl: WebGL2RenderingContext, type: number, src: string): WebGLShader {
   const sh = gl.createShader(type)!;
   gl.shaderSource(sh, src);
@@ -181,6 +233,10 @@ export class Renderer {
   /** Placement of the 640x480 image inside the canvas, CSS pixels (for input mapping). */
   viewport = { x: 0, y: 0, w: SCREEN_W, h: SCREEN_H, scale: 1 };
   sharp = true;
+  /** Options > HD: edges redrawn at the screen's resolution (HD_FS, compiled the first time it is wanted) */
+  hd = false;
+  private hdProg: WebGLProgram | null = null;
+  private hdLocs: Record<string, WebGLUniformLocation | null> = {};
   drawCalls = 0;
   /** Clip rectangle (x0,y0,x1,y1) in screen pixels, applied with scissor. */
   private clip: [number, number, number, number] | null = null;
@@ -498,10 +554,11 @@ export class Renderer {
     // then enlarged onto the screen
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
-    gl.useProgram(this.presentProg);
+    const hd = this.hd && this.hdProgram();
+    gl.useProgram(hd || this.presentProg);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.colorTex);
-    const L = this.presentLocs;
+    const L = hd ? this.hdLocs : this.presentLocs;
     gl.uniform1i(L.uColor, 0);
     gl.uniform2f(L.uSrcSize, SCREEN_W, SCREEN_H);
     const v = this.viewportPx;
@@ -510,10 +567,31 @@ export class Renderer {
     gl.uniform1f(L.uScale, v.scale);
     gl.uniform4f(L.uBorder, 0, 0, 0, 1);
     const integral = Math.abs(v.scale - Math.round(v.scale)) < 1e-6;
-    gl.uniform1i(L.uSharp, this.sharp && !integral ? 1 : 0);
+    if (!hd) gl.uniform1i(L.uSharp, this.sharp && !integral ? 1 : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
     this.drawCalls += 2;
+  }
+
+  /** HD_FS, linked the first time HD is on (null if this device cannot compile it: then the picture stays as it is) */
+  private hdProgram(): WebGLProgram | null {
+    if (this.hdProg) return this.hdProg;
+    try {
+      this.hdProg = link(this.gl, PRESENT_VS, HD_FS);
+    } catch (e) {
+      console.warn(e);
+      this.hd = false;
+      return null;
+    }
+    for (const n of ['uColor', 'uSrcSize', 'uViewport', 'uScale', 'uBorder']) this.hdLocs[n] = this.gl.getUniformLocation(this.hdProg, n);
+    return this.hdProg;
+  }
+
+  /** Turn HD on or off (Options > HD): the next frame is presented again */
+  setHd(on: boolean): void {
+    if (this.hd === on) return;
+    this.hd = on;
+    this.needsPresent = true;
   }
 
   /**

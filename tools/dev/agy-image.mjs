@@ -1,4 +1,4 @@
-// Dev utility: generate one picture with the Antigravity CLI (agy, Google Nano Banana 2), the same way as
+// Dev utility: generate one picture with the Antigravity CLI (agy, Google Nano Banana 3), the same way as
 // the Comic-Generator project's agy backend (proxy for Google's location gate, sandboxed CLI, output found
 // in the conversation's brain directory). Used to draft menu artwork.
 //   node tools/dev/agy-image.mjs <out.png> <aspect 16:9|1:1|4:3|3:2|...> "<prompt>" [reference images (max 3)]
@@ -31,7 +31,7 @@ const slashed = (p) => resolve(p).split('\\').join('/');
 const refClause = refs.length ? ` and ImagePaths: [${refs.map((p) => `"${slashed(p)}"`).join(', ')}]` : '';
 const instruction = `Use your generate_image tool exactly once, passing AspectRatio: "${aspect}"${refClause}: ${prompt} Then reply with the file name only. Do not run any shell command and do not edit any file on disk.`;
 const t0 = Date.now();
-const child = spawn(bin, ['-p', instruction, '--output-format', 'json', '--model', process.env.AGY_DRIVER_MODEL || 'gemini-3.8-flash-low', '--print-timeout', '10m', '--disable-slash-commands', '--sandbox'], { windowsHide: true, env });
+const child = spawn(bin, ['-p', instruction, '--output-format', 'json', '--model', process.env.AGY_DRIVER_MODEL || 'gemini-4-carbon-low', '--print-timeout', '10m', '--disable-slash-commands', '--sandbox'], { windowsHide: true, env });
 let stdout = '';
 let stderr = '';
 child.stdout.on('data', (d) => (stdout += d));

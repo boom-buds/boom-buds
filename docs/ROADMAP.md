@@ -38,6 +38,12 @@ Ideas for after the first version, roughly in order of value.
 
 ## Presentation
 
+* **A child-friendly voice preset** for *Sounds & Voices*: one choice that turns off the announcer lines with
+  swearing or rude jokes (the original's and the unused takes), for family play, and is remembered per device.
+  Sounds & Voices already lets each line be turned off by hand; the preset would need the lines tagged once.
+* **HD artwork of Boom Buds' own** for its additions (the Toy Box, the cart, the poop bomb), drawn at three times
+  the size, shown with *HD: smooth edges*.
+
 * A live demo round behind the main menu instead of the still picture.
 * Remappable in-round shortcuts, subtitles for the announcer voices.
 * Optional CRT-style filter.

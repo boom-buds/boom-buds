@@ -3,6 +3,13 @@
 // SOUNDLST.RES (music 1100+n) and EXTRA<n>.RES (arrows, warps, conveyors, trampolines).
 
 export const LEVEL_COUNT = 11;
+/** Boom Buds' own arena after the original's: the Toy Box (field by tools/brand/arena-toybox.ts, tiles in Boom Buds'
+ * sprite page). Not in 1997 mode. Its name is message 161 (added at load, src/app/App.ts), its track TOY_BOX_TRACK. */
+export const TOY_BOX = 11;
+export const TOY_BOX_NAME = 'The Toy Box';
+export const TOY_BOX_TRACK = 1100;
+/** every arena, Boom Buds' own included */
+export const ALL_ARENAS = 12;
 
 /**
  * The arenas with something special about them: ice (sliding), bricks that grow back, or extras (arrows, warp
@@ -37,9 +44,9 @@ export function levelInfo(n: number, values: Record<string, number[]>, messages:
     field: `FIELD${n}`,
     tileSeq: (kind) => `tile ${n} ${kind}`,
     brickSeq: `flame brick ${n}`,
-    musicId: 1100 + n,
+    musicId: n === TOY_BOX ? TOY_BOX_TRACK : 1100 + n,
     iceDelayMs: v(450 + n),
     regenSeconds: v(340 + n),
-    randomEligible: v(1150 + n) !== 0,
+    randomEligible: n < LEVEL_COUNT && v(1150 + n) !== 0,
   };
 }

@@ -33,10 +33,12 @@ import { RollbackSession } from '../net/rollback.ts';
 import { cloneState } from '../game/sim/clone.ts';
 import { encodeInputMsg } from '../net/mesh.ts';
 import { MenuBox } from '../ui/dialogs.ts';
-import { fastForward, originalMenus } from '../app/modes.ts';
+import { fastForward, originalMenus, mode1997 } from '../app/modes.ts';
 import { playersAliveCount } from '../game/sim/players.ts';
 import { timeRemainingS } from '../game/sim/enclosure.ts';
 import { Pacer } from '../app/pacing.ts';
+import { roundMusic } from '../app/music.ts';
+import { cartsRiding } from '../game/sim/carts.ts';
 
 const STEP_MS = 1000 / 60;
 /** at most this many simulation steps per display frame (a stalled tab must not fast-forward) */
@@ -177,8 +179,9 @@ export class MatchRunner {
     await this.gr.prepareLevel(this.s.opts.level);
     g.ui.gamePalette();
     this.presenter.reset();
-    if (g.settings.disable_game_music) g.app.audio.stopMusic();
-    else g.app.audio.playMusic(g.app.audio.hasSound(1100 + this.s.opts.level) ? 1100 + this.s.opts.level : 1120);
+    const tune = roundMusic(g.settings, this.s.opts.level, () => g.app.audio.rand(), (id) => g.app.audio.hasSound(id));
+    if (tune < 0) g.app.audio.stopMusic();
+    else g.app.audio.playMusic(tune);
     this.acc = 0;
     this.pacer.restart();
     this.gr.between = null;
@@ -201,6 +204,8 @@ export class MatchRunner {
     this.gr.hud = modern ? { names: sess.slots.map((sl, i) => hudName(sl.type === INPUT_AI ? 'CPU' : sl.name, i)) } : null;
     const mine = sess.slots.flatMap((sl, i) => (sl.type !== INPUT_OFF && sl.type !== INPUT_AI && sess.isLocalHuman(i) ? [i] : []));
     this.gr.you = modern && mine.length === 1 ? { slot: mine[0], until: performance.now() + 3000 } : null;
+    // poops for the bombs laid during a Poops disease (this device's choice: only the picture changes)
+    this.gr.poopBombs = !mode1997() && !!g.settings.poopBombs;
     g.app.input.clearLatched();
     // (a button still down from the screen before is no press: a bomb, or the pause, at the first tick; 1997 mode
     // keeps the original, whose joysticks counted a held button at once)
@@ -1027,6 +1032,8 @@ export class MatchRunner {
       people++;
       if (this.s.players[i].alive) return false;
     }
+    // a person still throwing bombs from a Bad Bomber cart is playing too
+    if (cartsRiding(this.s)) return false;
     return people > 0 && this.s.players.some((p, i) => p.alive && sess.slots[i].type === INPUT_AI);
   }
 

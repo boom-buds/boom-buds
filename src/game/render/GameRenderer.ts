@@ -83,6 +83,9 @@ export class GameRenderer {
    * as at the last tick. Null: the picture is the last tick, as the original drew it (every 60 Hz screen).
    */
   between: { alpha: number; prev: Float64Array } | null = null;
+  /** Options > Poop bombs: a bomb laid during a Poops disease is drawn as a poop (Boom Buds' 'bomb poop' sprites) */
+  poopBombs = false;
+  private poopSeq = -1;
 
   /** A new round: no bomber is being eased. */
   easeReset(): void {
@@ -97,6 +100,7 @@ export class GameRenderer {
     this.numericSeq = gfx.seq('numeric font');
     this.infinitySeq = gfx.seq('infinity');
     this.xxxFrame = gfx.sprites.seqs['xxx'][0][0][0];
+    this.poopSeq = gfx.hasSeq('bomb poop') ? gfx.seq('bomb poop') : -1;
   }
 
   async prepareLevel(level: number): Promise<void> {
@@ -174,6 +178,11 @@ export class GameRenderer {
       if (d.remap === 0) continue;
       if (d.who === you && you >= 0) for (const [ox, oy] of AROUND) g.drawFrameMask(d.frame, d.x + ox, d.y + oy, glow);
       const o = d.who >= 0 ? off[d.who] : null;
+      if (d.poop >= 0 && this.poopBombs && this.poopSeq >= 0) {
+        const states = g.seqList[this.poopSeq];
+        g.drawFrame(states[d.poop % states.length][0][0], d.x, d.y, 0);
+        continue;
+      }
       g.drawFrame(d.frame, d.x + (o?.[0] ?? 0), d.y + (o?.[1] ?? 0), d.remap);
     }
     if (you >= 0 && s.players[you].alive) this.drawYou(s.players[you].x + (off[you]?.[0] ?? 0), s.players[you].y + (off[you]?.[1] ?? 0), now);

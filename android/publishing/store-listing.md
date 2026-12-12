@@ -33,7 +33,7 @@ PLAY WITH FRIENDS ANYWHERE
 Network games need no account and no setup: games on your home network show up by themselves, and friends elsewhere join with a six-character room code, from their TV or from a web browser on a computer or phone. Chat in the lobby, agree on the rules, and play at full speed.
 
 EVERY RULE OF THE ORIGINAL
-Kick, punch and grab bombs, trigger and jelly bombs, diseases, the walls closing in at the end of a round, teams, schemes and the Gold Bud roulette. Plus one power-up of its own: the Angel, 15 seconds safe from the flames (1997 mode plays without it).
+Kick, punch and grab bombs, trigger and jelly bombs, diseases, the walls closing in at the end of a round, teams, schemes and the Gold Bud roulette. Plus some of its own: the Angel, 15 seconds safe from the flames; a twelfth arena, the Toy Box; Bad Bomber, where the players out of a round ride carts round the arena and throw bombs in; smooth HD edges; and every voice recording of the CD to listen to and choose from (1997 mode plays without them).
 
 MADE FOR THE TV
 Sharp pixels at 4K, quick sound effects, menus you drive with the remote or a gamepad, and every controller drawn with its buttons marked, so nobody has to guess what LB means. No accounts, no ads, no in-app purchases.

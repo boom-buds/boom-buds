@@ -44,6 +44,22 @@ which `src/engine/sprites.ts` adds to the sprite atlas at load time (no new extr
 py -I tools/brand/angel_power.py public/data tools/brand/POWER_ANGEL.png src/engine/angelTile.ts
 ```
 
+## Boom Buds' own sprite page and arena
+
+Original artwork made for Boom Buds' additions (docs/DIFFERENCES.md §0d) lives in `tools/brand/sprites/` as RGBA
+pictures: the poop bomb, Bad Bomber's hover cart, and the Toy Box's walls, floor, toy block and cardboard box.
+Some were drafted with Antigravity (`tools/dev/agy-image.mjs`) on a magenta background, keyed out with
+`node tools/brand/key-out.ts in.png out.png [size] [key]`.
+
+- `node tools/brand/boombuds-sprites.ts` turns them into the game palette (through `public/data/lut555.bin`) and
+  packs them into a page of their own: `public/data/sprites/boombuds.bin.gz` and `boombuds.json` (frames,
+  sequences and Boom Buds' own screens), which `src/engine/sprites.ts` adds after the original's pages at load
+  time. The Toy Box's tiles are `tile 11 solid / brick / blank`, its bricks' crumbling `flame brick 11`
+  (the box torn apart, drawn by the script).
+- `node tools/brand/arena-toybox.ts` builds the Toy Box's field, `public/data/screens/FIELD11.*`, laid out
+  like the original's fields (cells from (20, 68) to (620, 464), the box of the scores at the top). Run it before
+  `boombuds-sprites.ts`, which lists the screen.
+
 ## Notes
 
 - File numbering: the brick wall picture is **GLUE2.PCX** and the "A.B." tile pattern is

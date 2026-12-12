@@ -26,7 +26,8 @@ export function addBoomBudsSprites(m: SpriteManifest): void {
 
 /** Write Boom Buds' pixels into the atlas pages (palette indices, 0 = transparent). */
 export function paintBoomBudsSprites(m: SpriteManifest, pages: Uint8Array[]): void {
-  const { page, x, y } = angelPlace(m);
+  // where addBoomBudsSprites put it (Boom Buds' own page may have come after it since)
+  const [page, x, y] = m.frames[m.seqs[ANGEL_SEQ][0][0][0]];
   const data = pages[page];
   if (!data) return;
   const n = m.pageSize;
@@ -34,4 +35,30 @@ export function paintBoomBudsSprites(m: SpriteManifest, pages: Uint8Array[]): vo
     const row = ANGEL_TILE[r];
     for (let c = 0; c < ANGEL_TILE_W; c++) data[(y + r) * n + x + c] = parseInt(row.substr(c * 2, 2), 16);
   }
+}
+
+/** Boom Buds' own page of sprites (tools/brand/boombuds-sprites.ts): frames [page 0, x, y, w, h, hotX, hotY], sequences. */
+export interface BoomBudsPage {
+  frames: number[][];
+  seqs: Record<string, [number, number, number][][]>;
+  /** Boom Buds' own screens in public/data/screens (the Toy Box's field), added to the original's index */
+  screens?: Record<string, { w: number; h: number; ownPalette: boolean }>;
+}
+
+/**
+ * Put Boom Buds' own page after the original's pages: its frames after the original's frames, its sequences after
+ * the original's sequences (every original number stays).
+ */
+export function mergeBoomBudsPage(m: SpriteManifest, own: BoomBudsPage): void {
+  const page = m.pages;
+  const base = m.frames.length;
+  for (const f of own.frames) {
+    m.frames.push([page, f[1], f[2], f[3], f[4], f[5], f[6]]);
+    m.frameNames.push('BOOMBUDS:' + (m.frames.length - 1));
+  }
+  for (const [name, states] of Object.entries(own.seqs)) {
+    if (m.seqs[name]) continue;
+    m.seqs[name] = states.map((st) => st.map(([f, dx, dy]) => [base + f, dx, dy] as [number, number, number]));
+  }
+  m.pages++;
 }

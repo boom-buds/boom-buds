@@ -19,6 +19,7 @@ import { mapUpdate, timeRemainingS } from './enclosure.ts';
 import type { Scheme, ExtraDef } from '../../engine/assets.ts';
 import type { CampaignStage } from './types.ts';
 import { newAlien, MAX_ALIENS, campaignStageSetup, campaignUpdate } from './campaign.ts';
+import { newCart, cartsRoundStart, cartsUpdate } from './carts.ts';
 
 export const TICK_DT = [17, 16, 17];
 
@@ -55,6 +56,10 @@ export interface MatchConfig {
   campaign?: CampaignStage;
   /** 1: Boom Buds' Angel power-up is in the game (not in 1997 mode; absent = 0, the original's rules) */
   angel?: number;
+  /** 1: the idle animations (not in 1997 mode) */
+  idles?: number;
+  /** Bad Bomber: 0 off, 1 on, 2 super (carts.ts) */
+  badBomber?: number;
 }
 
 export function flattenValues(values: Record<string, number[]>): number[] {
@@ -95,6 +100,8 @@ export function createGame(cfg: MatchConfig): GameState {
     values,
     forbidden,
     angel: cfg.angel ? 1 : 0,
+    idles: cfg.idles ? 1 : 0,
+    badBomber: cfg.campaign ? 0 : cfg.badBomber ?? 0,
   };
   const s: GameState = {
     tick: 0,
@@ -108,7 +115,7 @@ export function createGame(cfg: MatchConfig): GameState {
     opts,
     map: new Array(W * H).fill(0),
     tiles: new Array(W * H).fill(0),
-    flames: Array.from({ length: W * H }, () => ({ state: 0, type: 0, frame: 0, acc: 0, colour: 0, owner: 0, age: 0 })),
+    flames: Array.from({ length: W * H }, () => ({ state: 0, type: 0, frame: 0, acc: 0, colour: 0, owner: 0, age: 0, cart: 0 })),
     powers: Array.from({ length: W * H }, () => ({ state: 0, type: 0, frame: 0, revealedAt: 0, vis: 0 })),
     bombs: Array.from({ length: MAX_BOMBS }, () => newBomb()),
     explodeList: [],
@@ -149,6 +156,7 @@ export function createGame(cfg: MatchConfig): GameState {
     numToWin: cfg.numToWin,
     stats: { bricks: 0, bombsDropped: 0 },
     aliens: Array.from({ length: MAX_ALIENS }, () => newAlien()),
+    carts: Array.from({ length: MAX_PLAYERS }, () => newCart()),
     camp: { stage: cfg.campaign ?? { rovers: 0, roverSpeed: 0, ghosts: 0, ghostSpeed: 0, ais: 0 }, status: 0, retry: 0, clearMs: 0, aliensActive: 0 },
   };
   if (cfg.campaign) s.pl.campaign = 1;
@@ -205,6 +213,7 @@ export function roundStart(s: GameState, scheme: Scheme, extras: Record<string, 
   s.explodeList.length = 0;
   for (const f of s.flames) f.state = 0;
   playersRoundStart(s);
+  cartsRoundStart(s);
   powerPlaceLevel(s);
   extrasLevelLoad(s, extras[String(level)]);
   if (s.pl.campaign) campaignStageSetup(s);
@@ -240,6 +249,7 @@ export function step(s: GameState, ctx: FrameCtx, inputs: Uint8Array): void {
   flamesUpdate(s, ctx);
   mapUpdate(s, ctx);
   playersUpdate(s, ctx, inputs);
+  cartsUpdate(s, ctx, inputs);
   if (s.pl.campaign) campaignUpdate(s, ctx);
   bombsUpdate(s, ctx, true);
   // HURRY
