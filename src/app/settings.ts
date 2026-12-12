@@ -38,8 +38,6 @@ export interface Settings {
   sfxVolume: number;
   musicVolume: number;
   integerScale: number;
-  /** Options > HD: the picture's edges redrawn at the screen's resolution (Renderer HD_FS); not in 1997 mode */
-  hd: number;
   aiLevel: number;
   touchLayout: number;
   /** control sets (src/app/controls.ts) */
@@ -137,7 +135,6 @@ export function defaultSettings(): Settings {
     sfxVolume: 0.8,
     musicVolume: 0.6,
     integerScale: 0,
-    hd: 0,
     aiLevel: 0,
     touchLayout: 0,
     controls: defaultControlPrefs(),
@@ -150,7 +147,7 @@ export function defaultSettings(): Settings {
     roundTracks: [1100, 1101, 1102, 1103, 1104, 1105, 1106, 1107, 1108, 1109, 1110],
     trackShuffle: 0,
     soundSet: 1,
-    poopBombs: 1,
+    poopBombs: 0,
     badBomber: 0,
     soundTicks: {},
     diagnostics: 0,

@@ -63,12 +63,6 @@ export function Options(): JSX.Element {
           <h2>Display</h2>
           <Toggle label="Sharp pixels only (whole-number scaling)" hint="smaller picture, no blending between pixels" value={!!st.integerScale} onChange={(v) => change(() => { st.integerScale = v ? 1 : 0; app.layout(); })} />
           <Toggle
-            label="HD: smooth edges"
-            hint="the game's outlines redrawn at your screen's resolution, without blur (a little more work for the graphics chip)"
-            value={!!st.hd}
-            onChange={(v) => change(() => { st.hd = v ? 1 : 0; app.layout(); })}
-          />
-          <Toggle
             label="Frame rate and input delay"
             hint="how long a press takes to reach a drawn frame here: compare one screen with another"
             value={!!st.diagnostics}

@@ -395,14 +395,14 @@ export function RulesPanel(props: { rules: Rules; onChange?: (r: Rules) => void;
         asked={is('badBomber')}
         options={BAD_BOMBER.map((l, i) => ({ value: i, label: l }))}
         onChange={onChange ? (v) => set({ badBomber: v }) : undefined}
+        hint={
+          rules.badBomber === 2
+            ? 'Out of a round? Throw bombs from a hover cart round the edge; take out an enemy with one and you are back in.'
+            : rules.badBomber
+              ? 'Out of a round? Come back in a hover cart round the edge and throw bombs in. Not in 1997 mode.'
+              : 'Players who are out of a round could throw bombs in from hover carts round the edge.'
+        }
       />
-      <div class="small muted">
-        {rules.badBomber === 2
-          ? 'Out of a round? Throw bombs from a hover cart round the edge; take out an enemy with one and you are back in.'
-          : rules.badBomber
-            ? 'Out of a round? Come back in a hover cart round the edge and throw bombs in. Not in 1997 mode.'
-            : 'Players who are out of a round could throw bombs in from hover carts round the edge.'}
-      </div>
       <Toggle label="Teams (white against red)" value={!!rules.teamPlay} asked={is('teamPlay')} onChange={onChange ? (v) => set({ teamPlay: v ? 1 : 0, winByKills: v ? 0 : rules.winByKills }) : undefined} />
       <details class="more">
         <summary tabIndex={0}>More rules</summary>
