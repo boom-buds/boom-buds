@@ -1,1 +1,1 @@
-HD artwork (Options > Display): every arena is now remastered in HD, its tiles and its whole background, alongside the bombers, bombs, flames and power-ups. The bomber's other moves come next.
+HD artwork (Options > Display): the bombers' actions and the first of their deaths are now remastered in HD, after every arena last time. More deaths, the idle animations and the rest come next.

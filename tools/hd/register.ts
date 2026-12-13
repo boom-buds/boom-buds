@@ -45,6 +45,11 @@ const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 /** the dithering's spread (0..255) */
 const DITHER = 20;
 
+/** how magenta a colour is (red and blue over green, 0..255) */
+const magenta = (r: number, g: number, b: number) => Math.min(r, b) - g;
+/** a generated pixel this magenta, where the original's is not half as much, is the key left between particles */
+const STRAY = 48;
+
 // ---------------------------------------------------------------------------------------------- palette
 
 /** RGB555 -> nearest index among `allowed` (weighted distance, as the eye sees). */
@@ -216,7 +221,11 @@ function sheet(j: Job, take: string): void {
       const o = y * fw + x;
       const k = at(x, y, best.dx, best.dy);
       const ga = k >= 0 ? img.rgba[k * 4 + 3] : 0;
-      if (grown[o] && ga >= 128) hd.set(img.rgba.subarray(k * 4, k * 4 + 3), o * 4), (hd[o * 4 + 3] = 255);
+      // a speck of the key colour left between particles (dust, sparks) where the original has no such colour
+      const v1 = f.px[((y / S) | 0) * f.w + ((x / S) | 0)];
+      const stray = ga >= 128 && magenta(img.rgba[k * 4], img.rgba[k * 4 + 1], img.rgba[k * 4 + 2]) > STRAY &&
+        (!v1 || magenta(pal[v1 * 3], pal[v1 * 3 + 1], pal[v1 * 3 + 2]) < STRAY / 2);
+      if (grown[o] && ga >= 128 && !stray) hd.set(img.rgba.subarray(k * 4, k * 4 + 3), o * 4), (hd[o * 4 + 3] = 255);
       else if (om[o]) hd.set(smooth.rgba.subarray(o * 4, o * 4 + 3), o * 4), (hd[o * 4 + 3] = 255);
     }
     // the colours, shrunk back to 1x, against the original's
