@@ -61,8 +61,8 @@ export interface MatchParams {
   angel: number;
   /** 1: the idle animations of the CD that the original never used (0 in 1997 mode) */
   idles?: number;
-  /** Bad Bomber: 0 off, 1 on (people out of a round throw bombs from carts), 2 super (a cart kill brings them back) */
-  badBomber?: number;
+  /** Revenge Carts: 0 off, 1 throw bombs (people out of a round throw bombs from carts), 2 throw & return (a cart kill brings them back) */
+  revengeCarts?: number;
   goldWinner: number;
   goldPrize: number;
   seed: number;
@@ -84,7 +84,7 @@ export function buildParams(g: Game, level: number): MatchParams {
   const ui = g.ui;
   const local = session.netMode === 0;
   // a random choice among special arenas or among a list: the match picks a random arena from those
-  const levels = level === -2 ? specialLevels(g.app.text.values, g.app.text.extras) : level === -3 ? cleanLevels(st.levelList) : [];
+  const levels = level === -2 ? specialLevels(g.app.text.values, g.app.text.extras, boomBudsPowerups()) : level === -3 ? cleanLevels(st.levelList) : [];
   return {
     scheme: st.schemefilename,
     level: level < -1 ? -1 : level,
@@ -103,7 +103,7 @@ export function buildParams(g: Game, level: number): MatchParams {
     ice: originalIce(st) ? 1 : 0,
     angel: boomBudsPowerups() ? 1 : 0,
     idles: boomBudsPowerups() ? 1 : 0,
-    badBomber: boomBudsPowerups() ? st.badBomber ?? 0 : 0,
+    revengeCarts: boomBudsPowerups() ? st.revengeCarts ?? 0 : 0,
     goldWinner: local && st.goldman && !session.attract ? session.goldPlayer : -1,
     goldPrize: session.rouletteResult,
     seed: ((Date.now() & 0x7fffffff) ^ (ui.rand() << 15) ^ ui.rand()) >>> 0,
@@ -149,7 +149,7 @@ function configFromParams(g: Game, p: MatchParams): MatchConfig {
     seed: p.seed,
     angel: p.angel ? 1 : 0,
     idles: p.idles ? 1 : 0,
-    badBomber: Math.max(0, Math.min(2, p.badBomber ?? 0)),
+    revengeCarts: Math.max(0, Math.min(2, p.revengeCarts ?? 0)),
   };
 }
 

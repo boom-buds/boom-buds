@@ -21,6 +21,7 @@ import { createGame, roundStart, step, type MatchConfig } from '../game/sim/sim.
 import { BombState, BombType, type GameState } from '../game/sim/types.ts';
 import { GameRenderer } from '../game/render/GameRenderer.ts';
 import { AudioPresenter } from '../game/audioPresenter.ts';
+import { Rumble } from '../app/rumble.ts';
 import { IN_UP, IN_RIGHT, IN_DOWN, IN_LEFT, IN_ACT1, IN_ACT2, HeldButtons, connectedPads, padBits, padButtonMask } from '../engine/input.ts';
 import { AI_DEFAULT, INPUT_AI, INPUT_JOY, INPUT_KEY, INPUT_OFF, cleanSlots } from '../app/session.ts';
 import { gnwCode, K, PadKeys } from '../ui/menuInput.ts';
@@ -68,6 +69,8 @@ export class MatchRunner {
   readonly ctx: FrameCtx;
   readonly gr: GameRenderer;
   readonly presenter: AudioPresenter;
+  /** controller vibration for this device's players (src/app/rumble.ts) */
+  readonly rumble = new Rumble();
   readonly scheme: Scheme;
   private ais: (AiPlayer | null)[] = [];
   private aiLevels: number[] = [];
@@ -194,6 +197,8 @@ export class MatchRunner {
     this.remotes = [];
     // this machine's players' control sets, found once for the round (sampled every tick)
     this.sets = sess.slots.map((sl, i) => (sl.ctl && sess.isLocalHuman(i) ? findSet(g.settings.controls, sl.ctl) : null));
+    this.rumble.reset();
+    this.rumble.feel = this.sets.map((set) => (set?.kind === 'pad' ? () => padOfSet(set) : set?.kind === 'touch' ? 'touch' : null));
     // the on-screen controls also play KEY 0 (as in the original menus on a phone) unless a player has them as
     // their own: one player's layout, or a side bar each (the original menus too, where Game.prepareTouch does not run)
     const touch = this.sets.filter((s) => s?.kind === 'touch');
@@ -304,6 +309,10 @@ export class MatchRunner {
     this.presenter.muted = replay;
     step(this.s, this.ctx, inputs);
     this.presenter.frame(this.ctx, this.s.frameCounter, this.s.refFrame);
+    if (!replay) {
+      this.rumble.enabled = !!this.g.settings.rumble;
+      this.rumble.frame(this.s, this.ctx);
+    }
     this.presenter.muted = false;
     this.dirty = true;
   }
@@ -1032,7 +1041,7 @@ export class MatchRunner {
       people++;
       if (this.s.players[i].alive) return false;
     }
-    // a person still throwing bombs from a Bad Bomber cart is playing too
+    // a person still throwing bombs from a Revenge Carts cart is playing too
     if (cartsRiding(this.s)) return false;
     return people > 0 && this.s.players.some((p, i) => p.alive && sess.slots[i].type === INPUT_AI);
   }

@@ -47,15 +47,20 @@ py -I tools/brand/angel_power.py public/data tools/brand/POWER_ANGEL.png src/eng
 ## Boom Buds' own sprite page and arena
 
 Original artwork made for Boom Buds' additions (docs/DIFFERENCES.md §0d) lives in `tools/brand/sprites/` as RGBA
-pictures: the poop bomb, Bad Bomber's hover cart, and the Toy Box's walls, floor, toy block and cardboard box.
-Some were drafted with Antigravity (`tools/dev/agy-image.mjs`) on a magenta background, keyed out with
-`node tools/brand/key-out.ts in.png out.png [size] [key]`.
+pictures: the poop bomb, Revenge Carts' hover cart, the Toy Box's walls, floor, toy block and cardboard box, and its
+wind-up car (side, front and back). Some were drafted with Antigravity (`tools/dev/agy-image.mjs`) on a magenta
+background, keyed out with `node tools/brand/key-out.ts in.png out.png [size] [key]`, or, for a picture with several
+objects (the car's three views, made together so that they match), cut apart with
+`node tools/brand/cutout.ts <generated> <name1.png> <name2.png>...` (left to right; `tools/lib/cutout.ts`).
 
 - `node tools/brand/boombuds-sprites.ts` turns them into the game palette (through `public/data/lut555.bin`) and
   packs them into a page of their own: `public/data/sprites/boombuds.bin.gz` and `boombuds.json` (frames,
   sequences and Boom Buds' own screens), which `src/engine/sprites.ts` adds after the original's pages at load
   time. The Toy Box's tiles are `tile 11 solid / brick / blank`, its bricks' crumbling `flame brick 11`
-  (the box torn apart, drawn by the script).
+  (the box torn apart, drawn by the script); the car's are `toy car right / left / front / back` and the same
+  with ` over` (upside down, when it tips over).
+- `node tools/brand/sounds.ts` makes Boom Buds' own sound effects from formulas (the toy car's ratchet, crash and
+  bump), `public/data/audio/boombuds/*.ogg`, played by the ids in `src/engine/audio.ts` OWN_SOUNDS.
 - `node tools/brand/arena-toybox.ts` builds the Toy Box's field, `public/data/screens/FIELD11.*`, laid out
   like the original's fields (cells from (20, 68) to (620, 464), the box of the scores at the top). Run it before
   `boombuds-sprites.ts`, which lists the screen.

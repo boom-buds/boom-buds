@@ -13,14 +13,16 @@ export const ALL_ARENAS = 12;
 
 /**
  * The arenas with something special about them: ice (sliding), bricks that grow back, or extras (arrows, warp
- * holes, conveyor belts, trampolines). "Random special arena" picks among them.
+ * holes, conveyor belts, trampolines), and the Toy Box with its wind-up car (not in 1997 mode: `own` false).
+ * "Random special arena" picks among them.
  */
-export function specialLevels(values: Record<string, number[]>, extras: Record<string, unknown[]>): number[] {
+export function specialLevels(values: Record<string, number[]>, extras: Record<string, unknown[]>, own = true): number[] {
   const out: number[] = [];
   for (let n = 0; n < LEVEL_COUNT; n++) {
     const v = (id: number) => values[id]?.[0] ?? 0;
     if (v(450 + n) > 0 || v(340 + n) > 0 || (extras[String(n)]?.length ?? 0) > 0) out.push(n);
   }
+  if (own) out.push(TOY_BOX);
   return out;
 }
 

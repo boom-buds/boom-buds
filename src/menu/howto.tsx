@@ -51,9 +51,9 @@ export function HowTo(): JSX.Element {
           <h3>Diseases</h3>
           <p class="small">Slow legs, too fast, no bombs, bombs everywhere, short flame, short fuse, reversed controls, swapped places… Touch another bud to pass it on, wait for it to wear off, or grab an Angel.</p>
           <h3>Arenas</h3>
-          <p class="small">Arrows turn kicked bombs, conveyor belts carry everyone along, warp holes teleport you, trampolines throw you over the walls. The Hockey Rink's ice is only for show, except with the original's ice (1997 mode, or Options): your bomber then starts, stops and changes direction a quarter of a second after you do. When time runs out, the walls close in. The Toy Box is Boom Buds' own arena.</p>
+          <p class="small">Arrows turn kicked bombs, conveyor belts carry everyone along, warp holes teleport you, trampolines throw you over the walls. The Hockey Rink's ice is only for show, except with the original's ice (1997 mode, or Options): your bomber then starts, stops and changes direction a quarter of a second after you do. When time runs out, the walls close in. The Toy Box is Boom Buds' own arena: now and then a wind-up toy car is wound at the edge (listen for the ratchet) and races across, shoving bombs ahead of it and knocking bombers dizzy.</p>
           <h3>Out of the round?</h3>
-          <p class="small">With <b>Bad Bomber</b> on (Rules), you come back in a hover cart: ride round the edge with your direction keys and throw bombs into the arena with Bomb, one at a time. With <b>Super</b>, a kill from the cart puts you back in the round where your victim stood. Not in 1997 mode.</p>
+          <p class="small">With <b>Revenge Carts</b> on (Rules), you come back in a hover cart: ride round the edge with your direction keys and throw bombs into the arena with Bomb, one at a time. With <b>Throw &amp; return</b>, a kill from the cart puts you back in the round where your victim stood. Not in 1997 mode.</p>
         </div>
         <div class="panel scroll" tabIndex={0} data-scroller="" role="group" aria-label="power-ups">
           <h2>Power-ups</h2>

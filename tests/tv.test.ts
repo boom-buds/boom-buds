@@ -383,3 +383,17 @@ describe('a controller that comes back under a new device id', () => {
     expect(places(pads)).toEqual(['0:TV remote', '1:Xbox Wireless Controller', '2:Xbox Wireless Controller']);
   });
 });
+
+describe('vibration (Options > Game > Vibration)', () => {
+  it('gives a controller the app says can vibrate a dual-rumble actuator that reaches the app, and others none', async () => {
+    const { pads } = setup();
+    const calls: number[][] = [];
+    (pads as unknown as { vibrate: (...a: number[]) => void }).vibrate = (...a: number[]) => calls.push(a);
+    pads.input({ type: 'device', action: 'connected', device: { ...pad, rumble: true } });
+    pads.input({ type: 'device', action: 'connected', device: { id: 13, name: 'Old pad', remote: false, bridged: true, descriptor: 'old' } });
+    const [a, b] = pads.snapshot() as unknown as { vibrationActuator: { playEffect(t: string, p: object): Promise<string> } | null }[];
+    expect(b.vibrationActuator).toBeNull();
+    expect(await a.vibrationActuator!.playEffect('dual-rumble', { duration: 200, strongMagnitude: 1, weakMagnitude: 0.5 })).toBe('complete');
+    expect(calls).toEqual([[12, 200, 1, 0.5]]);
+  });
+});

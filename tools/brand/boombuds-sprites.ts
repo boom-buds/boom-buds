@@ -30,6 +30,11 @@ interface FrameSpec {
   bevel?: boolean;
   /** a cardboard box torn apart: stage 1..8 of 8 (the "flame brick" animation of an arena) */
   crumble?: number;
+  /** colours made this much more vivid (1: as they are): what the palette dulls */
+  saturate?: number;
+  /** mirrored left to right, upside down */
+  flipX?: boolean;
+  flipY?: boolean;
 }
 
 /** The Toy Box's tiles (arena 12, level 11; its field is built by arena-toybox.ts): 40 x 36 like every cell */
@@ -57,14 +62,39 @@ const SEQS: Record<string, FrameSpec[]> = {
     const pw = Math.round(w * 0.92), ph = Math.round(h * 1.02);
     return { src: 'poop.png', w: pw, h: ph, hx: Math.floor(pw / 2), hy: ph - 2 };
   }),
-  // Bad Bomber's hover cart (src/game/sim/carts.ts): the rider is the player's own bomber, drawn standing in it
-  'bad bomber cart': [{ src: 'cart.png', w: 50, h: 29, hx: 25, hy: 27 }],
+  // Revenge Carts's hover cart (src/game/sim/carts.ts): the rider is the player's own bomber, drawn standing in it
+  'revenge cart': [{ src: 'cart.png', w: 50, h: 29, hx: 25, hy: 27 }],
+  // the Toy Box's wind-up car (src/game/sim/toycar.ts): its side (driving right, mirrored for left), front (driving
+  // down) and back (up), all three at one scale (they come from one picture, tools/brand/cutout.ts); upside down
+  // when it tips over
+  ...toyCar(),
   'tile 11 solid': [tile('toybox-block.png')],
   'tile 11 brick': [tile('toybox-box.png', { tint: BOX_TINT })],
   'tile 11 blank': [{ src: 'toybox-floor.png', crop: [0, 0, 80, 80], w: 40, h: 36, hx: 20, hy: 35 }],
   // the box first whole, then torn into pieces that fly apart and burn away
   'flame brick 11': Array.from({ length: 9 }, (_, k) => tile('toybox-box.png', k ? { crumble: k, tint: BOX_TINT } : { tint: BOX_TINT })),
 };
+
+function toyCar(): Record<string, FrameSpec[]> {
+  // a little longer than a cell on its side
+  const K = 0.112;
+  const view = (src: string, sw: number, sh: number, extra: Partial<FrameSpec> = {}): FrameSpec => {
+    const w = Math.round((sw - 8) * K), h = Math.round((sh - 8) * K);
+    return { src, w, h, hx: Math.floor(w / 2), hy: h - 2, saturate: 1.35, ...extra };
+  };
+  const views: Record<string, FrameSpec> = {
+    right: view('toycar-side.png', 390, 292),
+    left: view('toycar-side.png', 390, 292, { flipX: true }),
+    front: view('toycar-front.png', 270, 304),
+    back: view('toycar-back.png', 338, 296),
+  };
+  const out: Record<string, FrameSpec[]> = {};
+  for (const [k, v] of Object.entries(views)) {
+    out[`toy car ${k}`] = [v];
+    out[`toy car ${k} over`] = [{ ...v, flipY: true, hy: Math.floor(v.h / 2) + 6 }];
+  }
+  return out;
+}
 
 /** Tear a 40 x 36 tile apart (stage k of 8): 3 x 3 pieces pushed out from the middle, scorched, shrinking away. */
 function crumble(c: Float64Array, w: number, h: number, k: number): Float64Array {
@@ -148,7 +178,19 @@ for (const [name, specs] of Object.entries(SEQS)) {
     let c = scaled(img, f.crop ?? bounds(img), f.w, f.h);
     if (f.tint) for (let i = 0; i < f.w * f.h; i++) for (let k = 0; k < 3; k++) c[i * 4 + k] = Math.min(255, c[i * 4 + k] * f.tint[k]);
     if (f.bevel) bevel(c, f.w, f.h);
+    if (f.saturate) for (let i = 0; i < f.w * f.h; i++) {
+      const o = i * 4, l = 0.3 * c[o] + 0.59 * c[o + 1] + 0.11 * c[o + 2];
+      for (let k = 0; k < 3; k++) c[o + k] = Math.max(0, Math.min(255, l + (c[o + k] - l) * f.saturate));
+    }
     if (f.crumble) c = crumble(c, f.w, f.h, f.crumble);
+    if (f.flipX || f.flipY) {
+      const m = new Float64Array(c.length);
+      for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) {
+        const sx = f.flipX ? f.w - 1 - x : x, sy = f.flipY ? f.h - 1 - y : y;
+        m.set(c.subarray((sy * f.w + sx) * 4, (sy * f.w + sx) * 4 + 4), (y * f.w + x) * 4);
+      }
+      c = m;
+    }
     const px = new Uint8Array(f.w * f.h);
     for (let i = 0; i < f.w * f.h; i++) {
       if (c[i * 4 + 3] < 0.5) continue;

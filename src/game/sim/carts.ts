@@ -1,9 +1,9 @@
-// Bad Bomber (a Boom Buds addition; MatchOptions.badBomber, the host's choice): a person whose bomber is out of a
+// Revenge Carts (a Boom Buds addition; MatchOptions.revengeCarts, the host's choice): a person whose bomber is out of a
 // battle round comes back a second later in a hover cart outside the arena, rides round its edge and throws bombs in.
 // Left / Right move it along the top and the bottom, Up / Down along the sides, and holding on at a corner takes it
 // round. A throw sends a range-2 bomb in from the cart's column or row; the next one can go once that bomb has gone
 // off (or left the arena). Carts are not players: they do not count as survivors, and they leave when the closing
-// walls start or the round is decided. With Super, a cart bomb that kills an enemy (not a teammate, and not through
+// walls start or the round is decided. With Throw & return, a cart bomb that kills an enemy (not a teammate, and not through
 // another bomb it set off) brings its owner back in the arena, where the enemy was: one bomb, the shortest flame, and
 // two seconds when flames do not hurt (the closing walls still do).
 //
@@ -21,7 +21,7 @@ import { playerCureDiseases } from './diseases.ts';
 import { timeRemainingS } from './enclosure.ts';
 import { remapOf } from './flames.ts';
 
-export const BAD_OFF = 0, BAD_ON = 1, BAD_SUPER = 2;
+export const CARTS_OFF = 0, CARTS_THROW = 1, CARTS_RETURN = 2;
 
 /** sides: 0 top, 1 right, 2 bottom, 3 left (a cart on a side throws towards the arena: down, left, up, right) */
 const THROW_DIR = [2, 3, 0, 1];
@@ -36,7 +36,7 @@ const Y0 = GRID_Y + CELL_H / 2, Y1 = GRID_Y + H * CELL_H - CELL_H / 2;
 const SPEED = 220;
 /** how long after the bomber is gone the cart comes */
 const COME_MS = 1000;
-/** Super: how long flames do not hurt the one who comes back (the Angel's protection, see players.ts) */
+/** Throw & return: how long flames do not hurt the one who comes back (the Angel's protection, see players.ts) */
 const BACK_MS = 2000;
 
 export interface Cart {
@@ -51,7 +51,7 @@ export interface Cart {
   bombBorn: number;
   /** the throw button was down at the last tick (one throw per press) */
   held: number;
-  /** this round: no cart any more (the closing walls came, or the player came back with Super) */
+  /** this round: no cart any more (the closing walls came, or the player came back with Throw & return) */
   done: number;
 }
 
@@ -77,7 +77,7 @@ export function cartXY(c: Cart): [number, number] {
 
 /** A person's bomber, not a computer player's, in a battle round with carts. */
 function canRide(s: GameState, i: number): boolean {
-  return s.opts.badBomber !== BAD_OFF && !s.pl.campaign && s.players[i].ctrl === 2;
+  return s.opts.revengeCarts !== CARTS_OFF && !s.pl.campaign && s.players[i].ctrl === 2;
 }
 
 /** The cart starts on the side nearest to where the bomber went out. */
@@ -137,6 +137,7 @@ function throwBomb(s: GameState, ctx: FrameCtx, c: Cart, i: number): void {
   c.bomb = b;
   c.bombBorn = s.bombs[b].born;
   ctx.sound(150, cx * CELL_W + GRID_X);
+  ctx.event('cart-throw', i, 0);
 }
 
 /** The cart's bomb is still about (on its way, or lying in the arena). */
@@ -146,9 +147,9 @@ function bombOut(s: GameState, c: Cart): boolean {
   return !!b.active && b.born === c.bombBorn && b.cart === 1;
 }
 
-/** Super: `killer`'s cart bomb took out `victim`: the killer comes back where the victim was. */
+/** Throw & return: `killer`'s cart bomb took out `victim`: the killer comes back where the victim was. */
 export function cartKill(s: GameState, killer: number, victimIndex: number): void {
-  if (s.opts.badBomber !== BAD_SUPER || killer < 0 || killer >= MAX_PLAYERS) return;
+  if (s.opts.revengeCarts !== CARTS_RETURN || killer < 0 || killer >= MAX_PLAYERS) return;
   const k = s.players.findIndex((q) => q.id === killer);
   if (k < 0 || k === victimIndex) return;
   const c = s.carts[k];
@@ -159,7 +160,7 @@ export function cartKill(s: GameState, killer: number, victimIndex: number): voi
   c.waitMs = v.x * 10000 + v.y;
 }
 
-/** Bring a Super cart's rider back in the arena at (x, y) or the nearest free cell. */
+/** Bring a Throw & return cart's rider back in the arena at (x, y) or the nearest free cell. */
 function comeBack(s: GameState, i: number, x: number, y: number): void {
   const p = s.players[i];
   const cx0 = Math.floor((x - GRID_X) / CELL_W), cy0 = Math.floor((y - GRID_Y) / CELL_H);
@@ -197,7 +198,7 @@ function comeBack(s: GameState, i: number, x: number, y: number): void {
 
 /** Each tick, after the players: carts come, ride, throw, and leave. `inputs`: the tick's input bits. */
 export function cartsUpdate(s: GameState, ctx: FrameCtx, inputs: Uint8Array): void {
-  if (s.opts.badBomber === BAD_OFF || s.pl.campaign) return;
+  if (s.opts.revengeCarts === CARTS_OFF || s.pl.campaign) return;
   const dt = ctx.dt;
   // the closing walls are coming, or the round is decided: every cart leaves
   const v101 = s.opts.values[101] ?? 0;
@@ -250,7 +251,7 @@ function drawCart(s: GameState, ctx: FrameCtx, i: number): void {
   const p = s.players[i];
   const [x, y] = cartXY(c);
   const bob = (s.refFrame >> 2) & 1;
-  const cart = ctx.anims.find('bad bomber cart');
+  const cart = ctx.anims.find('revenge cart');
   const rider = ctx.anims.find(RIDER[c.side]);
   if (rider >= 0) ctx.draw(ctx.anims.ref(rider, 0).frame, x, y - 14 - bob, remapOf(p.colour), i);
   if (cart >= 0) ctx.draw(ctx.anims.ref(cart, 0).frame, x, y - bob, remapOf(p.colour));

@@ -3,6 +3,7 @@
 
 import type { RngState } from './rng.ts';
 import type { Cart } from './carts.ts';
+import type { ToyCar } from './toycar.ts';
 
 export const W = 15;
 export const H = 11;
@@ -49,7 +50,7 @@ export interface Bomb {
   holder: number;
   /** 1: laid during a Poops disease (drawn as a poop with Options > Poop bombs; the rules are the same) */
   poop: number;
-  /** 1: thrown from a Bad Bomber cart (carts.ts) */
+  /** 1: thrown from a revenge cart (carts.ts) */
   cart: number;
 }
 
@@ -63,7 +64,7 @@ export interface FlameCell {
   colour: number;
   owner: number;
   age: number;
-  /** 1: a flame of a bomb thrown from a Bad Bomber cart (not of a bomb it set off) */
+  /** 1: a flame of a bomb thrown from a revenge cart (not of a bomb it set off) */
   cart: number;
 }
 
@@ -216,8 +217,8 @@ export interface MatchOptions {
   angel: number;
   /** 1: a bomber left standing still plays one of the idle animations the CD has but the original never used */
   idles: number;
-  /** Bad Bomber (carts.ts): 0 off, 1 on, 2 super */
-  badBomber: number;
+  /** Revenge Carts (carts.ts): 0 off, 1 throw bombs, 2 throw & return */
+  revengeCarts: number;
 }
 
 /** Campaign alien (0x98 bytes in the original). */
@@ -299,6 +300,8 @@ export interface GameState {
   /** campaign mode (s.pl.campaign) */
   aliens: Alien[];
   camp: CampaignState;
-  /** Bad Bomber's carts, one per player (carts.ts) */
+  /** Revenge Carts' carts, one per player (carts.ts) */
   carts: Cart[];
+  /** the Toy Box's wind-up car (toycar.ts) */
+  toyCar: ToyCar;
 }

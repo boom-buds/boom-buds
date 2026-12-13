@@ -190,6 +190,7 @@ function bombExplode(s: GameState, ctx: FrameCtx, i: number): void {
   const b = s.bombs[i];
   b.active = 0;
   ctx.sound(200, b.x);
+  ctx.event('blast', pxToCx(b.x) + 16 * pyToCy(b.y), b.owner);
   for (let d = 0; d < 4; d++) {
     if (b.skipDir !== 0 && d + 1 === b.skipDir) continue;
     let cx = pxToCx(b.x);

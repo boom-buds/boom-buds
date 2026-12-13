@@ -20,6 +20,7 @@ import type { Scheme, ExtraDef } from '../../engine/assets.ts';
 import type { CampaignStage } from './types.ts';
 import { newAlien, MAX_ALIENS, campaignStageSetup, campaignUpdate } from './campaign.ts';
 import { newCart, cartsRoundStart, cartsUpdate } from './carts.ts';
+import { newToyCar, toyCarRoundStart, toyCarUpdate } from './toycar.ts';
 
 export const TICK_DT = [17, 16, 17];
 
@@ -58,8 +59,8 @@ export interface MatchConfig {
   angel?: number;
   /** 1: the idle animations (not in 1997 mode) */
   idles?: number;
-  /** Bad Bomber: 0 off, 1 on, 2 super (carts.ts) */
-  badBomber?: number;
+  /** Revenge Carts: 0 off, 1 throw bombs, 2 throw & return (carts.ts) */
+  revengeCarts?: number;
 }
 
 export function flattenValues(values: Record<string, number[]>): number[] {
@@ -101,7 +102,7 @@ export function createGame(cfg: MatchConfig): GameState {
     forbidden,
     angel: cfg.angel ? 1 : 0,
     idles: cfg.idles ? 1 : 0,
-    badBomber: cfg.campaign ? 0 : cfg.badBomber ?? 0,
+    revengeCarts: cfg.campaign ? 0 : cfg.revengeCarts ?? 0,
   };
   const s: GameState = {
     tick: 0,
@@ -157,6 +158,7 @@ export function createGame(cfg: MatchConfig): GameState {
     stats: { bricks: 0, bombsDropped: 0 },
     aliens: Array.from({ length: MAX_ALIENS }, () => newAlien()),
     carts: Array.from({ length: MAX_PLAYERS }, () => newCart()),
+    toyCar: newToyCar(),
     camp: { stage: cfg.campaign ?? { rovers: 0, roverSpeed: 0, ghosts: 0, ghostSpeed: 0, ais: 0 }, status: 0, retry: 0, clearMs: 0, aliensActive: 0 },
   };
   if (cfg.campaign) s.pl.campaign = 1;
@@ -214,6 +216,7 @@ export function roundStart(s: GameState, scheme: Scheme, extras: Record<string, 
   for (const f of s.flames) f.state = 0;
   playersRoundStart(s);
   cartsRoundStart(s);
+  toyCarRoundStart(s);
   powerPlaceLevel(s);
   extrasLevelLoad(s, extras[String(level)]);
   if (s.pl.campaign) campaignStageSetup(s);
@@ -248,6 +251,7 @@ export function step(s: GameState, ctx: FrameCtx, inputs: Uint8Array): void {
   powersUpdate(s, ctx);
   flamesUpdate(s, ctx);
   mapUpdate(s, ctx);
+  toyCarUpdate(s, ctx);
   playersUpdate(s, ctx, inputs);
   cartsUpdate(s, ctx, inputs);
   if (s.pl.campaign) campaignUpdate(s, ctx);
@@ -259,6 +263,7 @@ export function step(s: GameState, ctx: FrameCtx, inputs: Uint8Array): void {
     if (!s.hurry.voicePlayed) {
       s.hurry.voicePlayed = 1;
       ctx.sound(2700);
+      ctx.event('hurry');
     }
     if (s.refFrame & 4) {
       const seq = ctx.anims.find('hurry');
