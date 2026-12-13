@@ -28,6 +28,22 @@ export interface ScreenImage {
   h: number;
 }
 
+/**
+ * The HD artwork (tools/hd/, public/data/hd): sprite frames and screens remastered at `scale` times the original's size,
+ * in the game palette like the original's. Frames without an HD version are drawn as they are.
+ */
+export interface HdManifest {
+  scale: number;
+  pageSize: number;
+  pages: number;
+  /** original frame number -> [page, x, y] of its HD version (scale times the frame's size) */
+  frames: Record<string, [number, number, number]>;
+  /** the same for Boom Buds' own frames, by their number in its page (src/engine/sprites.ts mergeBoomBudsPage) */
+  own?: Record<string, [number, number, number]>;
+  /** screens with an HD version */
+  screens: string[];
+}
+
 export class Gfx {
   readonly r: Renderer;
   atlas!: TextureHandle;
@@ -47,6 +63,9 @@ export class Gfx {
   lut555: Uint8Array = new Uint8Array(32768);
   /** Raw .RMP files (10 x 259 bytes). */
   rmp: Uint8Array = new Uint8Array(0);
+  /** the HD artwork while it is on (setHd) */
+  private hd: { m: HdManifest; atlas: TextureHandle; frames: ([number, number, number] | undefined)[] } | null = null;
+  private hdLoading: Promise<boolean> | null = null;
 
   constructor(r: Renderer) {
     this.r = r;
@@ -65,6 +84,7 @@ export class Gfx {
     ]);
     addBoomBudsSprites(manifest);
     this.originalPages = manifest.pages;
+    this.ownBase = own ? manifest.frames.length : -1;
     if (own) mergeBoomBudsPage(manifest, own);
     this.sprites = manifest;
     this.screenIndex = { ...screenIndex, ...(own?.screens ?? {}) };
@@ -88,6 +108,8 @@ export class Gfx {
     this.r.setRemapTables(tables);
   }
 
+  /** the number of Boom Buds' first own frame (-1: none) */
+  private ownBase = -1;
   /** the original's atlas pages (Boom Buds' own page, when there is one, comes after them) */
   private originalPages = 0;
 
@@ -108,6 +130,51 @@ export class Gfx {
     );
     paintBoomBudsSprites(this.sprites, pages);
     this.atlas = this.r.createIndexedTexture(this.sprites.pageSize, this.sprites.pageSize, pages);
+  }
+
+  /** The HD artwork is on. */
+  get hdOn(): boolean {
+    return !!this.hd;
+  }
+
+  /**
+   * HD artwork on or off (Options > Display). On: loads public/data/hd the first time (false when it cannot), then the
+   * picture is drawn at its scale. The screen must be drawn again afterwards.
+   */
+  async setHd(on: boolean): Promise<boolean> {
+    if (!on) {
+      if (this.hd) {
+        this.r.deleteTexture(this.hd.atlas);
+        this.hd = null;
+        for (const [k, p] of [...this.screens]) {
+          if (!k.endsWith('@HD')) continue;
+          this.screens.delete(k);
+          void p.then((img) => this.r.deleteTexture(img.tex), () => {});
+        }
+      }
+      this.r.setHdScale(1);
+      return true;
+    }
+    if (this.hd) return true;
+    this.hdLoading ??= (async () => {
+      try {
+        const m = await loadJson<HdManifest>('hd/sprites.json');
+        const pages = await Promise.all(Array.from({ length: m.pages }, (_, i) => loadGz(`hd/atlas${i}.bin.gz`)));
+        const atlas = this.r.createIndexedTexture(m.pageSize, m.pageSize, pages);
+        atlas.scale = m.scale;
+        const frames: ([number, number, number] | undefined)[] = [];
+        for (const [k, v] of Object.entries(m.frames)) frames[Number(k)] = v;
+        if (this.ownBase >= 0) for (const [k, v] of Object.entries(m.own ?? {})) frames[this.ownBase + Number(k)] = v;
+        this.hd = { m, atlas, frames };
+        this.r.setHdScale(m.scale);
+        return true;
+      } catch {
+        return false;
+      } finally {
+        this.hdLoading = null;
+      }
+    })();
+    return this.hdLoading;
   }
 
   async load(): Promise<void> {
@@ -167,14 +234,25 @@ export class Gfx {
   drawFrame(frame: number, x: number, y: number, remap = 0, mode: DrawMode = DrawMode.Sprite): void {
     const f = this.sprites.frames[frame];
     if (!f || f[3] === 0) return;
-    this.r.draw(this.atlas, f[0], f[1], f[2], f[3], f[4], x - f[5], y - f[6], remap, mode);
+    const h = this.hd?.frames[frame];
+    if (h) this.r.draw(this.hd!.atlas, h[0], h[1], h[2], f[3], f[4], x - f[5], y - f[6], remap, mode);
+    else this.r.draw(this.atlas, f[0], f[1], f[2], f[3], f[4], x - f[5], y - f[6], remap, mode);
+  }
+
+  /** Draw a frame with its top-left corner at (x, y), its hotspot ignored (the tiles of the arenas). */
+  drawFrameTopLeft(frame: number, x: number, y: number): void {
+    const f = this.sprites.frames[frame];
+    if (!f || f[3] === 0) return;
+    this.drawFrame(frame, x + f[5], y + f[6]);
   }
 
   /** Draw frame silhouette in a single palette color. */
   drawFrameMask(frame: number, x: number, y: number, color: number): void {
     const f = this.sprites.frames[frame];
     if (!f || f[3] === 0) return;
-    this.r.drawMask(this.atlas, f[0], f[1], f[2], f[3], f[4], x - f[5], y - f[6], color);
+    const h = this.hd?.frames[frame];
+    if (h) this.r.drawMask(this.hd!.atlas, h[0], h[1], h[2], f[3], f[4], x - f[5], y - f[6], color);
+    else this.r.drawMask(this.atlas, f[0], f[1], f[2], f[3], f[4], x - f[5], y - f[6], color);
   }
 
   /** Draw state `state` of sequence `seq` positioned at (x, y). */
@@ -216,11 +294,28 @@ export class Gfx {
 
   loadScreen(name: string): Promise<ScreenImage> {
     const key = name.toUpperCase();
+    const hd = this.hd && this.hd.m.screens.includes(key) ? this.hd.m.scale : 0;
+    if (!hd) return this.loadOriginalScreen(key);
+    let p = this.screens.get(key + '@HD');
+    if (!p) {
+      p = (async () => {
+        // the HD picture on the screen, the original's pixels for whatever reads them (dialogs over it)
+        const [orig, big] = await Promise.all([this.loadOriginalScreen(key), loadGz(`hd/screens/${key}.bin.gz`)]);
+        const tex = this.r.createIndexedTexture(orig.w * hd, orig.h * hd, [big]);
+        tex.scale = hd;
+        return { ...orig, tex };
+      })();
+      this.screens.set(key + '@HD', p);
+    }
+    return p;
+  }
+
+  private loadOriginalScreen(key: string): Promise<ScreenImage> {
     let p = this.screens.get(key);
     if (!p) {
       p = (async () => {
         const info = this.screenIndex[key];
-        if (!info) throw new Error(`unknown screen ${name}`);
+        if (!info) throw new Error(`unknown screen ${key}`);
         const [px, pal] = await Promise.all([loadGz(`screens/${key}.bin.gz`), loadBinary(`screens/${key}.pal`)]);
         const tex = this.r.createIndexedTexture(info.w, info.h, [px]);
         return { tex, pixels: px, palette: pal, ownPalette: info.ownPalette, w: info.w, h: info.h };
@@ -242,7 +337,8 @@ export class Gfx {
 
   /** Blit part of a screen image (opaque). */
   drawScreenPart(img: ScreenImage, sx: number, sy: number, w: number, h: number, dx: number, dy: number): void {
-    this.r.draw(img.tex, 0, sx, sy, w, h, dx, dy, 0, DrawMode.Opaque);
+    const s = img.tex.scale ?? 1;
+    this.r.draw(img.tex, 0, sx * s, sy * s, w, h, dx, dy, 0, DrawMode.Opaque);
   }
 
   fill(x: number, y: number, w: number, h: number, color: number): void {

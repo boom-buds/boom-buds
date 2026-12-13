@@ -1,0 +1,328 @@
+// HD pipeline, step 3: from each job's generated picture (its latest take, or the one tools/hd/cache/pick.json
+// names), the HD frames, checked against the original and turned into the game palette.
+//
+// For every cel of a sheet: the generated picture is brought to the sheet's HD size, the magenta background keyed
+// out, and the cel moved by up to 8 pixels each way to where its outline best covers the original's (the model may
+// shift things a little); the overlap of the two outlines (IoU) and how far the colours are from the original's
+// (the HD cel shrunk back to 1x) decide whether it is kept. A kept cel is cut to the original frame's box at 3x: its
+// outline is the generated one inside the original's (grown by 3 pixels), and wherever the original has a pixel and
+// the generated picture none, the original's (smoothly enlarged) fills in; a dropped cel is the original smoothly
+// enlarged throughout. Then every pixel becomes a palette index: over the original's player-colour pixels one of
+// the player-colour indices (so the bomber still takes each player's colour), elsewhere any other index; before that, the colours are pulled back towards the original's,
+// broadly (correct()), so the hues stay the original's and the detail the model's. Fields are enlarged to 3x,
+// corrected and turned into indices the same way, the score box at the top left as it is.
+//
+// Writes tools/hd/cache/cels/<frame>.bin (indices, 3x the frame's size), tools/hd/cache/screens/<name>.bin,
+// tools/hd/cache/qa/<job>.png (original | HD, side by side) and tools/hd/cache/qa/report.json.
+//
+//   node tools/hd/register.ts [--only <job id prefix>]
+import { existsSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { SCALE as S, CACHE, ensureDir, jobs, manifest, frame, gamePalette, playerIndices, screen, type Job } from './lib.ts';
+import { decodeImage, keyOut, type Rgba } from '../lib/cutout.ts';
+import { readPng, writeRgbaPng } from '../lib/png.ts';
+import { takes } from './takes.ts';
+
+const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : undefined;
+const m = manifest();
+const pal = gamePalette();
+const players = playerIndices();
+const GEN = join(CACHE, 'gen');
+const CELS = ensureDir(join(CACHE, 'cels'));
+const SCR = ensureDir(join(CACHE, 'screens'));
+const QA = ensureDir(join(CACHE, 'qa'));
+const pick: Record<string, number> = existsSync(join(CACHE, 'pick.json')) ? JSON.parse(readFileSync(join(CACHE, 'pick.json'), 'utf8')) : {};
+const reportPath = join(QA, 'report.json');
+const report: Record<string, { cels: { frame: number; iou: number; diff: number; dx: number; dy: number; kept: boolean }[]; take: string }> = existsSync(reportPath) ? JSON.parse(readFileSync(reportPath, 'utf8')) : {};
+
+/** keep a cel when its outline covers the original's this well, and its colours are this close (0..255) */
+const MIN_IOU = 0.78, MAX_DIFF = 48;
+
+/** ordered dithering before the palette, as the original's smooth shading is (without it gradients turn to bands) */
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+/** the dithering's spread (0..255) */
+const DITHER = 20;
+
+// ---------------------------------------------------------------------------------------------- palette
+
+/** RGB555 -> nearest index among `allowed` (weighted distance, as the eye sees). */
+function lutFor(allowed: number[]): Uint8Array {
+  const lut = new Uint8Array(32768);
+  for (let c = 0; c < 32768; c++) {
+    const r = ((c >> 10) & 31) * 8 + 4, g = ((c >> 5) & 31) * 8 + 4, b = (c & 31) * 8 + 4;
+    let best = allowed[0], bd = Infinity;
+    for (const i of allowed) {
+      const dr = r - pal[i * 3], dg = g - pal[i * 3 + 1], db = b - pal[i * 3 + 2];
+      const rm = (r + pal[i * 3]) / 2;
+      const d = (2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db;
+      if (d < bd) { bd = d; best = i; }
+    }
+    lut[c] = best;
+  }
+  return lut;
+}
+const all = Array.from({ length: 255 }, (_, i) => i + 1);
+const lutPlayer = lutFor(all.filter((i) => players.has(i)));
+const lutOther = lutFor(all.filter((i) => !players.has(i)));
+const rgb555 = (r: number, g: number, b: number) => ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
+
+// ---------------------------------------------------------------------------------------------- pictures
+
+function resized(path: string, w: number, h: number): Rgba {
+  const tmp = join(tmpdir(), `boombuds-hd-${process.pid}-r.png`);
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', path, '-vf', `scale=${w}:${h}:flags=lanczos`, '-pix_fmt', 'rgba', tmp]);
+  const img = readPng(readFileSync(tmp));
+  unlinkSync(tmp);
+  return img;
+}
+
+/** the original frame enlarged smoothly (xBR), RGBA, for the holes the model left */
+function smoothFrame(f: { w: number; h: number; px: Uint8Array }): Rgba {
+  const tmp = join(tmpdir(), `boombuds-hd-${process.pid}-f.png`), tmp2 = join(tmpdir(), `boombuds-hd-${process.pid}-g.png`);
+  const rgba = new Uint8Array(f.w * f.h * 4);
+  for (let i = 0; i < f.px.length; i++) if (f.px[i]) rgba.set([pal[f.px[i] * 3], pal[f.px[i] * 3 + 1], pal[f.px[i] * 3 + 2], 255], i * 4);
+  writeRgbaPng(tmp, f.w, f.h, rgba);
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', tmp, '-vf', `xbr=${S}`, '-pix_fmt', 'rgba', tmp2]);
+  const out = readPng(readFileSync(tmp2));
+  unlinkSync(tmp);
+  unlinkSync(tmp2);
+  return out;
+}
+
+/**
+ * The generated colours pulled back towards the original's, broadly: the difference between the HD cel shrunk to 1x
+ * and the original, smoothed and enlarged, is taken out (PULL of it), so the model's detail and shading stay but not
+ * a drift of hue (a grey slab turned lavender, a white ring turned pink).
+ */
+const PULL = 0.75;
+function correct(hd: Uint8Array, fw: number, fh: number, f: { w: number; h: number; px: Uint8Array }, p: Uint8Array = pal): void {
+  const d = new Float32Array(f.w * f.h * 3);
+  const ok = new Uint8Array(f.w * f.h);
+  for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) {
+    const v = f.px[y * f.w + x];
+    if (!v) continue;
+    const sum = [0, 0, 0];
+    let cnt = 0;
+    for (let b = 0; b < S; b++) for (let a = 0; a < S; a++) {
+      const o = ((y * S + b) * fw + x * S + a) * 4;
+      if (hd[o + 3]) { sum[0] += hd[o]; sum[1] += hd[o + 1]; sum[2] += hd[o + 2]; cnt++; }
+    }
+    if (!cnt) continue;
+    ok[y * f.w + x] = 1;
+    for (let c = 0; c < 3; c++) d[(y * f.w + x) * 3 + c] = sum[c] / cnt - p[v * 3 + c];
+  }
+  // smoothed over 5x5 at 1x (the original's single pixels are dithering, not detail to restore)
+  const sm = new Float32Array(f.w * f.h * 3);
+  const has = new Uint8Array(f.w * f.h);
+  for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) {
+    const t = [0, 0, 0];
+    let cnt = 0;
+    for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) {
+      const X = x + a, Y = y + b;
+      if (X < 0 || Y < 0 || X >= f.w || Y >= f.h || !ok[Y * f.w + X]) continue;
+      for (let c = 0; c < 3; c++) t[c] += d[(Y * f.w + X) * 3 + c];
+      cnt++;
+    }
+    if (!cnt) continue;
+    has[y * f.w + x] = 1;
+    for (let c = 0; c < 3; c++) sm[(y * f.w + x) * 3 + c] = t[c] / cnt;
+  }
+  // bilinear at 3x
+  for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
+    const o = (y * fw + x) * 4;
+    if (!hd[o + 3]) continue;
+    const gx = Math.min(f.w - 1, Math.max(0, (x + 0.5) / S - 0.5)), gy = Math.min(f.h - 1, Math.max(0, (y + 0.5) / S - 0.5));
+    const x0 = Math.floor(gx), y0 = Math.floor(gy), x1 = Math.min(f.w - 1, x0 + 1), y1 = Math.min(f.h - 1, y0 + 1);
+    const fx = gx - x0, fy = gy - y0;
+    for (let c = 0; c < 3; c++) {
+      let t = 0, wsum = 0;
+      for (const [X, Y, w] of [[x0, y0, (1 - fx) * (1 - fy)], [x1, y0, fx * (1 - fy)], [x0, y1, (1 - fx) * fy], [x1, y1, fx * fy]] as const) {
+        if (!has[Y * f.w + X] || w <= 0) continue;
+        t += sm[(Y * f.w + X) * 3 + c] * w;
+        wsum += w;
+      }
+      if (wsum > 0) hd[o + c] = Math.max(0, Math.min(255, Math.round(hd[o + c] - PULL * (t / wsum))));
+    }
+  }
+}
+
+function takeOf(j: Job): string | null {
+  const t = takes(GEN, j.id);
+  if (!t.length) return null;
+  const n = pick[j.id];
+  return join(GEN, n !== undefined && t.includes(`${j.id}.${n}.png`) ? `${j.id}.${n}.png` : t[t.length - 1]);
+}
+
+// ---------------------------------------------------------------------------------------------- sheets
+
+function sheet(j: Job, take: string): void {
+  const W = j.w * S, H = j.h * S;
+  const img = keyOut(resized(take, W, H));
+  const qaW = W * 2;
+  const qa = new Uint8Array(qaW * H * 4);
+  for (let i = 0; i < qaW * H; i++) qa.set([40, 40, 48, 255], i * 4);
+  const cels: (typeof report)[string]['cels'] = [];
+  for (const c of j.cels) {
+    const f = frame(m, c.frame);
+    const [cx, cy, cw, ch] = c.crop;
+    const fw = f.w * S, fh = f.h * S;
+    // the original's outline at 3x, in the frame's box
+    const om = new Uint8Array(fw * fh);
+    for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) om[y * fw + x] = f.px[((y / S) | 0) * f.w + ((x / S) | 0)] ? 1 : 0;
+    // the generated cel's alpha at a shift (dx, dy): sheet pixel of frame pixel (x, y)
+    const at = (x: number, y: number, dx: number, dy: number) => {
+      const sx = c.x * S + (x - cx * S) + dx, sy = c.y * S + (y - cy * S) + dy;
+      return sx < 0 || sy < 0 || sx >= W || sy >= H ? -1 : sy * W + sx;
+    };
+    // where the outlines overlap best
+    let best = { iou: -1, dx: 0, dy: 0 };
+    const x0 = cx * S, y0 = cy * S, x1 = (cx + cw) * S, y1 = (cy + ch) * S;
+    for (let dy = -8; dy <= 8; dy += 2) for (let dx = -8; dx <= 8; dx += 2) {
+      let inter = 0, uni = 0;
+      for (let y = y0; y < y1; y += 2) for (let x = x0; x < x1; x += 2) {
+        const k = at(x, y, dx, dy);
+        const g = k >= 0 && img.rgba[k * 4 + 3] >= 128 ? 1 : 0;
+        const o = om[y * fw + x];
+        if (g & o) inter++;
+        if (g | o) uni++;
+      }
+      const iou = uni ? inter / uni : 0;
+      if (iou > best.iou) best = { iou, dx, dy };
+    }
+    // refine to the pixel
+    for (let dy = best.dy - 1; dy <= best.dy + 1; dy++) for (let dx = best.dx - 1; dx <= best.dx + 1; dx++) {
+      let inter = 0, uni = 0;
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+        const k = at(x, y, dx, dy);
+        const g = k >= 0 && img.rgba[k * 4 + 3] >= 128 ? 1 : 0;
+        const o = om[y * fw + x];
+        if (g & o) inter++;
+        if (g | o) uni++;
+      }
+      const iou = uni ? inter / uni : 0;
+      if (iou > best.iou) best = { iou, dx, dy };
+    }
+    // the HD cel: generated colours inside the original's outline grown by S pixels, the original's where it is empty
+    const grown = new Uint8Array(fw * fh);
+    for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
+      if (!om[y * fw + x]) continue;
+      for (let v = Math.max(0, y - S); v <= Math.min(fh - 1, y + S); v++) for (let u = Math.max(0, x - S); u <= Math.min(fw - 1, x + S); u++) grown[v * fw + u] = 1;
+    }
+    const smooth = smoothFrame(f);
+    const hd = new Uint8Array(fw * fh * 4);
+    for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
+      const o = y * fw + x;
+      const k = at(x, y, best.dx, best.dy);
+      const ga = k >= 0 ? img.rgba[k * 4 + 3] : 0;
+      if (grown[o] && ga >= 128) hd.set(img.rgba.subarray(k * 4, k * 4 + 3), o * 4), (hd[o * 4 + 3] = 255);
+      else if (om[o]) hd.set(smooth.rgba.subarray(o * 4, o * 4 + 3), o * 4), (hd[o * 4 + 3] = 255);
+    }
+    // the colours, shrunk back to 1x, against the original's
+    let diff = 0, n = 0;
+    for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) {
+      const v = f.px[y * f.w + x];
+      if (!v) continue;
+      const sum = [0, 0, 0];
+      let cnt = 0;
+      for (let b = 0; b < S; b++) for (let a = 0; a < S; a++) {
+        const o = ((y * S + b) * fw + x * S + a) * 4;
+        if (hd[o + 3]) { sum[0] += hd[o]; sum[1] += hd[o + 1]; sum[2] += hd[o + 2]; cnt++; }
+      }
+      if (!cnt) continue;
+      diff += (Math.abs(sum[0] / cnt - pal[v * 3]) + Math.abs(sum[1] / cnt - pal[v * 3 + 1]) + Math.abs(sum[2] / cnt - pal[v * 3 + 2])) / 3;
+      n++;
+    }
+    diff = n ? diff / n : 255;
+    const kept = best.iou >= MIN_IOU && diff <= MAX_DIFF;
+    if (kept) correct(hd, fw, fh, f);
+    // a dropped cel: the original smoothly enlarged, so its animation stays HD throughout (and does not flicker)
+    else for (let o = 0; o < fw * fh; o++) {
+      if (om[o]) hd.set(smooth.rgba.subarray(o * 4, o * 4 + 3), o * 4), (hd[o * 4 + 3] = 255);
+      else hd[o * 4 + 3] = 0;
+    }
+    cels.push({ frame: c.frame, iou: Math.round(best.iou * 1000) / 1000, diff: Math.round(diff), dx: best.dx, dy: best.dy, kept });
+    // indices
+    const idx = new Uint8Array(fw * fh);
+    for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
+      const o = y * fw + x;
+      if (!hd[o * 4 + 3]) continue;
+      // the original's pixel here (or the nearest one: the outline grew)
+      let v = f.px[((y / S) | 0) * f.w + ((x / S) | 0)];
+      for (let r = 1; !v && r <= 2; r++) {
+        for (let b = -r; b <= r && !v; b++) for (let a = -r; a <= r && !v; a++) {
+          const X = ((x / S) | 0) + a, Y = ((y / S) | 0) + b;
+          if (X >= 0 && Y >= 0 && X < f.w && Y < f.h) v = f.px[Y * f.w + X];
+        }
+      }
+      const t = (BAYER[(y & 3) * 4 + (x & 3)] / 16 - 0.47) * DITHER;
+      const ch = (c: number) => Math.max(0, Math.min(255, Math.round(hd[o * 4 + c] + t)));
+      const c5 = rgb555(ch(0), ch(1), ch(2));
+      idx[o] = (players.has(v) ? lutPlayer : lutOther)[c5];
+    }
+    writeFileSync(join(CELS, `${c.frame}.bin`), idx);
+    // QA: the original (3x, blocky) on the left, the HD frame (as the game will show it) on the right; red box: dropped
+    for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
+      const qy = c.y * S + (y - cy * S), qx = c.x * S + (x - cx * S);
+      if (qy < 0 || qx < 0 || qy >= H || qx >= W) continue;
+      const v = f.px[((y / S) | 0) * f.w + ((x / S) | 0)];
+      if (v) qa.set([pal[v * 3], pal[v * 3 + 1], pal[v * 3 + 2], 255], (qy * qaW + qx) * 4);
+      const h = idx[y * fw + x];
+      if (h) qa.set([pal[h * 3], pal[h * 3 + 1], pal[h * 3 + 2], 255], (qy * qaW + W + qx) * 4);
+    }
+    if (!kept) for (let x = 0; x < cw * S; x++) for (const y of [0, ch * S - 1]) qa.set([255, 0, 0, 255], ((c.y * S + y) * qaW + W + c.x * S + x) * 4);
+  }
+  writeRgbaPng(join(QA, `${j.id}.png`), qaW, H, qa);
+  report[j.id] = { cels, take };
+  const k = cels.filter((c) => c.kept).length;
+  console.log(`${j.id}: ${k}/${cels.length} kept (IoU ${Math.min(...cels.map((c) => c.iou)).toFixed(2)}..${Math.max(...cels.map((c) => c.iou)).toFixed(2)})`);
+}
+
+// ---------------------------------------------------------------------------------------------- screens
+
+function field(j: Job, take: string): void {
+  const sc = screen(j.screen!);
+  const W = sc.w * S, H = sc.h * S;
+  const img = resized(take, W, H);
+  // the score box is left out of the colour correction (it is not taken from the picture)
+  for (let o = 0; o < W * H; o++) img.rgba[o * 4 + 3] = sc.px[((((o / W) | 0) / S) | 0) * sc.w + (((o % W) / S) | 0)] ? 255 : 0;
+  const before = measure();
+  correct(img.rgba, W, H, sc, sc.pal);
+  const idx = new Uint8Array(W * H);
+  const lutAll = lutFor(Array.from({ length: 256 }, (_, i) => i));
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const o = y * W + x;
+    // the score box (index 0) stays as it is: the scores are printed over it
+    if (!sc.px[((y / S) | 0) * sc.w + ((x / S) | 0)]) continue;
+    const t = (BAYER[(y & 3) * 4 + (x & 3)] / 16 - 0.47) * DITHER;
+    const ch = (c: number) => Math.max(0, Math.min(255, Math.round(img.rgba[o * 4 + c] + t)));
+    idx[o] = lutAll[rgb555(ch(0), ch(1), ch(2))] || 1;
+  }
+  const diff = before;
+  /** how far the picture's colours are from the original's (0..255, mean per pixel) */
+  function measure(): number {
+    let t = 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const o = y * W + x;
+      const v = sc.px[((y / S) | 0) * sc.w + ((x / S) | 0)];
+      if (v) t += (Math.abs(img.rgba[o * 4] - sc.pal[v * 3]) + Math.abs(img.rgba[o * 4 + 1] - sc.pal[v * 3 + 1]) + Math.abs(img.rgba[o * 4 + 2] - sc.pal[v * 3 + 2])) / 3;
+    }
+    return t / (W * H);
+  }
+  writeFileSync(join(SCR, `${j.screen}.bin`), idx);
+  const qa = new Uint8Array(W * H * 4);
+  for (let i = 0; i < W * H; i++) qa.set([sc.pal[idx[i] * 3], sc.pal[idx[i] * 3 + 1], sc.pal[idx[i] * 3 + 2], 255], i * 4);
+  writeRgbaPng(join(QA, `${j.id}.png`), W, H, qa);
+  report[j.id] = { cels: [{ frame: -1, iou: 1, diff: Math.round(diff), dx: 0, dy: 0, kept: true }], take };
+  console.log(`${j.id}: colour difference ${diff.toFixed(1)} (before the correction), ${measure().toFixed(1)} after`);
+}
+
+for (const j of jobs()) {
+  if (only && !j.id.startsWith(only)) continue;
+  const take = takeOf(j);
+  if (!take) continue;
+  if (j.kind === 'sheet') sheet(j, take);
+  else field(j, take);
+  writeFileSync(reportPath, JSON.stringify(report, null, 1));
+}

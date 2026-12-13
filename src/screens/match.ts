@@ -960,8 +960,7 @@ function drawPreview(g: Game, p: Preview): void {
   }
   for (const [c, r, seq] of p.tiles) {
     // 40x36 bitmap blitted at the block's top-left, hotspot ignored
-    const f = gfx.sprites.frames[gfx.seqList[seq][0][0][0]];
-    gfx.r.draw(gfx.atlas, f[0], f[1], f[2], f[3], f[4], X + 40 * c, Y + 36 * r, 0, DrawMode.Sprite);
+    gfx.drawFrameTopLeft(gfx.seqList[seq][0][0][0], X + 40 * c, Y + 36 * r);
   }
 }
 

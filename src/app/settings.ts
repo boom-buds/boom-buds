@@ -64,6 +64,8 @@ export interface Settings {
   poopBombs: number;
   /** controllers that can vibrate do when something happens to their player's bomber (src/app/rumble.ts) */
   rumble: number;
+  /** the HD artwork (tools/hd/, src/engine/gfx.ts setHd); not in 1997 mode */
+  hd: number;
   /** the arenas' tracks that may play during rounds (SOUNDLST ids, src/app/music.ts) */
   roundTracks: number[];
   /** 1: rounds play any ticked track at random; 0: each arena its own (a random ticked one when its own is not) */
@@ -151,6 +153,7 @@ export function defaultSettings(): Settings {
     soundSet: 1,
     poopBombs: 0,
     rumble: 1,
+    hd: 0,
     revengeCarts: 0,
     soundTicks: {},
     diagnostics: 0,

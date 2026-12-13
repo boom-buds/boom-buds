@@ -63,6 +63,7 @@ export class Game {
       const splash = showSplash();
       await this.app.gfx.loadSprites((f) => splash.progress(f));
       splash.progress(1);
+      void this.app.applyHd();
       this.session.assignDefaults(this.joystickCount(), !!this.settings.assign_keyboards);
       this.session.fromLineup = this.settings.localPlayers.length > 0;
       // the menus take over from the splash (it stays until they are on screen)
@@ -84,6 +85,7 @@ export class Game {
       await ui.present();
     }
     await loading;
+    void this.app.applyHd();
     ui.gfx.clear(0);
     this.dlg.progressDraw(100);
     await ui.present();

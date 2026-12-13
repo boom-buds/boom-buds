@@ -6,8 +6,11 @@
 // The picture follows the fields of the 1997 game: the arena's cells from (20, 68) to (620, 464), the walls around
 // them, and the box of the scores at the top (index 0, drawn over by the game).
 //
+// It also writes the HD version (Options > Display > HD artwork, tools/hd/README.md), the same picture at 3x from the
+// same sources: tools/hd/cache/screens/FIELD11.bin, which tools/hd/pack.ts takes.
+//
 //   node tools/brand/arena-toybox.ts
-import { readFileSync, writeFileSync, copyFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, copyFileSync, mkdirSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { readPng } from '../lib/png.ts';
 
@@ -31,12 +34,12 @@ function sample(img: { w: number; h: number; rgba: Uint8Array }, x: number, y: n
   return [img.rgba[o], img.rgba[o + 1], img.rgba[o + 2]];
 }
 
-/** 4 x 4 samples a pixel */
-function pixel(x: number, y: number): number[] {
+/** 4 x 4 samples a pixel (x, y in the game's pixels; at 3x, a third of one: `step`) */
+function pixel(x: number, y: number, step = 1): number[] {
   const inGrid = x >= GRID.x0 && x < GRID.x1 && y >= GRID.y0 && y < GRID.y1;
   const acc = [0, 0, 0];
   for (let sy = 0; sy < 4; sy++) for (let sx = 0; sx < 4; sx++) {
-    const u = x + (sx + 0.5) / 4, v = y + (sy + 0.5) / 4;
+    const u = x + ((sx + 0.5) / 4) * step, v = y + ((sy + 0.5) / 4) * step;
     const c = inGrid
       ? sample(floor, ((u - GRID.x0) * floor.w) / (GRID.x1 - GRID.x0), ((v - GRID.y0) * floor.h) / (GRID.y1 - GRID.y0))
       : sample(walls, piece(u, XS.from, XS.to), piece(v, YS.from, YS.to));
@@ -53,17 +56,22 @@ function pixel(x: number, y: number): number[] {
 
 // a 4 x 4 ordered dither of a quarter step of RGB555, so that the floor's gradients do not band
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-const out = new Uint8Array(W * H);
-for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-  const c = pixel(x, y);
-  const t = (BAYER[(y & 3) * 4 + (x & 3)] / 16 - 0.5) * 4;
-  const q = c.map((v) => Math.min(255, Math.max(0, Math.round(v + t))));
-  out[y * W + x] = lut[((q[0] >> 3) << 10) | ((q[1] >> 3) << 5) | (q[2] >> 3)] || 1;
+function field(s: number): Uint8Array {
+  const out = new Uint8Array(W * H * s * s);
+  for (let y = 0; y < H * s; y++) for (let x = 0; x < W * s; x++) {
+    const c = pixel(x / s, y / s, 1 / s);
+    const t = (BAYER[(y & 3) * 4 + (x & 3)] / 16 - 0.5) * 4;
+    const q = c.map((v) => Math.min(255, Math.max(0, Math.round(v + t))));
+    out[y * W * s + x] = lut[((q[0] >> 3) << 10) | ((q[1] >> 3) << 5) | (q[2] >> 3)] || 1;
+  }
+  // the box of the scores (as in FIELD0..10)
+  for (let y = 5 * s; y < 42 * s; y++) for (let x = 6 * s; x < 634 * s; x++) out[y * W * s + x] = 0;
+  return out;
 }
-// the box of the scores (as in FIELD0..10)
-for (let y = 5; y <= 41; y++) for (let x = 6; x <= 633; x++) out[y * W + x] = 0;
 
-writeFileSync('public/data/screens/FIELD11.bin.gz', gzipSync(out, { level: 9 }));
+writeFileSync('public/data/screens/FIELD11.bin.gz', gzipSync(field(1), { level: 9 }));
+mkdirSync('tools/hd/cache/screens', { recursive: true });
+writeFileSync('tools/hd/cache/screens/FIELD11.bin', field(3));
 // the fields' own palette is not used (the game palette is): the same as the others'
 copyFileSync('public/data/screens/FIELD0.pal', 'public/data/screens/FIELD11.pal');
 console.log('public/data/screens/FIELD11.*');

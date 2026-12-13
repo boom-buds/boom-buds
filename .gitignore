@@ -20,3 +20,4 @@ android/publishing/releases/
 android/publishing/secrets/
 *.keystore
 *.jks
+tools/hd/cache/

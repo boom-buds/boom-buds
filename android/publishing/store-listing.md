@@ -36,7 +36,7 @@ EVERY RULE OF THE ORIGINAL
 Kick, punch and grab bombs, trigger and jelly bombs, diseases, the walls closing in at the end of a round, teams, schemes and the Gold Bud roulette. Plus some of its own: the Angel, 15 seconds safe from the flames; a twelfth arena, the Toy Box, with a wind-up toy car racing across; Revenge Carts, where the players out of a round ride carts round the arena and throw bombs in; controllers that vibrate with the action; and every voice recording of the CD to listen to and choose from (1997 mode plays without them).
 
 MADE FOR THE TV
-Sharp pixels at 4K, quick sound effects, menus you drive with the remote or a gamepad, and every controller drawn with its buttons marked, so nobody has to guess what LB means. No accounts, no ads, no in-app purchases.
+Sharp pixels at 4K, optional HD artwork with the original's pictures remastered, quick sound effects, menus you drive with the remote or a gamepad, and every controller drawn with its buttons marked, so nobody has to guess what LB means. No accounts, no ads, no in-app purchases.
 
 Boom Buds is a fan project, not affiliated with Hudson Soft, Konami or Interplay. It is made for people who own a copy of the original game, so that they can keep playing it on today's computers, phones and TVs.
 
