@@ -28,7 +28,7 @@ const CULL_SERIES: [number, number, number][] = [
 ];
 
 /** groups played through the cached path that should be decoded ahead of time */
-const PRELOAD_GROUPS = [10, 20, 40, 100, 120, 130, 135, 140, 141, 142, 150, 160, 170, 200, 300, 341, 350, 360, 400, 550, 700, 1200, 1300, 1310, 1320, 1330, 1400, 2300, 2700, 3000, 3050, 3100, 3150, 3200, 3250, 3300, 3350, 3400];
+const PRELOAD_GROUPS = [10, 20, 40, 100, 120, 130, 135, 140, 141, 142, 150, 160, 170, 200, 300, 341, 350, 360, 400, 550, 700, 1200, 1300, 1310, 1320, 1330, 1400, 2300, 2700, 3000, 3050, 3100, 3150, 3200, 3250, 3300, 3350, 3400, 4100, 4110, 4120];
 
 /**
  * The streamed voices (the draw and match-winner announcers, quitting). The TV app's mixer loads each group's
@@ -36,6 +36,16 @@ const PRELOAD_GROUPS = [10, 20, 40, 100, 120, 130, 135, 140, 141, 142, 150, 160,
  * load them all.
  */
 const VOICE_GROUPS = [1700, 2000, 2600];
+
+/**
+ * Boom Buds' own sound effects (tools/brand/sounds.ts), played by these ids (ctx.soundId; the Toy Box's car: src/game/sim/toycar.ts): ids no SOUNDLST entry uses,
+ * ten apart so that none is taken for a member of another's group.
+ */
+export const OWN_SOUNDS: Record<number, { name: string; file: string; samples: number }> = {
+  4100: { name: 'TOYWIND', file: 'boombuds/toywind.ogg', samples: 26460 },
+  4110: { name: 'TOYCRASH', file: 'boombuds/toycrash.ogg', samples: 15435 },
+  4120: { name: 'TOYBUMP', file: 'boombuds/toybump.ogg', samples: 5513 },
+};
 
 const RECULL_MS = 1800 * 1000;
 
@@ -113,6 +123,10 @@ export class AudioEngine {
     ]);
     this.extras = await loadJson<Record<string, { file: string; samples: number; event?: number }>>('audio/voices.json').catch(() => ({}));
     for (const [n, x] of Object.entries(this.extras)) this.manifest[n] ??= { file: x.file, samples: x.samples };
+    for (const [id, x] of Object.entries(OWN_SOUNDS)) {
+      this.originalList[Number(id)] = this.soundListFull[Number(id)] = x.name;
+      this.manifest[x.name] = { file: x.file, samples: x.samples };
+    }
     this.cull();
     // opening the audio device takes tens of milliseconds (hundreds on some machines): do it while the
     // page is idle rather than in the first click; the context stays suspended until a gesture resumes it

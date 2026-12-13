@@ -11,7 +11,7 @@ import { cleanLevels, type Settings } from '../app/settings.ts';
 import type { Game } from '../app/Game.ts';
 import { allSchemes, loadCustomSchemes } from '../app/schemes.ts';
 import { specialLevels } from '../game/levels.ts';
-import { originalIce } from '../app/modes.ts';
+import { boomBudsPowerups, originalIce } from '../app/modes.ts';
 
 export interface Rules {
   /** an arena 0-10, or random: -1 any, -2 one with something special, -3 one of `levels` */
@@ -30,8 +30,8 @@ export interface Rules {
   teamPlay: number;
   winByKills: number;
   goldman: number;
-  /** Bad Bomber: 0 off, 1 on, 2 super (src/game/sim/carts.ts) */
-  badBomber: number;
+  /** Revenge Carts: 0 off, 1 throw bombs, 2 throw & return (src/game/sim/carts.ts) */
+  revengeCarts: number;
 }
 
 export function rulesFromSettings(st: Settings): Rules {
@@ -50,7 +50,7 @@ export function rulesFromSettings(st: Settings): Rules {
     teamPlay: st.team_play,
     winByKills: st.team_play ? 0 : st.win_by_kills,
     goldman: st.goldman,
-    badBomber: st.badBomber ?? 0,
+    revengeCarts: st.revengeCarts ?? 0,
   };
 }
 
@@ -69,13 +69,13 @@ export function applyRules(st: Settings, r: Rules): void {
   st.team_play = r.teamPlay;
   st.win_by_kills = r.teamPlay ? 0 : r.winByKills;
   st.goldman = r.goldman;
-  st.badBomber = Math.max(0, Math.min(2, r.badBomber ?? 0));
+  st.revengeCarts = Math.max(0, Math.min(2, r.revengeCarts ?? 0));
 }
 
 const PLAYTIMES = [60, 90, 120, 150, 180, 240, 300, 600, 1001];
 const WALLS = ['None', 'A little', 'A lot', 'All the way'];
 const CONVEYOR = ['Slow', 'Medium', 'Fast'];
-const BAD_BOMBER = ['Off', 'On', 'Super'];
+const CARTS_CHOICES = ['Off', 'Throw bombs', 'Throw & return'];
 const timeLabel = (t: number) => (t === 1001 ? 'Unlimited' : `${Math.trunc(t / 60)}:${String(t % 60).padStart(2, '0')}`);
 
 /** Display name of a scheme ("Air Chaos! (10)" -> "Air Chaos!", with the player limit apart). */
@@ -128,7 +128,7 @@ export function describeRules(g: Game, rules: Rules, patch: Partial<Rules>): str
     else if (k === 'diseases') parts.push(`Diseases can be destroyed ${onOff(rules.diseases)}`);
     else if (k === 'winByKills' && !keys.includes('teamPlay')) parts.push(`Win the match by kills ${onOff(rules.winByKills)}`);
     else if (k === 'goldman') parts.push(`Gold Bud bonus game ${onOff(rules.goldman)}`);
-    else if (k === 'badBomber') parts.push(`Bad Bomber ${BAD_BOMBER[rules.badBomber] ?? rules.badBomber}`);
+    else if (k === 'revengeCarts') parts.push(`Revenge Carts ${CARTS_CHOICES[rules.revengeCarts] ?? rules.revengeCarts}`);
   }
   return parts.join(' · ');
 }
@@ -214,7 +214,7 @@ export function ArenaPicker(props: { rules: ArenaChoice; onChange?: (c: ArenaCho
   const stop = stops[at];
   const ownPick = stop.kind === 'pick';
   const name = arenaName(g, rules);
-  const special = level === -2 ? specialLevels(g.app.text.values, g.app.text.extras) : [];
+  const special = level === -2 ? specialLevels(g.app.text.values, g.app.text.extras, boomBudsPowerups()) : [];
   return (
     <div
       class={`arena ${props.asked ? 'asked' : ''}`}
@@ -257,7 +257,7 @@ export function ArenaPicker(props: { rules: ArenaChoice; onChange?: (c: ArenaCho
       {onChange ? <button class="btn icon" tabIndex={-1} onClick={() => go(1)} aria-label="next arena">▶</button> : <span />}
       {picking && (
         <ArenaListPicker
-          initial={level === -3 ? rules : { levels: rules.levels.length ? rules.levels : level >= 0 ? [level] : specialLevels(g.app.text.values, g.app.text.extras), listName: '' }}
+          initial={level === -3 ? rules : { levels: rules.levels.length ? rules.levels : level >= 0 ? [level] : specialLevels(g.app.text.values, g.app.text.extras, boomBudsPowerups()), listName: '' }}
           onClose={() => setPicking(false)}
           onPick={(levels, listName) => {
             setPicking(false);
@@ -296,7 +296,7 @@ export function ArenaListPicker(props: {
       else t.add(n);
       return t;
     });
-  const special = specialLevels(g.app.text.values, g.app.text.extras);
+  const special = specialLevels(g.app.text.values, g.app.text.extras, boomBudsPowerups());
   const saved = g.settings.arenaLists.find((l) => l.name === props.initial.listName);
   const done = () => {
     const levels = [...on].sort((a, b) => a - b);
@@ -390,15 +390,15 @@ export function RulesPanel(props: { rules: Rules; onChange?: (r: Rules) => void;
         <button class="btn small" disabled={ro} onClick={() => setPickScheme(true)}>{sl.title}</button>
       </div>
       <Stepper
-        label="Bad Bomber"
-        value={rules.badBomber ?? 0}
-        asked={is('badBomber')}
-        options={BAD_BOMBER.map((l, i) => ({ value: i, label: l }))}
-        onChange={onChange ? (v) => set({ badBomber: v }) : undefined}
+        label="Revenge Carts"
+        value={rules.revengeCarts ?? 0}
+        asked={is('revengeCarts')}
+        options={CARTS_CHOICES.map((l, i) => ({ value: i, label: l }))}
+        onChange={onChange ? (v) => set({ revengeCarts: v }) : undefined}
         hint={
-          rules.badBomber === 2
+          rules.revengeCarts === 2
             ? 'Out of a round? Throw bombs from a hover cart round the edge; take out an enemy with one and you are back in.'
-            : rules.badBomber
+            : rules.revengeCarts
               ? 'Out of a round? Come back in a hover cart round the edge and throw bombs in. Not in 1997 mode.'
               : 'Players who are out of a round could throw bombs in from hover carts round the edge.'
         }

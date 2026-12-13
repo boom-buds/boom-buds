@@ -66,6 +66,30 @@
       this.activeUntil = now() + ACTIVE_MS;
       /** the last press, for the diagnostics overlay: {seq, time (the app's clock), recv (the page's)} */
       this.edge = { seq: 0, time: 0, recv: 0 };
+      /** makes a controller vibrate: (device id, ms, strong 0..1, weak 0..1); install sets it */
+      this.vibrate = null;
+    }
+
+    /** A gamepad's vibrationActuator (the Gamepad API's dual-rumble), for a controller the app says can vibrate. */
+    actuator(p) {
+      if (!p.rumble || !this.vibrate) return null;
+      if (!p.actuator) {
+        const go = (ms, strong, weak) => {
+          try {
+            this.vibrate(p.deviceId, ms, strong, weak);
+          } catch {
+            /* (the app is gone) */
+          }
+          return Promise.resolve('complete');
+        };
+        p.actuator = {
+          type: 'dual-rumble',
+          effects: ['dual-rumble'],
+          playEffect: (type, params) => go(Math.max(0, Math.round((params && params.duration) || 0)), +(params && params.strongMagnitude) || 0, +(params && params.weakMagnitude) || 0),
+          reset: () => go(0, 0, 0),
+        };
+      }
+      return p.actuator;
     }
 
     on(fn) {
@@ -94,6 +118,7 @@
       let p = this.byKey.get(key);
       if (p) {
         if (device && device.id !== undefined && !device.remote) p.deviceId = device.id;
+        if (device && device.rumble !== undefined) p.rumble = !!device.rumble;
         return p;
       }
       if (!create) return null;
@@ -105,6 +130,7 @@
         held: new Array(17).fill(false), tap: new Array(17).fill(false), analog: new Array(17).fill(0),
         released: new Array(17).fill(-1e9), bounced: new Array(17).fill(false),
         axes: [0, 0, 0, 0], flick: [0, 0, 0, 0], rest: [0, 0, 0, 0], hat: [0, 0], timestamp: this.now(),
+        rumble: !!(device && device.rumble && !device.remote), actuator: null,
       };
       this.pads[index] = p;
       this.byKey.set(key, p);
@@ -269,7 +295,7 @@
         });
         // (a flick already back: its farthest point, once; a stick still pushed that way: where it is)
         const axes = p.axes.map((v, i) => (p.flick[i] && !(v * p.flick[i] > 0 && Math.abs(v) > 0.5) ? p.flick[i] : v));
-        return { id: p.id, index: p.index, connected: true, mapping: 'standard', timestamp: p.timestamp, axes, buttons, vibrationActuator: null };
+        return { id: p.id, index: p.index, connected: true, mapping: 'standard', timestamp: p.timestamp, axes, buttons, vibrationActuator: this.actuator(p) };
       });
       // A press is seen by this picture's readings even if it was already let go (it is not lost between two
       // frames), then it is what the button is: a tap is held as long as a key's. (Until 5 December 2026 a tap read
@@ -347,6 +373,7 @@
       }
       for (const e of events) handle(e);
     };
+    pads.vibrate = (id, ms, strong, weak) => win.AndroidHost?.vibrate?.(id, ms, strong, weak);
     win.BoomBudsAndroid = { pads, onInput: handle };
     const ready = () => win.AndroidHost?.ready?.();
     if (doc.readyState === 'loading') doc.addEventListener('DOMContentLoaded', ready);

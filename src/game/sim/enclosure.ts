@@ -40,6 +40,7 @@ function regenTick(s: GameState): void {
 
 function dropBlock(s: GameState, ctx: FrameCtx, x: number, y: number): void {
   ctx.soundId(140 + s.hurry.sound);
+  ctx.event('block', x, y);
   mapSet(s, x, y, MAP_SOLID);
   for (let k = 0; k < 100; k++) {
     const pi = playerAtCellLocal(s, x, y);

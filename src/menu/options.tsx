@@ -95,6 +95,12 @@ export function Options(): JSX.Element {
             value={!!st.poopBombs}
             onChange={(v) => change(() => (st.poopBombs = v ? 1 : 0))}
           />
+          <Toggle
+            label="Vibration"
+            hint="gamepads that can rumble, and phones played on their touch screen, feel what happens to their bomber"
+            value={!!st.rumble}
+            onChange={(v) => change(() => (st.rumble = v ? 1 : 0))}
+          />
           <Toggle label="Computer players take over lost network players" value={!!st.lost_net_revert_ai} onChange={(v) => change(() => (st.lost_net_revert_ai = v ? 1 : 0))} />
           <h2>1997 mode</h2>
           <div class="small muted">

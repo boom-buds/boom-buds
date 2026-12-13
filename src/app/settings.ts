@@ -58,10 +58,12 @@ export interface Settings {
   soundSet: number;
   /** ticks changed by hand on top of the set: "<event>:<NAME>" -> 1 plays, 0 does not */
   soundTicks: Record<string, number>;
-  /** Bad Bomber (src/game/sim/carts.ts): 0 off, 1 on, 2 super; a match rule, the host's in network games */
-  badBomber: number;
+  /** Revenge Carts (src/game/sim/carts.ts): 0 off, 1 throw bombs, 2 throw & return; a match rule, the host's in network games */
+  revengeCarts: number;
   /** a bomb laid during a Poops disease is drawn as a poop (not in 1997 mode) */
   poopBombs: number;
+  /** controllers that can vibrate do when something happens to their player's bomber (src/app/rumble.ts) */
+  rumble: number;
   /** the arenas' tracks that may play during rounds (SOUNDLST ids, src/app/music.ts) */
   roundTracks: number[];
   /** 1: rounds play any ticked track at random; 0: each arena its own (a random ticked one when its own is not) */
@@ -148,7 +150,8 @@ export function defaultSettings(): Settings {
     trackShuffle: 0,
     soundSet: 1,
     poopBombs: 0,
-    badBomber: 0,
+    rumble: 1,
+    revengeCarts: 0,
     soundTicks: {},
     diagnostics: 0,
     localLooks: { players: [], bots: [] },
@@ -168,7 +171,13 @@ export function loadSettings(): Settings {
   const s = defaultSettings();
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) Object.assign(s, JSON.parse(raw));
+    if (raw) {
+      const saved = JSON.parse(raw);
+      // Revenge Carts was called Bad Bomber before 1.0.16
+      if (saved && saved.badBomber !== undefined && saved.revengeCarts === undefined) saved.revengeCarts = saved.badBomber;
+      if (saved) delete saved.badBomber;
+      Object.assign(s, saved);
+    }
     // options_load_ini clamps
     // (Boom Buds: -2 and -3 are its random choices among special arenas and among a list)
     if (s.levelno < -3) s.levelno = -1;

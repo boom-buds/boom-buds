@@ -188,7 +188,7 @@ export function playerKillAttempt(s: GameState, ctx: FrameCtx, p: Player, killer
 /** player_bomb_hit_head (local games only in the original; the remake applies it in netplay too). */
 export function playerBombHitHead(s: GameState, ctx: FrameCtx, pi: number): void {
   const p = s.players[pi];
-  void ctx;
+  ctx.event('bonk', pi, 0);
   p.stun = 16;
   p.anim = A_STUN;
   p.animFrame = 0;
@@ -408,7 +408,7 @@ function playerUpdate(s: GameState, ctx: FrameCtx, p: Player, inputBits: number)
   if (!p.angelMs) {
     const f = flameAt(s, pxToCx(p.x), pyToCy(p.y));
     if (f >= 0 && playerKillAttempt(s, ctx, p, s.flames[f].owner)) {
-      // Bad Bomber's Super: a cart bomb's kill brings its thrower back (carts.ts)
+      // Revenge Carts' Throw & return: a cart bomb's kill brings its thrower back (carts.ts)
       if (s.flames[f].cart) cartKill(s, s.flames[f].owner, p.index);
       playerDying(s, ctx, p);
       return;

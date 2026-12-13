@@ -5,8 +5,8 @@ of the original (spec), and uses the original's pictures, sounds, music and leve
 pictures, sprites, fonts, palettes, sounds, music, levels, schemes, rules, timings and the screens between
 rounds (draw, results, victory, Gold Bud roulette) — follows the original pixel for pixel, except for the
 Hockey Rink's ice, which is only for show outside 1997 mode (§0b), one power-up of Boom Buds' own, the
-Angel (§0c), and a few more additions of its own: idle animations, poop bombs, Bad Bomber, an arena and
-a choice of music and voices (§0d), all of which 1997 mode leaves out. The menus are new
+Angel (§0c), and a few more additions of its own: idle animations, poop bombs, Revenge Carts, an arena with
+a wind-up toy car, a choice of music and voices and controller vibration (§0d), all of which 1997 mode leaves out. The menus are new
 (§0); the original menus and dialogs are still available and are reproduced pixel for pixel too. This file
 lists every place where Boom Buds differs on purpose, and the original behaviours that cannot be carried
 over to a browser.
@@ -111,14 +111,26 @@ None of these is in 1997 mode, whose rounds stay the original's to the last rand
 * **Poop bombs** (Options > Game, off by default): a bomb laid during the Poops or Crack Poops disease is drawn as
   a poop (original artwork, `tools/brand/sprites/poop.png`). Only the picture changes, and only on the devices
   that want it.
-* **Bad Bomber** (Rules, off by default; On or Super): a person whose bomber is out of the round rides a hover
-  cart round the arena's edge (left and right, or up and down on the sides) and throws one bomb at a time into
-  the arena (flame 2). With Super, a kill from the cart brings the rider back where the victim stood, with one
+* **Revenge Carts** (Rules, off by default; Throw bombs, or Throw & return; called Bad Bomber until 1.0.16): a person
+  whose bomber is out of the round rides a hover cart round the arena's edge (left and right, or up and down on the
+  sides) and throws one bomb at a time into the arena (flame 2). With Throw & return, a kill from the cart brings the rider back where the victim stood, with one
   bomb and flame 1 and 2 s of protection. Computer players and the campaign have no carts; the carts leave when
   the walls start closing in. The rider is the player's own bomber in its standing pose; the cart is original
   artwork (`tools/brand/sprites/cart.png`). Fast-forward to the end waits while a cart rides.
 * **The Toy Box**, a twelfth arena of Boom Buds' own (wooden floorboards, toy-block solids, cardboard-box bricks;
-  original artwork, `tools/brand/arena-toybox.ts`). No extras; it plays Green Acres' tune.
+  original artwork, `tools/brand/arena-toybox.ts`). No extras; it plays Green Acres' tune. Its special: a
+  **wind-up toy car** (`src/game/sim/toycar.ts`). Ten seconds into a round, then every 14 to 20 s, a car is wound up
+  for 1.5 s at the end of a row or column (its ratchet is heard, it rocks), then races across at 160 px/s. It
+  shoves the bombs in its way ahead of it like a kick, knocks the bombers it runs into dizzy (a bomb-on-the-head
+  stun, without losing a power-up) and tips over against a wall, a box or a bomb that cannot move; a flame burns
+  it up. It picks lanes where it can go at least four cells when there are some. No car once the closing walls
+  start. The Toy Box now counts as a special arena (Random special arena). Its three sounds are made from formulas
+  (`tools/brand/sounds.ts`).
+* **Vibration** (Options > Game, on by default; 1997 mode too, as it changes nothing in the game): gamepads that
+  can rumble (and phones played on their touch screen, strong effects only) feel what happens to their player's
+  bomber: its death, a kill, bombs going off nearby (the nearer, the stronger), power-ups and diseases, a bomb on
+  the head or the toy car, the closing walls, a win (`src/app/rumble.ts`). The TV app passes it to the
+  controllers' motors (two strengths on Android 12 and later).
 * **Music:** the five tunes that repeat their opening at their end (MENU, NETWORK, PYRAMID, BATTLE, SEWER) loop
   from the point where the repeat starts, so the opening is not heard twice (`tools/music-loops.ts`,
   `public/data/audio/loops.json`). *Round music* in Options picks which arena tracks play, in the arenas'

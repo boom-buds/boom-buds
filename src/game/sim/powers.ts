@@ -307,6 +307,7 @@ export function playerPickupPower(s: GameState, ctx: FrameCtx, p: Player, pwIdx:
     if (p.awesome > 50) p.awesome = 7;
   }
   if (snd !== -1) ctx.sound(snd, p.x);
+  ctx.event('pickup', p.index, type);
 }
 
 /** player_drop_excess: give up power-ups above the starting count (they respawn elsewhere). */

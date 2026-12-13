@@ -1,4 +1,5 @@
-// Boom Buds' additions to the rules: idle animations, poop bombs and Bad Bomber's carts (src/game/sim/carts.ts).
+// Boom Buds' additions to the rules: idle animations, poop bombs, Revenge Carts (src/game/sim/carts.ts) and the Toy Box's
+// wind-up car (src/game/sim/toycar.ts).
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { AnimDB } from '../src/game/sim/anims.ts';
@@ -87,9 +88,9 @@ describe('idle animations', () => {
   });
 });
 
-describe('Bad Bomber', () => {
+describe('Revenge Carts', () => {
   it('a person out of the round comes back in a cart and throws a bomb into the arena', () => {
-    const { s, ctx } = field({ badBomber: 1 });
+    const { s, ctx } = field({ revengeCarts: 1 });
     playerKillAttempt(s, ctx, s.players[0], -1);
     run(s, ctx, 60 * 6);
     expect(s.players[0].alive).toBe(0);
@@ -109,17 +110,17 @@ describe('Bad Bomber', () => {
     expect(thrown!.flameLen).toBe(2);
   });
   it('computer players get no cart, and Off gives none', () => {
-    const a = field({ badBomber: 1 }, 1);
+    const a = field({ revengeCarts: 1 }, 1);
     playerKillAttempt(a.s, a.ctx, a.s.players[0], -1);
     run(a.s, a.ctx, 60 * 6);
     expect(a.s.carts[0].state).toBe(0);
-    const b = field({ badBomber: 0 });
+    const b = field({ revengeCarts: 0 });
     playerKillAttempt(b.s, b.ctx, b.s.players[0], -1);
     run(b.s, b.ctx, 60 * 6);
     expect(b.s.carts[0].state).toBe(0);
   });
   it('rides round the corners', () => {
-    const { s, ctx } = field({ badBomber: 1 });
+    const { s, ctx } = field({ revengeCarts: 1 });
     playerKillAttempt(s, ctx, s.players[0], -1);
     run(s, ctx, 60 * 6);
     const c = s.carts[0];
@@ -128,8 +129,8 @@ describe('Bad Bomber', () => {
     run(s, ctx, 60 * 8, () => [side & 1 ? 4 : IN_RIGHT]);
     expect(c.side).not.toBe(side);
   });
-  it('Super: who kills from the cart comes back where the victim was', () => {
-    const { s, ctx } = field({ badBomber: 2 });
+  it('Throw & return: who kills from the cart comes back where the victim was', () => {
+    const { s, ctx } = field({ revengeCarts: 2 });
     playerKillAttempt(s, ctx, s.players[0], -1);
     run(s, ctx, 60 * 6);
     const c = s.carts[0];
@@ -143,13 +144,59 @@ describe('Bad Bomber', () => {
     expect(s.players[0].counts[0]).toBe(1);
     expect(s.players[0].counts[1]).toBe(1);
   });
-  it('On (not Super): a kill from the cart brings nobody back', () => {
-    const { s, ctx } = field({ badBomber: 1 });
+  it('Throw bombs (not Throw & return): a kill from the cart brings nobody back', () => {
+    const { s, ctx } = field({ revengeCarts: 1 });
     playerKillAttempt(s, ctx, s.players[0], -1);
     run(s, ctx, 60 * 6);
     cartKill(s, s.players[0].id, 1);
     run(s, ctx, 1);
     expect(s.players[0].alive).toBe(0);
     expect(s.carts[0].state).toBe(2);
+  });
+});
+
+describe("the Toy Box's wind-up car", () => {
+  /** a car about to drive right along row `row` from the left edge */
+  function car(s: GameState, row: number): void {
+    Object.assign(s.toyCar, { state: 1, timerMs: 1, dir: 1, lane: row, pos: 10_000, hit: 0, front: -1 });
+  }
+
+  it('comes on the Toy Box only, ten seconds into a round, wound up before it goes', () => {
+    const toy = field({ levelno: 11 });
+    run(toy.s, toy.ctx, 60 * 9);
+    expect(toy.s.toyCar.state).toBe(0);
+    run(toy.s, toy.ctx, 60 * 2);
+    expect(toy.s.toyCar.state).toBeGreaterThan(0);
+    const other = field({ levelno: 0 });
+    run(other.s, other.ctx, 60 * 30);
+    expect(other.s.toyCar.state).toBe(0);
+  });
+
+  it('shoves a bomb ahead and knocks a bomber dizzy without taking a power-up', () => {
+    const { s, ctx } = field({ levelno: 11 });
+    place(s, 0, 9, 4);
+    s.players[0].counts[1] = 3;
+    const b = s.bombs.findIndex((x) => !x.active);
+    Object.assign(s.bombs[b], { active: 1, x: cellCenterX(3), y: cellFeetY(4), state: BombState.REST, fuseLen: 1e6, fuseElapsed: 0, flameLen: 1, owner: 2, colour: 2, born: s.frameCounter });
+    car(s, 4);
+    let kicked = false, stunned = false;
+    for (let t = 0; t < 60 * 3; t++) {
+      run(s, ctx, 1);
+      if (s.bombs[b].state === BombState.SLIDING) kicked = true;
+      if (s.players[0].stun) stunned = true;
+    }
+    expect(kicked).toBe(true);
+    expect(stunned).toBe(true);
+    expect(s.players[0].counts[1]).toBe(3);
+  });
+
+  it('tips over against a wall', () => {
+    const { s, ctx } = field({ levelno: 11 });
+    // row 5 of the basic scheme has a pillar in its second cell
+    car(s, 5);
+    run(s, ctx, 30);
+    expect(s.toyCar.state).toBe(3);
+    run(s, ctx, 60);
+    expect(s.toyCar.state).toBe(0);
   });
 });

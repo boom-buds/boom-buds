@@ -11,6 +11,10 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.CombinedVibration;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
 import android.util.SparseArray;
 import android.view.Display;
 import android.view.InputDevice;
@@ -234,6 +238,16 @@ public final class MainActivity extends Activity implements InputManager.InputDe
             });
         }
         @JavascriptInterface public void exit() { runOnUiThread(() -> finish()); }
+        /** A controller's motors (android/tv/tv.js, the gamepads' vibrationActuator). */
+        @JavascriptInterface public void vibrate(int deviceId, int ms, double strong, double weak) {
+            InputDevice input = InputDevice.getDevice(deviceId);
+            if (input == null) return;
+            try {
+                MainActivity.vibrate(input, Math.min(ms, 5000), strong, weak);
+            } catch (RuntimeException e) {
+                // (a controller that went away, or a motor the system will not let us use)
+            }
+        }
     }
 
     @SuppressWarnings("deprecation")
@@ -399,7 +413,48 @@ public final class MainActivity extends Activity implements InputManager.InputDe
         boolean pad = gamepad(input);
         return json("id", id, "name", input.getName(), "descriptor", input.getDescriptor(),
             "vendorId", input.getVendorId(), "productId", input.getProductId(), "sources", sources,
-            "remote", !pad, "bridged", bridged(input), "virtual", input.isVirtual(), "system", InputMath.systemDevice(input.getName()));
+            "remote", !pad, "bridged", bridged(input), "virtual", input.isVirtual(), "system", InputMath.systemDevice(input.getName()),
+            "rumble", pad && canVibrate(input));
+    }
+
+    /** A controller with a motor (Options > Game > Vibration, src/app/rumble.ts). */
+    @SuppressWarnings("deprecation")
+    private static boolean canVibrate(InputDevice input) {
+        try {
+            if (Build.VERSION.SDK_INT >= 31) return input.getVibratorManager().getVibratorIds().length > 0;
+            Vibrator v = input.getVibrator();
+            return v != null && v.hasVibrator();
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Make a controller vibrate for `ms` (0 stops it): `strong` the heavy motor, `weak` the light one (0..1), as
+     * the Gamepad API's dual-rumble. A controller with two motors (Android 12 and later) gets each its own strength;
+     * one motor, the stronger of the two.
+     */
+    @SuppressWarnings("deprecation")
+    private static void vibrate(InputDevice input, int ms, double strong, double weak) {
+        int a = (int) Math.round(Math.max(0, Math.min(1, strong)) * 255), b = (int) Math.round(Math.max(0, Math.min(1, weak)) * 255);
+        if (Build.VERSION.SDK_INT >= 31) {
+            VibratorManager vm = input.getVibratorManager();
+            int[] ids = vm.getVibratorIds();
+            if (ids.length == 0) return;
+            if (ms <= 0 || (a == 0 && b == 0)) { vm.cancel(); return; }
+            if (ids.length >= 2) {
+                CombinedVibration.ParallelCombination c = CombinedVibration.startParallel();
+                if (a > 0) c.addVibrator(ids[0], VibrationEffect.createOneShot(ms, a));
+                if (b > 0) c.addVibrator(ids[1], VibrationEffect.createOneShot(ms, b));
+                vm.vibrate(c.combine());
+            } else vm.vibrate(CombinedVibration.createParallel(VibrationEffect.createOneShot(ms, Math.max(a, b))));
+            return;
+        }
+        Vibrator v = input.getVibrator();
+        if (v == null || !v.hasVibrator()) return;
+        if (ms <= 0 || (a == 0 && b == 0)) { v.cancel(); return; }
+        if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createOneShot(ms, v.hasAmplitudeControl() ? Math.max(a, b) : VibrationEffect.DEFAULT_AMPLITUDE));
+        else v.vibrate(ms);
     }
 
     @Override public void onInputDeviceAdded(int id) {

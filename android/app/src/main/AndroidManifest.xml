@@ -6,6 +6,8 @@
     <uses-feature android:name="android.hardware.gamepad" android:required="false" />
     <!-- The game itself is bundled; network games meet through public brokers and connect players directly. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- the controllers' motors (Options > Game > Vibration) -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <application
         android:allowBackup="false"
         android:appCategory="game"
