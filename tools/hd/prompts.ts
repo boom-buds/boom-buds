@@ -34,7 +34,7 @@ const SUBJECTS: Record<string, string> = {
   field:
     'This is part of the background of a game arena seen from above at an angle, a playfield of square cells surrounded by a decorated border. ' +
     'Remaster it in high definition: the same scene, the same objects at the same places, the same colours and the same perspective, ' +
-    'with fine detail and texture. Keep the grid of the playfield exactly where it is. Any large black box at the top stays plain black.',
+    'with fine detail and texture. Add nothing that is not in the picture: no grid lines between the cells unless the picture has them, no new marks or objects. Any large black box at the top stays plain black.',
 };
 
 /** Tiles of arena n: blocks and bricks of that arena's theme (the theme comes from the reference itself). */
