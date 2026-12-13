@@ -5,7 +5,7 @@ import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { useMenu } from './ctx.ts';
 import { Modal, Stepper, Toggle } from './ui.tsx';
-import { enter1997 } from '../app/modes.ts';
+import { enter1997, mode1997 } from '../app/modes.ts';
 import { resetSettings } from '../app/settings.ts';
 import { showDiag } from '../app/diag.ts';
 import { REPO_URL } from '../ui/helpViewer.ts';
@@ -23,6 +23,7 @@ export function Options(): JSX.Element {
   const [resetting, setResetting] = useState(false);
   const [privacy, setPrivacy] = useState(false);
   const [tracks, setTracks] = useState(false);
+  const [hdNote, setHdNote] = useState('');
   const [voices, setVoices] = useState(false);
   const st = g.settings;
   const app = g.app;
@@ -61,6 +62,15 @@ export function Options(): JSX.Element {
             <button class="btn small" onClick={() => setVoices(true)}>Open…</button>
           </div>
           <h2>Display</h2>
+          <Toggle
+            label="HD artwork"
+            hint={mode1997() ? 'not in 1997 mode' : hdNote || 'the bombers, bombs, flames, power-ups and arenas remastered with three times the detail (a few MB more to load)'}
+            value={!!st.hd}
+            onChange={(v) => change(() => {
+              st.hd = v ? 1 : 0;
+              void app.applyHd().then((ok) => setHdNote(ok ? '' : 'could not be loaded: check the connection'));
+            })}
+          />
           <Toggle label="Sharp pixels only (whole-number scaling)" hint="smaller picture, no blending between pixels" value={!!st.integerScale} onChange={(v) => change(() => { st.integerScale = v ? 1 : 0; app.layout(); })} />
           <Toggle
             label="Frame rate and input delay"

@@ -5,8 +5,11 @@
 // artwork made for Boom Buds); each sequence below says which picture, at which sizes, with which hotspot.
 // Colours go through the game's own RGB555 table (public/data/lut555.bin), as the original converts its sprites.
 //
+// It also makes their HD versions (Options > Display > HD artwork), the same frames at 3x from the same sources:
+// tools/hd/cache/cels-own/<frame>.bin, which tools/hd/pack.ts takes.
+//
 //   node tools/brand/boombuds-sprites.ts
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { readPng } from '../lib/png.ts';
@@ -43,10 +46,11 @@ const tile = (src: string, extra: Partial<FrameSpec> = {}): FrameSpec => ({ src,
 const BOX_TINT: [number, number, number] = [0.95, 0.72, 0.45];
 
 /** Light top and left edges, dark bottom and right ones: each block stands apart from its neighbours and the floor. */
-function bevel(c: Float64Array, w: number, h: number): void {
+function bevel(c: Float64Array, w: number, h: number, s = 1): void {
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const o = (y * w + x) * 4;
-    const f = x === w - 1 || y === h - 1 ? 0.45 : x === w - 2 || y === h - 2 ? 0.75 : x === 0 || y === 0 ? 1.25 : 1;
+    const X = Math.floor(x / s), Y = Math.floor(y / s), Wd = Math.floor(w / s), Hd = Math.floor(h / s);
+    const f = X === Wd - 1 || Y === Hd - 1 ? 0.45 : X === Wd - 2 || Y === Hd - 2 ? 0.75 : X === 0 || Y === 0 ? 1.25 : 1;
     for (let k = 0; k < 3; k++) c[o + k] = Math.min(255, c[o + k] * f);
   }
 }
@@ -97,7 +101,7 @@ function toyCar(): Record<string, FrameSpec[]> {
 }
 
 /** Tear a 40 x 36 tile apart (stage k of 8): 3 x 3 pieces pushed out from the middle, scorched, shrinking away. */
-function crumble(c: Float64Array, w: number, h: number, k: number): Float64Array {
+function crumble(c: Float64Array, w: number, h: number, k: number, s = 1): Float64Array {
   const out = new Float64Array(c.length);
   const t = k / 8;
   let seed = 12345;
@@ -105,7 +109,7 @@ function crumble(c: Float64Array, w: number, h: number, k: number): Float64Array
   const pw = w / 3, ph = h / 3;
   for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) {
     const cx = (i + 0.5) * pw, cy = (j + 0.5) * ph;
-    const dx = (cx - w / 2) * (0.25 + rnd() * 0.5) * t * 1.6, dy = (cy - h / 2) * (0.25 + rnd() * 0.5) * t * 1.6 - t * t * 4;
+    const dx = (cx - w / 2) * (0.25 + rnd() * 0.5) * t * 1.6, dy = (cy - h / 2) * (0.25 + rnd() * 0.5) * t * 1.6 - t * t * 4 * s;
     const keep = Math.max(0, 1 - Math.pow(t, 1.4) * (0.85 + rnd() * 0.4));
     const hw = (pw / 2) * keep + 0.01, hh = (ph / 2) * keep + 0.01;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -171,18 +175,29 @@ function bounds(img: Img): [number, number, number, number] {
 interface Built { w: number; h: number; hx: number; hy: number; px: Uint8Array }
 const frames: Built[] = [];
 const seqs: Record<string, [number, number, number][][]> = {};
+const HD = 3;
+mkdirSync('tools/hd/cache/cels-own', { recursive: true });
 for (const [name, specs] of Object.entries(SEQS)) {
   if (specs.some((f) => !existsSync(join(DIR, f.src)))) { console.warn(`skipped ${name}: a source is missing`); continue; }
   seqs[name] = specs.map((f) => {
+    const px = build(f, 1);
+    frames.push({ w: f.w, h: f.h, hx: f.hx, hy: f.hy, px });
+    writeFileSync(`tools/hd/cache/cels-own/${frames.length - 1}.bin`, build({ ...f, w: f.w * HD, h: f.h * HD }, HD));
+    return [[frames.length - 1, 0, 0]];
+  });
+}
+
+/** A frame's palette indices at `s` times its size (`f.w`, `f.h` already the size wanted). */
+function build(f: FrameSpec, s: number): Uint8Array {
     const img = picture(f.src);
     let c = scaled(img, f.crop ?? bounds(img), f.w, f.h);
     if (f.tint) for (let i = 0; i < f.w * f.h; i++) for (let k = 0; k < 3; k++) c[i * 4 + k] = Math.min(255, c[i * 4 + k] * f.tint[k]);
-    if (f.bevel) bevel(c, f.w, f.h);
+    if (f.bevel) bevel(c, f.w, f.h, s);
     if (f.saturate) for (let i = 0; i < f.w * f.h; i++) {
       const o = i * 4, l = 0.3 * c[o] + 0.59 * c[o + 1] + 0.11 * c[o + 2];
       for (let k = 0; k < 3; k++) c[o + k] = Math.max(0, Math.min(255, l + (c[o + k] - l) * f.saturate));
     }
-    if (f.crumble) c = crumble(c, f.w, f.h, f.crumble);
+    if (f.crumble) c = crumble(c, f.w, f.h, f.crumble, s);
     if (f.flipX || f.flipY) {
       const m = new Float64Array(c.length);
       for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) {
@@ -197,9 +212,7 @@ for (const [name, specs] of Object.entries(SEQS)) {
       const r = Math.min(255, Math.round(c[i * 4])), g = Math.min(255, Math.round(c[i * 4 + 1])), b = Math.min(255, Math.round(c[i * 4 + 2]));
       px[i] = lut[((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3)] || 1;
     }
-    frames.push({ w: f.w, h: f.h, hx: f.hx, hy: f.hy, px });
-    return [[frames.length - 1, 0, 0]];
-  });
+    return px;
 }
 const { placements, pages } = packRects(frames.map((f, id) => ({ id, w: f.w, h: f.h })), PAGE, PAGE, 1);
 if (pages > 1) throw new Error('Boom Buds sprites need more than one page');

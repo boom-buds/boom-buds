@@ -1,0 +1,56 @@
+# HD artwork pipeline
+
+Options > Display > **HD artwork** draws the game at three times its size (1920 x 1440) with remastered pictures:
+the bomber in every animation, bombs, flames, power-ups, extras, each arena's tiles and fields. Not in 1997 mode.
+Off, nothing of it is loaded or compiled, and the picture is made exactly as before.
+
+## How the game draws it
+
+The HD pictures are **palette indices in the game palette**, like the original's, at 3x. The renderer
+(`src/engine/gl/Renderer.ts`, `setHdScale`) then keeps everything that depends on indices: the player colours
+(remap tables), the palette fades, the "you" glow, fonts and dialogs. Its index buffer is 3x the game's size, every
+quad 3x as large; an HD texture is read texel for texel, any other one (an original frame without an HD version, a
+font, a dialog) each texel 3 x 3 times. `src/engine/gfx.ts` (`setHd`) loads `public/data/hd/` and draws a frame's HD
+version when there is one, the original's otherwise.
+
+## Making it
+
+Four steps, each one resumable; the work is kept in `tools/hd/cache/` (not in git: tens of megabytes of
+generated pictures; it is in the project folder, so it is backed up with it).
+
+1. `node tools/hd/plan.ts`: the jobs (`cache/jobs.json`) and their reference pictures (`cache/ref/`). Every sprite
+   frame the game draws in a round is cut to its opaque part and laid out on a 341 x 341 sheet with gutters, the
+   frames of one subject together and in animation order (the bomber walking, its actions, idles, deaths, its head;
+   bombs; flames; power-ups; extras; each arena's tiles); the sheet is enlarged 3x with xBR (smooth shapes, not
+   blocks), on a flat magenta background. Each arena's field is one job.
+2. `node tools/hd/generate.ts [--only <prefix>] [--again <job>]`: asks Antigravity (`tools/dev/agy-image.mjs`, Nano
+   Banana) for each job, with one fixed prompt per subject (`prompts.ts`: same pose, place, size, silhouette and
+   colours; remastered detail; flat magenta kept) and, for the bomber, a style anchor
+   (`cache/anchor-bomber.png`: the first approved bomber sheet, so that every later sheet matches it). The most seen
+   jobs go first. When the quota is used up it waits until the time the error gives, then goes on. Takes are written
+   outside Dropbox first, then copied in (Dropbox may hold a new file for a moment). Every answer is
+   kept (`cache/gen/<job>.<n>.png`) with a log line (`cache/gen/log.jsonl`: prompt, references, time, outcome).
+3. `node tools/hd/register.ts [--only <prefix>]`: each sheet's latest take (or the one `cache/pick.json` names) is
+   brought to the sheet's HD size, its magenta keyed out (`tools/lib/cutout.ts`: the background is what joins the
+   border, and only near it is the magenta's spill taken out, so a purple jelly stays purple), and every cel moved
+   (up to 8 pixels) to where its outline best covers the original's. A cel is kept when the outlines overlap enough (IoU 0.78
+   or more) and its colours, shrunk back to 1x, are close to the original's (48 or less, out of 255); otherwise the
+   cel is the original smoothly enlarged (xBR), so its animation stays HD throughout, and the job can be generated
+   again (`generate.ts --again <job>`). A kept cel is cut
+   to the original frame's box at 3x (so the hotspot is the original's), its outline the generated one inside the
+   original's grown by 3 pixels, holes filled from the original. Its colours are pulled back towards the original's,
+   broadly (the difference, smoothed over 5 x 5 pixels at 1x, taken out at 75%: the model's detail and shading stay,
+   a drift of hue does not, such as a grey slab turned lavender). They become palette indices, with a light ordered
+   dithering (as the original's shading is; without it gradients turn into bands): over the
+   original's player-colour pixels one of the player-colour indices (the bomber still takes every player's colour),
+   elsewhere any other one. Fields are enlarged to 3x, corrected and turned into indices the same way; the box of the scores
+   stays black. `cache/qa/<job>.png` shows the original and the HD version side by side (red lines: cels dropped),
+   `cache/qa/report.json` every cel's figures.
+4. `node tools/hd/pack.ts`: packs the HD frames into 2048 x 2048 pages of indices and writes `public/data/hd/`
+   (`sprites.json`, `atlas<n>.bin.gz`, `screens/<name>.bin.gz`). An animation is HD whole or not at all: while
+   one of its frames has no HD cel yet (its sheet not generated), all of it stays the original's, so that it never
+   flickers between the two.
+
+Boom Buds' own artwork (the Toy Box, its car, the cart, the poop) has high-resolution sources: its HD versions are
+made from them by `tools/brand/boombuds-sprites.ts` and `tools/brand/arena-toybox.ts` (`cache/cels-own/`,
+`cache/screens/FIELD11.bin`), and packed with the rest.

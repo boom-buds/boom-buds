@@ -58,7 +58,8 @@ gamepads and touch controls, online play without a server, and computer players 
 - **More of its own**, all optional: bored bombers play idle animations; poops for bombs during the Poops
   disease; *Revenge Carts*, where the players out of a round ride carts round the arena and throw bombs in (with
   *Throw & return*, a kill brings them back); a twelfth arena, the Toy Box, where a wind-up toy car races across
-  now and then, shoving bombs and knocking bombers dizzy; gamepads that vibrate with what happens; the music looping
+  now and then, shoving bombs and knocking bombers dizzy; gamepads that vibrate with what happens; HD artwork, the
+  original's pictures remastered at three times the detail (Options → Display); the music looping
   seamlessly, with a choice of round tracks; and *Sounds & Voices*, to hear every recording of the CD, 1,056 of
   them never used by the original, and choose which play.
 - **1997 mode** brings back the original menus pixel for pixel, its hidden mouse, its waits between

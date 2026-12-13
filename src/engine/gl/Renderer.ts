@@ -26,6 +26,8 @@ export interface TextureHandle {
   w: number;
   h: number;
   layers: number;
+  /** texels per pixel of the game (HD pictures: the HD scale; everything else 1) */
+  scale?: number;
 }
 
 const INSTANCE_INTS = 8; // dstX, dstY, w, h, srcX, srcY, layer, (mode << 12 | param)
@@ -76,6 +78,18 @@ void main() {
   int mapped = int(texelFetch(uRemap, ivec2(idx, param), 0).r * 255.0 + 0.5);
   outColor = vec4(float(mapped) / 255.0, 0.0, 0.0, 1.0);
 }`;
+
+/**
+ * The HD picture (Options > Display > HD artwork): the index buffer is `scale` times the game's size both ways, every
+ * quad is enlarged as much, and a texture is read at its own scale: an HD picture (scale texels a pixel) texel for
+ * texel, any other one (the original sprites and screens, fonts, dialogs) each texel repeated scale x scale times.
+ * uDiv is target pixels per texel: 1 for HD pictures, the scale for the others. Compiled only when HD is turned on,
+ * so the game's own picture keeps the program above.
+ */
+const SPRITE_HD_FS = SPRITE_FS.replace('uniform sampler2D uRemap;', 'uniform sampler2D uRemap;\nuniform int uDiv;').replace(
+  'ivec2 local = ivec2(floor(vLocal));',
+  'ivec2 local = ivec2(floor(vLocal)) / uDiv;',
+);
 
 const PRESENT_VS = `#version 300 es
 precision highp float;
@@ -158,6 +172,13 @@ export class Renderer {
   readonly gl: WebGL2RenderingContext;
   readonly canvas: HTMLCanvasElement;
   private spriteProg: WebGLProgram;
+  /** SPRITE_HD_FS, made the first time HD is turned on */
+  private spriteHdProg: WebGLProgram | null = null;
+  private uDivLoc: WebGLUniformLocation | null = null;
+  private uTargetHdLoc: WebGLUniformLocation | null = null;
+  /** target pixels per pixel of the game (1, or the HD scale) */
+  private S = 1;
+  private div = 1;
   private presentProg: WebGLProgram;
   /** the picture in colour (COLOR_FS): its program, its texture and framebuffer */
   private colorProg: WebGLProgram;
@@ -236,30 +257,15 @@ export class Renderer {
     gl.bindVertexArray(null);
     this.presentVao = gl.createVertexArray()!;
 
-    this.indexTex = gl.createTexture()!;
-    gl.bindTexture(gl.TEXTURE_2D, this.indexTex);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, SCREEN_W, SCREEN_H);
-    this.setNearest(gl.TEXTURE_2D);
     this.fbo = gl.createFramebuffer()!;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.indexTex, 0);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this.colorFbo = gl.createFramebuffer()!;
+    [this.indexTex, this.colorTex] = this.makeTargets(1);
 
     this.paletteTex = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, this.paletteTex);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 256, 1);
     this.setNearest(gl.TEXTURE_2D);
 
-    this.colorTex = gl.createTexture()!;
-    gl.bindTexture(gl.TEXTURE_2D, this.colorTex);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, SCREEN_W, SCREEN_H);
-    this.setNearest(gl.TEXTURE_2D);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-    this.colorFbo = gl.createFramebuffer()!;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.colorFbo);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.colorTex, 0);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
 
     this.remapTex = gl.createTexture()!;
     this.setRemapTables([identityTable()]);
@@ -268,6 +274,57 @@ export class Renderer {
   }
 
   private dummy: TextureHandle;
+
+  /** The index buffer and the picture in colour at `s` times the game's size, attached to their framebuffers. */
+  private makeTargets(s: number): [WebGLTexture, WebGLTexture] {
+    const gl = this.gl;
+    const index = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, index);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, SCREEN_W * s, SCREEN_H * s);
+    this.setNearest(gl.TEXTURE_2D);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, index, 0);
+    const color = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, color);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, SCREEN_W * s, SCREEN_H * s);
+    this.setNearest(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.colorFbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, color, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return [index, color];
+  }
+
+  /** target pixels per pixel of the game: 1, or the HD scale */
+  get hdScale(): number {
+    return this.S;
+  }
+
+  /**
+   * HD on (`s` > 1: the picture `s` times the game's size, HD textures drawn texel for texel) or off (1). What was
+   * drawn so far is lost: the caller draws the screen again.
+   */
+  setHdScale(s: number): void {
+    s = Math.max(1, Math.round(s));
+    if (s === this.S) return;
+    const gl = this.gl;
+    this.flush();
+    if (this.inFrame) this.endFrame();
+    if (s > 1 && !this.spriteHdProg) {
+      this.spriteHdProg = link(gl, SPRITE_VS, SPRITE_HD_FS);
+      gl.useProgram(this.spriteHdProg);
+      gl.uniform1i(gl.getUniformLocation(this.spriteHdProg, 'uAtlas'), 0);
+      gl.uniform1i(gl.getUniformLocation(this.spriteHdProg, 'uRemap'), 1);
+      this.uDivLoc = gl.getUniformLocation(this.spriteHdProg, 'uDiv');
+      this.uTargetHdLoc = gl.getUniformLocation(this.spriteHdProg, 'uTarget');
+    }
+    gl.deleteTexture(this.indexTex);
+    gl.deleteTexture(this.colorTex);
+    this.S = s;
+    [this.indexTex, this.colorTex] = this.makeTargets(s);
+    this.needsPresent = true;
+  }
 
   private setNearest(target: number): void {
     const gl = this.gl;
@@ -348,12 +405,18 @@ export class Renderer {
     this.inFrame = true;
     this.drawCalls = 0;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
-    gl.viewport(0, 0, SCREEN_W, SCREEN_H);
+    gl.viewport(0, 0, SCREEN_W * this.S, SCREEN_H * this.S);
     gl.disable(gl.BLEND);
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.SCISSOR_TEST);
-    gl.useProgram(this.spriteProg);
-    gl.uniform2f(this.uTargetLoc, SCREEN_W, SCREEN_H);
+    if (this.S > 1) {
+      gl.useProgram(this.spriteHdProg);
+      gl.uniform2f(this.uTargetHdLoc, SCREEN_W * this.S, SCREEN_H * this.S);
+      this.div = -1;
+    } else {
+      gl.useProgram(this.spriteProg);
+      gl.uniform2f(this.uTargetLoc, SCREEN_W, SCREEN_H);
+    }
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, this.remapTex);
     gl.activeTexture(gl.TEXTURE0);
@@ -376,7 +439,8 @@ export class Renderer {
     this.clip = [x0, y0, x1, y1];
     gl.enable(gl.SCISSOR_TEST);
     // index target is stored y-up in GL; our projection maps screen y down to GL y up via flip below
-    gl.scissor(x0, SCREEN_H - y1, Math.max(0, x1 - x0), Math.max(0, y1 - y0));
+    const S = this.S;
+    gl.scissor(x0 * S, (SCREEN_H - y1) * S, Math.max(0, x1 - x0) * S, Math.max(0, y1 - y0) * S);
   }
 
   private push(tex: TextureHandle | null, dx: number, dy: number, w: number, h: number, sx: number, sy: number, layer: number, modeParam: number): void {
@@ -392,10 +456,11 @@ export class Renderer {
     const o = this.count * INSTANCE_INTS;
     const a = this.inst;
     // flip y so that screen y=0 is the top row of the index buffer as read back by the present pass
-    a[o] = dx;
-    a[o + 1] = SCREEN_H - dy - h;
-    a[o + 2] = w;
-    a[o + 3] = h;
+    const S = this.S;
+    a[o] = dx * S;
+    a[o + 1] = (SCREEN_H - dy - h) * S;
+    a[o + 2] = w * S;
+    a[o + 3] = h * S;
     a[o + 4] = sx;
     a[o + 5] = sy;
     a[o + 6] = layer;
@@ -427,8 +492,9 @@ export class Renderer {
   private pushFlipped(tex: TextureHandle, dx: number, dy: number, w: number, h: number, sx: number, sy: number, layer: number, modeParam: number): void {
     // Clip against the screen so that negative positions work with Int16 storage and partial sprites.
     let x0 = dx, y0 = dy, x1 = dx + w, y1 = dy + h;
-    if (x0 < 0) { sx -= x0; x0 = 0; }
-    if (y0 < 0) { sy -= y0; y0 = 0; }
+    const ts = tex.scale ?? 1;
+    if (x0 < 0) { sx -= x0 * ts; x0 = 0; }
+    if (y0 < 0) { sy -= y0 * ts; y0 = 0; }
     if (x1 > SCREEN_W) x1 = SCREEN_W;
     if (y1 > SCREEN_H) y1 = SCREEN_H;
     if (x1 <= x0 || y1 <= y0) return;
@@ -440,6 +506,13 @@ export class Renderer {
     const gl = this.gl;
     if (this.curTex) {
       gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.curTex.tex);
+      if (this.S > 1) {
+        const div = Math.max(1, Math.round(this.S / (this.curTex.scale ?? 1)));
+        if (div !== this.div) {
+          gl.uniform1i(this.uDivLoc, div);
+          this.div = div;
+        }
+      }
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, this.instBuf);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.inst, 0, this.count * INSTANCE_INTS);
@@ -487,7 +560,7 @@ export class Renderer {
     }
     // the picture in colour, at the game's size
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.colorFbo);
-    gl.viewport(0, 0, SCREEN_W, SCREEN_H);
+    gl.viewport(0, 0, SCREEN_W * this.S, SCREEN_H * this.S);
     gl.useProgram(this.colorProg);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.indexTex);
@@ -503,13 +576,14 @@ export class Renderer {
     gl.bindTexture(gl.TEXTURE_2D, this.colorTex);
     const L = this.presentLocs;
     gl.uniform1i(L.uColor, 0);
-    gl.uniform2f(L.uSrcSize, SCREEN_W, SCREEN_H);
+    gl.uniform2f(L.uSrcSize, SCREEN_W * this.S, SCREEN_H * this.S);
     const v = this.viewportPx;
     // gl_FragCoord origin is bottom-left
     gl.uniform4f(L.uViewport, v.x, this.canvas.height - v.y - v.h, v.w, v.h);
-    gl.uniform1f(L.uScale, v.scale);
+    const scale = v.scale / this.S;
+    gl.uniform1f(L.uScale, scale);
     gl.uniform4f(L.uBorder, 0, 0, 0, 1);
-    const integral = Math.abs(v.scale - Math.round(v.scale)) < 1e-6;
+    const integral = Math.abs(scale - Math.round(scale)) < 1e-6;
     gl.uniform1i(L.uSharp, this.sharp && !integral ? 1 : 0);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.bindVertexArray(null);
@@ -524,7 +598,13 @@ export class Renderer {
   snapshot(reuse: TextureHandle | null = null): TextureHandle {
     this.flush();
     const gl = this.gl;
-    const handle = reuse ?? this.createIndexedTexture(SCREEN_W, SCREEN_H, [new Uint8Array(SCREEN_W * SCREEN_H)]);
+    const S = this.S;
+    if (reuse && reuse.w !== SCREEN_W * S) {
+      this.deleteTexture(reuse);
+      reuse = null;
+    }
+    const handle = reuse ?? this.createIndexedTexture(SCREEN_W * S, SCREEN_H * S, [new Uint8Array(SCREEN_W * SCREEN_H * S * S)]);
+    handle.scale = S;
     if (!this.snapFbo) this.snapFbo = gl.createFramebuffer()!;
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.fbo);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.snapFbo);
@@ -532,7 +612,7 @@ export class Renderer {
     const scissor = gl.isEnabled(gl.SCISSOR_TEST);
     gl.disable(gl.SCISSOR_TEST);
     // the index target is stored bottom-up: flip while copying
-    gl.blitFramebuffer(0, 0, SCREEN_W, SCREEN_H, 0, SCREEN_H, SCREEN_W, 0, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.blitFramebuffer(0, 0, SCREEN_W * S, SCREEN_H * S, 0, SCREEN_H * S, SCREEN_W * S, 0, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     if (scissor) gl.enable(gl.SCISSOR_TEST);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
@@ -546,9 +626,10 @@ export class Renderer {
     this.flush();
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
-    const rgba = new Uint8Array(SCREEN_W * SCREEN_H * 4);
-    gl.readPixels(0, 0, SCREEN_W, SCREEN_H, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
-    return flipIndices(rgba);
+    const S = this.S;
+    const rgba = new Uint8Array(SCREEN_W * SCREEN_H * S * S * 4);
+    gl.readPixels(0, 0, SCREEN_W * S, SCREEN_H * S, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+    return flipIndices(rgba, S);
   }
 
   /**
@@ -562,8 +643,9 @@ export class Renderer {
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
-    gl.bufferData(gl.PIXEL_PACK_BUFFER, SCREEN_W * SCREEN_H * 4, gl.STREAM_READ);
-    gl.readPixels(0, 0, SCREEN_W, SCREEN_H, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+    const S = this.S;
+    gl.bufferData(gl.PIXEL_PACK_BUFFER, SCREEN_W * SCREEN_H * S * S * 4, gl.STREAM_READ);
+    gl.readPixels(0, 0, SCREEN_W * S, SCREEN_H * S, gl.RGBA, gl.UNSIGNED_BYTE, 0);
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
     const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
     gl.flush();
@@ -573,11 +655,11 @@ export class Renderer {
         if (st === gl.ALREADY_SIGNALED || st === gl.CONDITION_SATISFIED || st === gl.WAIT_FAILED) break;
         await new Promise((done) => setTimeout(done, 8));
       }
-      const rgba = new Uint8Array(SCREEN_W * SCREEN_H * 4);
+      const rgba = new Uint8Array(SCREEN_W * SCREEN_H * S * S * 4);
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
       gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, rgba);
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-      return flipIndices(rgba);
+      return flipIndices(rgba, S);
     } finally {
       if (sync) gl.deleteSync(sync);
       gl.deleteBuffer(buf);
@@ -591,12 +673,13 @@ export function identityTable(): Uint8Array {
   return t;
 }
 
-/** The index channel of a bottom-up RGBA read-back, top row first. */
-function flipIndices(rgba: Uint8Array): Uint8Array {
+/** The index channel of a bottom-up RGBA read-back, top row first, at the game's size (an HD one: every S-th pixel). */
+function flipIndices(rgba: Uint8Array, S = 1): Uint8Array {
   const out = new Uint8Array(SCREEN_W * SCREEN_H);
+  const rw = SCREEN_W * S;
   for (let y = 0; y < SCREEN_H; y++) {
     for (let x = 0; x < SCREEN_W; x++) {
-      out[(SCREEN_H - 1 - y) * SCREEN_W + x] = rgba[(y * SCREEN_W + x) * 4];
+      out[(SCREEN_H - 1 - y) * SCREEN_W + x] = rgba[((y * S) * rw + x * S) * 4];
     }
   }
   return out;

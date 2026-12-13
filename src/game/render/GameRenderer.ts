@@ -58,6 +58,9 @@ export class GameRenderer {
   private gfx: Gfx;
   private field: ScreenImage | null = null;
   private fieldName = '';
+  /** the arena whose field is shown, and a reload under way (HD turned on or off during a round) */
+  private fieldLevel = -1;
+  private fieldReload = false;
   private tileSeq: number[] = [0, 0, 0];
   private numericSeq = -1;
   private infinitySeq = -1;
@@ -105,9 +108,12 @@ export class GameRenderer {
 
   async prepareLevel(level: number): Promise<void> {
     const name = `FIELD${level}`;
-    if (this.fieldName !== name) {
+    // (the HD picture once HD is on: Options > Display)
+    const key = this.gfx.hdOn ? name + '@HD' : name;
+    this.fieldLevel = level;
+    if (this.fieldName !== key) {
       this.field = await this.gfx.loadScreen(name);
-      this.fieldName = name;
+      this.fieldName = key;
     }
     this.tileSeq = [0, this.gfx.seq(`tile ${level} solid`), this.gfx.seq(`tile ${level} brick`)];
   }
@@ -126,15 +132,18 @@ export class GameRenderer {
     const r = g.r;
     // 1. background: field picture + tile pictures (map_draw_cell: 40x36 bitmap at the cell's top-left)
     if (this.field) g.drawScreen(this.field);
+    if (this.fieldLevel >= 0 && !this.fieldReload && this.fieldName.endsWith('@HD') !== g.hdOn) {
+      // HD came on (or went off) since the round started: its field from the next picture
+      this.fieldReload = true;
+      void this.prepareLevel(this.fieldLevel).finally(() => (this.fieldReload = false));
+    }
     for (let cy = 0; cy < H; cy++) {
       for (let cx = 0; cx < W; cx++) {
         const t = s.tiles[cy * W + cx];
         if (!t) continue;
         const seq = this.tileSeq[t === 1 ? 1 : 2];
-        const ref = g.seqList[seq][0][0];
-        const fr = g.sprites.frames[ref[0]];
         // uncropped 40x36 frame drawn with its top-left at the cell corner
-        r.draw(g.atlas, fr[0], fr[1], fr[2], fr[3], fr[4], 20 + 40 * cx, 68 + 36 * cy, 0, DrawMode.Sprite);
+        g.drawFrameTopLeft(g.seqList[seq][0][0][0], 20 + 40 * cx, 68 + 36 * cy);
       }
     }
     // 2. HUD text, immediate (under every sprite)

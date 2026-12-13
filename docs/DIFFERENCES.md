@@ -6,7 +6,8 @@ pictures, sprites, fonts, palettes, sounds, music, levels, schemes, rules, timin
 rounds (draw, results, victory, Gold Bud roulette) — follows the original pixel for pixel, except for the
 Hockey Rink's ice, which is only for show outside 1997 mode (§0b), one power-up of Boom Buds' own, the
 Angel (§0c), and a few more additions of its own: idle animations, poop bombs, Revenge Carts, an arena with
-a wind-up toy car, a choice of music and voices and controller vibration (§0d), all of which 1997 mode leaves out. The menus are new
+a wind-up toy car, a choice of music and voices, controller vibration and HD artwork (§0d), all of which 1997 mode
+leaves out. The menus are new
 (§0); the original menus and dialogs are still available and are reproduced pixel for pixel too. This file
 lists every place where Boom Buds differs on purpose, and the original behaviours that cannot be carried
 over to a browser.
@@ -140,6 +141,14 @@ None of these is in 1997 mode, whose rounds stay the original's to the last rand
   (alternate takes, lines the game never used, effects) can be listened to, and the *Extended* set (the default)
   lets the 304 alternate takes of lines the game does use play too. The original keeps only a few takes of each
   line at random each time it starts; that stays.
+* **HD artwork** (Options > Display, off by default; not in 1997 mode): the game is drawn at three times its size
+  (1920 x 1440) with the original's pictures remastered: the bomber in its animations, bombs, flames, power-ups,
+  extras, every arena's tiles and fields. Each was redrawn by an image model from the original enlarged, then
+  checked against it: its outline must cover the original's, its colours are pulled back to the original's and it
+  is turned into the game's palette, so the player colours, fades and everything else work as before; a frame that
+  fails the check is the original smoothly enlarged. Pictures not done yet stay the original's (`tools/hd/`).
+  Boom Buds' own pictures (the Toy Box, its car, the cart) are drawn at 3x from their sources. Off, nothing of it is
+  loaded and the picture is made exactly as before.
 * **The intro movie of the CD** (`INTRO/BMINTRO`, re-encoded to `public/data/intro/intro.mp4`) plays before the
   title in 1997 mode only (Options can turn it off). It ends with the original logo, as the CD did. Any key,
   click, tap or button skips it.

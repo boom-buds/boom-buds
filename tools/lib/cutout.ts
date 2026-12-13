@@ -24,9 +24,13 @@ function keyness(r: number, g: number, b: number, key: 'magenta' | 'green'): num
 /**
  * The key colour made see-through. A pixel is background when it looks like the key (keyness over `hi`) and is
  * joined to the picture's border by such pixels, so a pink reflection inside an object stays; the edge between
- * fades over keyness `lo`..`hi`. Every pixel then loses the key's spill (its keyness), keeping its brightness.
+ * fades over keyness `lo`..`hi`. Pixels of the background and those within `reach` pixels of it then lose the key's
+ * spill (their keyness), keeping their brightness; further in, colours stay (a purple jelly stays purple), but for holes of nearly pure key colour.
  */
-export function keyOut(img: Rgba, key: 'magenta' | 'green' = 'magenta', lo = 0.12, hi = 0.45): Rgba {
+/** keyness over which a pixel enclosed by an object is still background */
+const HOLE = 0.6;
+
+export function keyOut(img: Rgba, key: 'magenta' | 'green' = 'magenta', lo = 0.12, hi = 0.45, reach = 3): Rgba {
   const { w, h, rgba } = img;
   const n = w * h;
   const k = new Float32Array(n);
@@ -47,13 +51,25 @@ export function keyOut(img: Rgba, key: 'magenta' | 'green' = 'magenta', lo = 0.1
     if (y > 0) push(i - w);
     if (y < h - 1) push(i + w);
   }
+  // where spill can be: the background grown by `reach`
+  const near = bg.slice();
+  for (let r = 0; r < reach; r++) {
+    const prev = near.slice();
+    for (let i = 0; i < n; i++) {
+      if (prev[i]) continue;
+      const x = i % w;
+      if ((x > 0 && prev[i - 1]) || (x < w - 1 && prev[i + 1]) || (i >= w && prev[i - w]) || (i < n - w && prev[i + w])) near[i] = 1;
+    }
+  }
   const out = new Uint8Array(n * 4);
   for (let i = 0; i < n; i++) {
     let r = rgba[i * 4], g = rgba[i * 4 + 1], b = rgba[i * 4 + 2];
     let a = 1;
     if (bg[i]) a = 1 - Math.min(1, Math.max(0, (k[i] - lo) / (hi - lo)));
+    // a hole of nearly pure key colour inside an object (between a ring's coils, say) is background too
+    else if (k[i] > HOLE) a = 0;
     // spill: take the key's share out (magenta: red and blue down to green's level, at most)
-    const s = k[i] * 255;
+    const s = near[i] || k[i] > HOLE ? k[i] * 255 : 0;
     if (s > 0) {
       if (key === 'magenta') { r -= s; b -= s; } else g -= s;
       // keep the brightness the spill gave (a pink highlight becomes a light grey one)
