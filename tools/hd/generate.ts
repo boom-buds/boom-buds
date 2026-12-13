@@ -4,7 +4,7 @@
 // longer each time. Each answer is kept as it came, tools/hd/cache/gen/<job>.<n>.png, with a log line in
 // tools/hd/cache/gen/log.jsonl (job, prompt, references, seconds, outcome).
 //
-//   node tools/hd/generate.ts [--only <job id prefix>] [--parallel 2] [--again <job id>]
+//   node tools/hd/generate.ts [--only <job id prefix>] [--parallel 2] [--again <job id>,<job id>...]
 import { spawn } from 'node:child_process';
 import { existsSync, appendFileSync, copyFileSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -20,7 +20,7 @@ const opt = (name: string) => {
 };
 const only = opt('--only');
 const parallel = Number(opt('--parallel') ?? 2);
-const again = opt('--again');
+const again = new Set((opt('--again') ?? '').split(',').filter(Boolean));
 const GEN = ensureDir(join(CACHE, 'gen'));
 const LOG = join(GEN, 'log.jsonl');
 
@@ -48,7 +48,7 @@ const rank = (s: string) => {
   return i < 0 ? ORDER.length : i;
 };
 const all = jobs()
-  .filter((j) => (!only || j.id.startsWith(only)) && (j.id === again || !takes(j.id).length))
+  .filter((j) => (!only || j.id.startsWith(only)) && (again.has(j.id) || !takes(j.id).length))
   .sort((a, b) => rank(a.subject) - rank(b.subject));
 console.log(`${all.length} jobs to do`);
 let next = 0;

@@ -23,14 +23,14 @@ generated pictures; it is in the project folder, so it is backed up with it).
    frames of one subject together and in animation order (the bomber walking, its actions, idles, deaths, its head;
    bombs; flames; power-ups; extras; each arena's tiles); the sheet is enlarged 3x with xBR (smooth shapes, not
    blocks), on a flat magenta background. Each arena's field is one job.
-2. `node tools/hd/generate.ts [--only <prefix>] [--again <job>]`: asks Antigravity (`tools/dev/agy-image.mjs`, Nano
+2. `node tools/hd/generate.ts [--only <prefix>] [--again <job>,<job>...]`: asks Antigravity (`tools/dev/agy-image.mjs`, Nano
    Banana) for each job, with one fixed prompt per subject (`prompts.ts`: same pose, place, size, silhouette and
    colours; remastered detail; flat magenta kept) and, for the bomber, a style anchor
    (`cache/anchor-bomber.png`: the first approved bomber sheet, so that every later sheet matches it). The most seen
    jobs go first. When the quota is used up it waits until the time the error gives, then goes on. Takes are written
    outside Dropbox first, then copied in (Dropbox may hold a new file for a moment). Every answer is
    kept (`cache/gen/<job>.<n>.png`) with a log line (`cache/gen/log.jsonl`: prompt, references, time, outcome).
-3. `node tools/hd/register.ts [--only <prefix>]`: each sheet's latest take (or the one `cache/pick.json` names) is
+3. `node tools/hd/register.ts [--only <prefix>]`: each sheet's latest take (or the one `cache/pick.json` names; never one `cache/reject.json` turns down after a look, `{ "<job>": [<take n>] }`) is
    brought to the sheet's HD size, its magenta keyed out (`tools/lib/cutout.ts`: the background is what joins the
    border, and only near it is the magenta's spill taken out, so a purple jelly stays purple), and every cel moved
    (up to 8 pixels) to where its outline best covers the original's. A cel is kept when the outlines overlap enough (IoU 0.78

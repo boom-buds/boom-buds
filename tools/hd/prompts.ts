@@ -17,7 +17,8 @@ const LOOK =
 const BOMBER =
   'The sprites are the frames of one character, a small robot bomber: a round bright-green plastic helmet with a white ' +
   'face plate and two black vertical eye slits, a short antenna with a green ball, a green plastic chest box with a small ' +
-  'red light, silver corrugated metal arms and legs, big green mitten gloves and green boots.';
+  'red light, silver corrugated metal arms and legs, big green mitten gloves and green boots. Each frame faces the way it faces in the picture: seen from behind, it shows ' +
+  'the back of its helmet and its backpack, never a face.';
 
 const SUBJECTS: Record<string, string> = {
   'bomber-move': BOMBER + ' Here it stands, walks and carries a bomb in its four directions.',

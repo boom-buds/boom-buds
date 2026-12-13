@@ -1,5 +1,5 @@
 // HD pipeline, step 3: from each job's generated picture (its latest take, or the one tools/hd/cache/pick.json
-// names), the HD frames, checked against the original and turned into the game palette.
+// names; never one tools/hd/cache/reject.json turns down), the HD frames, checked against the original and turned into the game palette.
 //
 // For every cel of a sheet: the generated picture is brought to the sheet's HD size, the magenta background keyed
 // out, and the cel moved by up to 8 pixels each way to where its outline best covers the original's (the model may
@@ -33,7 +33,10 @@ const GEN = join(CACHE, 'gen');
 const CELS = ensureDir(join(CACHE, 'cels'));
 const SCR = ensureDir(join(CACHE, 'screens'));
 const QA = ensureDir(join(CACHE, 'qa'));
-const pick: Record<string, number> = existsSync(join(CACHE, 'pick.json')) ? JSON.parse(readFileSync(join(CACHE, 'pick.json'), 'utf8')) : {};
+const json = (name: string) => (existsSync(join(CACHE, name)) ? JSON.parse(readFileSync(join(CACHE, name), 'utf8')) : {});
+const pick: Record<string, number> = json('pick.json');
+/** takes turned down by eye though they pass the checks (a bomber seen from behind drawn with a face, say) */
+const reject: Record<string, number[]> = json('reject.json');
 const reportPath = join(QA, 'report.json');
 const report: Record<string, { cels: { frame: number; iou: number; diff: number; dx: number; dy: number; kept: boolean }[]; take: string }> = existsSync(reportPath) ? JSON.parse(readFileSync(reportPath, 'utf8')) : {};
 
@@ -154,7 +157,7 @@ function correct(hd: Uint8Array, fw: number, fh: number, f: { w: number; h: numb
 }
 
 function takeOf(j: Job): string | null {
-  const t = takes(GEN, j.id);
+  const t = takes(GEN, j.id).filter((f) => !(reject[j.id] ?? []).includes(Number(f.split('.').at(-2))));
   if (!t.length) return null;
   const n = pick[j.id];
   return join(GEN, n !== undefined && t.includes(`${j.id}.${n}.png`) ? `${j.id}.${n}.png` : t[t.length - 1]);
@@ -330,7 +333,12 @@ function field(j: Job, take: string): void {
 for (const j of jobs()) {
   if (only && !j.id.startsWith(only)) continue;
   const take = takeOf(j);
-  if (!take) continue;
+  if (!take) {
+    // every take turned down: none of its cels stays (pack falls back to the original smoothly enlarged)
+    if (j.kind === 'sheet') for (const c of j.cels) if (existsSync(join(CELS, `${c.frame}.bin`))) unlinkSync(join(CELS, `${c.frame}.bin`));
+    delete report[j.id];
+    continue;
+  }
   if (j.kind === 'sheet') sheet(j, take);
   else field(j, take);
   writeFileSync(reportPath, JSON.stringify(report, null, 1));
