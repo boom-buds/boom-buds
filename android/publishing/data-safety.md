@@ -1,14 +1,17 @@
 # Data safety and app content
 
 Answers for Play Console's App content pages, and the facts behind them. Revisit them if the game ever adds
-accounts, analytics, ads or a server of its own.
+accounts, analytics, ads or a server of its own. The website (boom-buds.github.io) has usage statistics (Tidesight, added at deploy by `.github/workflows/pages.yml`, with an off switch in Options); the
+TV app is built from the untagged build and sends none, so these answers stay as they are. Adding analytics to the
+TV app would change them (Data safety: App activity, App info and performance, Device or other IDs; collected,
+not shared).
 
 ## What the app does with data
 
 | | |
 | --- | --- |
 | Accounts | none |
-| Ads, analytics, crash reporting, purchases | none (no SDKs at all: Java and a WebView) |
+| Ads, analytics, crash reporting, purchases | none (no SDKs at all: Java and a WebView; the website's analytics script is not in the app) |
 | Permissions | `INTERNET` only (network games) |
 | Stored on the device | settings, controls, last line-ups, player name, arena lists, schemes (WebView storage); no Android backup (`allowBackup=false`, `data_extraction_rules.xml`) |
 | Local games | nothing leaves the device |

@@ -14,6 +14,7 @@ import { GitHubMark } from './home.tsx';
 import { MySchemes } from './schemes.tsx';
 import { ROUND_TRACKS, tickedTracks } from '../app/music.ts';
 import { SoundsVoices } from './sounds.tsx';
+import { hasUsageStats, setUsageStats, usageStatsOn } from '../app/analytics.ts';
 
 const VOLUMES = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1];
 
@@ -188,10 +189,18 @@ export function Options(): JSX.Element {
               </>
             )}
           </div>
+          {hasUsageStats() && (
+            <Toggle
+              label="Usage statistics"
+              hint="basic usage of the website, to make the game better"
+              value={usageStatsOn()}
+              onChange={(v) => change(() => setUsageStats(v))}
+            />
+          )}
           <div class="setting">
             <label>
               Reset all settings
-              <div class="small muted">controls, rules, line-ups and options back to how they came; your schemes stay</div>
+              <div class="small muted">controls, rules, line-ups and options back to how they came; your schemes{hasUsageStats() ? ' and your usage statistics choice' : ''} stay</div>
             </label>
             <button
               class="btn small ghost"

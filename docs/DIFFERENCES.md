@@ -132,6 +132,11 @@ None of these is in 1997 mode, whose rounds stay the original's to the last rand
   bomber: its death, a kill, bombs going off nearby (the nearer, the stronger), power-ups and diseases, a bomb on
   the head or the toy car, the closing walls, a win (`src/app/rumble.ts`). The TV app passes it to the
   controllers' motors (two strengths on Android 12 and later).
+* **Usage statistics** (website only, Options > About, on by default): the website measures basic usage
+  (Tidesight; the deploy adds its script, `.github/workflows/pages.yml`); the TV app has none. Turned off, the
+  script's own switch (`ts_ignore` in the browser's storage) stops it, and Reset all settings leaves the choice
+  as it is (`src/app/analytics.ts`). The page's text is masked for it (`ts-mask` on the page), so player names,
+  chat and room codes are never sent.
 * **Music:** the five tunes that repeat their opening at their end (MENU, NETWORK, PYRAMID, BATTLE, SEWER) loop
   from the point where the repeat starts, so the opening is not heard twice (`tools/music-loops.ts`,
   `public/data/audio/loops.json`). *Round music* in Options picks which arena tracks play, in the arenas'
