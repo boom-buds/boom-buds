@@ -1,13 +1,15 @@
-// The on-screen controls with real touches (several fingers at once, through the DevTools touch input): on a
-// tablet-sized screen a round is played by dragging anywhere (the stick follows the finger, a quick tap or a
-// second finger lays a bomb), each of two players in their own half; outside rounds, and on a phone, the fixed
-// stick and buttons are as before. KEY 0 of the 1997 menus plays with the touch controls (round.ts touchKey0).
+// The on-screen controls with real touches (several fingers at once, through the DevTools touch input). On a
+// tablet-sized screen: the keys by default (a key per finger, walking and bombing at once, sliding from arrow to
+// arrow, each of two players on their own keys); chosen in Options, a round played by dragging anywhere (the stick
+// follows the finger, a quick tap or a second finger lays a bomb), each of two players in their own half, the fixed
+// controls outside rounds. On a phone, the fixed stick and buttons are as before. KEY 0 of the 1997 menus plays with
+// the touch controls (round.ts touchKey0).
 import { test, expect, type Page, type CDPSession } from '@playwright/test';
 
 type Touch = { x: number; y: number; id: number };
 type W = Window & {
   __boombuds: {
-    app: { setTouchMode(on: boolean): void; touch: { zones: boolean; bits(side?: string): number; setPlayers(n: 1 | 2): void; root: HTMLElement } };
+    app: { setTouchMode(on: boolean): void; touch: { zones: boolean; mode: string; bits(side?: string): number; setPlayers(n: 1 | 2): void; root: HTMLElement } };
     game: { runner: { s: { players: { x: number; y: number }[] } } | null };
   };
 };
@@ -56,7 +58,18 @@ async function startRound(page: Page): Promise<void> {
   await page.waitForTimeout(2500); // the round's first seconds
 }
 
-const touchesOf = (page: Page) => page.evaluate(() => ({ zones: (window as unknown as W).__boombuds.app.touch.zones }));
+const touchesOf = (page: Page) => page.evaluate(() => { const t = (window as unknown as W).__boombuds.app.touch; return { zones: t.zones, mode: t.mode }; });
+/** The keys on the screen, per player (left first): up, left, down, right, A, B, with their centres and whether they are sunk. */
+const keysOnScreen = (page: Page) =>
+  page.evaluate(() =>
+    ([...(window as unknown as W).__boombuds.app.touch.root.children] as HTMLElement[])
+      .filter((e) => e.style.display === 'block' && e.children.length === 6)
+      .map((area) => ([...area.children] as HTMLElement[]).map((k) => {
+        const r = k.getBoundingClientRect();
+        return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2), sunk: k.style.transform !== 'none' };
+      })),
+  );
+const UP = 0, LEFT = 1, DOWN = 2, RIGHT = 3, A = 4, B = 5;
 const bits = (page: Page, side = 'both') => page.evaluate((side) => (window as unknown as W).__boombuds.app.touch.bits(side), side);
 const me = (page: Page) => page.evaluate(() => ({ ...(window as unknown as W).__boombuds.game.runner!.s.players[0] }));
 
@@ -66,8 +79,103 @@ async function send(cdp: CDPSession, type: 'touchStart' | 'touchMove' | 'touchEn
   await new Promise((r) => setTimeout(r, 60));
 }
 
-test.describe('a tablet-sized screen', () => {
+test.describe('a tablet-sized screen, the keys (the default)', () => {
   test.use({ viewport: { width: 1024, height: 640 }, hasTouch: true });
+
+  test('one player: a key per finger, walk and bomb at once, slide from arrow to arrow; a held key sinks', async ({ page }) => {
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    await startRound(page);
+    expect((await touchesOf(page)).mode).toBe('keys');
+    const [keys] = await keysOnScreen(page);
+    expect(keys).toHaveLength(6);
+    const cdp = await page.context().newCDPSession(page);
+    const before = await me(page);
+    // hold right: the right arrow, lit and sunk
+    await send(cdp, 'touchStart', [{ ...keys[RIGHT], id: 1 }]);
+    expect(await bits(page)).toBe(2);
+    expect((await keysOnScreen(page))[0][RIGHT].sunk).toBe(true);
+    expect((await keysOnScreen(page))[0][LEFT].sunk).toBe(false);
+    // the bomber walks: the same finger slides round the arrows until a way is open (its corner is random)
+    let moved = false;
+    for (const dir of [RIGHT, DOWN, LEFT, UP]) {
+      await send(cdp, 'touchMove', [{ ...keys[dir], id: 1 }]);
+      await page.waitForTimeout(500);
+      const now = await me(page);
+      if (now.x !== before.x || now.y !== before.y) {
+        moved = true;
+        break;
+      }
+    }
+    expect(moved).toBe(true);
+    // the same finger slides to down, then to left: it turns without lifting
+    await send(cdp, 'touchMove', [{ ...keys[DOWN], id: 1 }]);
+    expect(await bits(page)).toBe(4);
+    await send(cdp, 'touchMove', [{ ...keys[LEFT], id: 1 }]);
+    expect(await bits(page)).toBe(8);
+    expect((await keysOnScreen(page))[0][DOWN].sunk).toBe(false);
+    // a second finger on A: walking and the bomb at once; a third on up: a diagonal
+    await send(cdp, 'touchStart', [{ ...keys[LEFT], id: 1 }, { ...keys[A], id: 2 }]);
+    expect(await bits(page)).toBe(8 | 16);
+    await send(cdp, 'touchStart', [{ ...keys[LEFT], id: 1 }, { ...keys[A], id: 2 }, { ...keys[UP], id: 3 }]);
+    expect(await bits(page)).toBe(8 | 16 | 1);
+    // the walking finger lifts: the other two keys stay held
+    await send(cdp, 'touchEnd', [{ ...keys[LEFT], id: 1 }]);
+    expect(await bits(page)).toBe(16 | 1);
+    await send(cdp, 'touchEnd', []);
+    expect(await bits(page)).toBe(0);
+    // B
+    await send(cdp, 'touchStart', [{ ...keys[B], id: 4 }]);
+    expect(await bits(page)).toBe(32);
+    await send(cdp, 'touchEnd', []);
+    expect(errors).toEqual([]);
+  });
+
+  test('two players: each has their own keys at the bottom of their side, and their fingers never mix', async ({ page }) => {
+    await startRound(page);
+    await page.evaluate(() => (window as unknown as W).__boombuds.app.touch.setPlayers(2));
+    const [mine, theirs] = await keysOnScreen(page);
+    // the arrows toward the outer edges, A and B toward the middle, each side in its half
+    expect(mine[LEFT].x).toBeLessThan(mine[A].x);
+    expect(mine[A].x).toBeLessThan(mine[B].x);
+    expect(mine[B].x).toBeLessThan(512);
+    expect(theirs[RIGHT].x).toBeGreaterThan(theirs[A].x);
+    expect(theirs[A].x).toBeGreaterThan(theirs[B].x);
+    expect(theirs[B].x).toBeGreaterThan(512);
+    const cdp = await page.context().newCDPSession(page);
+    // left player walks up, right player walks down and bombs, all at once
+    await send(cdp, 'touchStart', [{ ...mine[UP], id: 1 }, { ...theirs[DOWN], id: 2 }, { ...theirs[A], id: 3 }]);
+    expect(await bits(page, 'left')).toBe(1);
+    expect(await bits(page, 'right')).toBe(4 | 16);
+    // the left player's finger slides along their arrows: theirs are unchanged
+    await send(cdp, 'touchMove', [{ ...mine[RIGHT], id: 1 }, { ...theirs[DOWN], id: 2 }, { ...theirs[A], id: 3 }]);
+    expect(await bits(page, 'left')).toBe(2);
+    expect(await bits(page, 'right')).toBe(4 | 16);
+    // the right player's finger slides to their left arrow; the left player's B
+    await send(cdp, 'touchMove', [{ ...mine[RIGHT], id: 1 }, { ...theirs[LEFT], id: 2 }, { ...theirs[A], id: 3 }]);
+    await send(cdp, 'touchStart', [{ ...mine[RIGHT], id: 1 }, { ...theirs[LEFT], id: 2 }, { ...theirs[A], id: 3 }, { ...mine[B], id: 4 }]);
+    expect(await bits(page, 'left')).toBe(2 | 32);
+    expect(await bits(page, 'right')).toBe(8 | 16);
+    await send(cdp, 'touchEnd', []);
+    expect(await bits(page, 'left')).toBe(0);
+    expect(await bits(page, 'right')).toBe(0);
+  });
+
+  test('the keys stay between rounds (the menus are worked with them too)', async ({ page }) => {
+    await startRound(page);
+    await key(page, 'F10', 1500); // end the round -> results
+    expect((await touchesOf(page)).mode).toBe('keys');
+  });
+});
+
+test.describe('a tablet-sized screen, drag anywhere (chosen in Options)', () => {
+  test.use({ viewport: { width: 1024, height: 640 }, hasTouch: true });
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      const KEY = 'boombuds.settings.v1';
+      localStorage.setItem(KEY, JSON.stringify({ ...JSON.parse(localStorage.getItem(KEY) ?? '{}'), touchLayout: 2 }));
+    });
+  });
 
   test('one player drags anywhere to move; the stick follows the finger; a quick tap lays a bomb', async ({ page }) => {
     const errors: string[] = [];
@@ -155,7 +263,7 @@ test.describe('a tablet-sized screen', () => {
   test('outside rounds the fixed controls are back (the 1997 menus are worked with them)', async ({ page }) => {
     await startRound(page);
     await key(page, 'F10', 1500); // end the round -> results
-    expect((await touchesOf(page)).zones).toBe(false);
+    expect((await touchesOf(page)).mode).toBe('buttons');
   });
 });
 
@@ -164,6 +272,6 @@ test.describe('a phone', () => {
 
   test('keeps the fixed stick and buttons in rounds', async ({ page }) => {
     await startRound(page);
-    expect((await touchesOf(page)).zones).toBe(false);
+    expect((await touchesOf(page)).mode).toBe('buttons');
   });
 });

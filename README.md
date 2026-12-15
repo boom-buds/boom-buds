@@ -165,11 +165,14 @@ player to reach the number of wins set for the match takes it.
 | Gamepad, right half | right stick | A or RB | B or RT |
 | Mouse | point where to walk | left button | right button |
 | Touch screen, phone | on-screen stick | A | B |
-| Touch screen, tablet | drag anywhere on your side | a quick tap, a second finger, or A | B |
+| Touch screen, tablet | arrow keys at the bottom of your side | A | B |
+| Touch screen, drag anywhere | drag anywhere on your side | a quick tap, a second finger, or A | B |
 
-On a tablet-sized screen (and a car's), a round is played by dragging anywhere on the screen, or on your half of
-it when two of you share it: the stick is wherever your finger lands and follows it, so turning back is a short
-move. Options > Game > *On-screen controls* chooses the buttons or the drag everywhere.
+On a tablet-sized screen (and a car's), each player has flat keys like a keyboard's arrows at the bottom of their
+side, with A and B beside them: a finger per key, so you walk and bomb at once, and a finger that slides from one
+arrow to the next turns without lifting. Options > Game > *On-screen controls* chooses the keys, the stick and
+buttons, or *Drag anywhere*: in a round, the stick is wherever your finger lands on your side and follows it, and a
+quick tap lays a bomb.
 
 Some keyboards cannot tell many keys held at once apart: four players on one keyboard depends on the keyboard.
 Gamepads have no such limit.

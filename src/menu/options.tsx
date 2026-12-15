@@ -15,12 +15,14 @@ import { MySchemes } from './schemes.tsx';
 import { ROUND_TRACKS, tickedTracks } from '../app/music.ts';
 import { SoundsVoices } from './sounds.tsx';
 import { hasUsageStats, setUsageStats, usageStatsOn } from '../app/analytics.ts';
-import { isTouchDevice, TOUCH_LAYOUT_AUTO, TOUCH_LAYOUT_BUTTONS, TOUCH_LAYOUT_ZONES } from '../engine/touch.ts';
+import { isTouchDevice, TOUCH_LAYOUT_AUTO, TOUCH_LAYOUT_BUTTONS, TOUCH_LAYOUT_KEYS, TOUCH_LAYOUT_ZONES } from '../engine/touch.ts';
 
+/** the hint under each choice of On-screen controls (Settings.touchLayout) */
 const TOUCH_HINTS = [
-  'drag anywhere on a tablet-sized screen, buttons on a phone',
+  'keys on a tablet-sized screen, a stick and buttons on a phone',
   'a stick and two buttons at the sides',
-  "in a round, a finger anywhere on your side is the stick; tap to drop a bomb",
+  'in a round, a finger anywhere on your side is the stick; tap to drop a bomb',
+  'arrow keys, bomb and special, at the bottom of your side',
 ];
 
 const VOLUMES = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1];
@@ -122,11 +124,12 @@ export function Options(): JSX.Element {
           {(app.isTouch || isTouchDevice()) && (
             <Stepper
               label="On-screen controls"
-              hint={TOUCH_HINTS[st.touchLayout | 0]}
+              hint={TOUCH_HINTS[st.touchLayout | 0] ?? TOUCH_HINTS[0]}
               value={st.touchLayout | 0}
               options={[
                 { value: TOUCH_LAYOUT_AUTO, label: 'Automatic' },
                 { value: TOUCH_LAYOUT_BUTTONS, label: 'Buttons' },
+                { value: TOUCH_LAYOUT_KEYS, label: 'Keys' },
                 { value: TOUCH_LAYOUT_ZONES, label: 'Drag anywhere' },
               ]}
               onChange={(v) => change(() => { st.touchLayout = v; app.layout(); })}

@@ -39,8 +39,8 @@ export interface Settings {
   musicVolume: number;
   integerScale: number;
   aiLevel: number;
-  /** the on-screen controls in rounds (src/engine/touch.ts): 0 drag anywhere on large screens (tablets) and fixed
-   * buttons on phones, 1 fixed buttons, 2 drag anywhere */
+  /** the on-screen controls (src/engine/touch.ts): 0 keys on large screens (tablets) and fixed buttons on phones,
+   * 1 fixed buttons, 2 drag anywhere (in rounds), 3 keys */
   touchLayout: number;
   /** control sets (src/app/controls.ts) */
   controls: ControlPrefs;
