@@ -15,6 +15,13 @@ import { MySchemes } from './schemes.tsx';
 import { ROUND_TRACKS, tickedTracks } from '../app/music.ts';
 import { SoundsVoices } from './sounds.tsx';
 import { hasUsageStats, setUsageStats, usageStatsOn } from '../app/analytics.ts';
+import { isTouchDevice, TOUCH_LAYOUT_AUTO, TOUCH_LAYOUT_BUTTONS, TOUCH_LAYOUT_ZONES } from '../engine/touch.ts';
+
+const TOUCH_HINTS = [
+  'drag anywhere on a tablet-sized screen, buttons on a phone',
+  'a stick and two buttons at the sides',
+  "in a round, a finger anywhere on your side is the stick; tap to drop a bomb",
+];
 
 const VOLUMES = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1];
 
@@ -112,6 +119,19 @@ export function Options(): JSX.Element {
             value={!!st.rumble}
             onChange={(v) => change(() => (st.rumble = v ? 1 : 0))}
           />
+          {(app.isTouch || isTouchDevice()) && (
+            <Stepper
+              label="On-screen controls"
+              hint={TOUCH_HINTS[st.touchLayout | 0]}
+              value={st.touchLayout | 0}
+              options={[
+                { value: TOUCH_LAYOUT_AUTO, label: 'Automatic' },
+                { value: TOUCH_LAYOUT_BUTTONS, label: 'Buttons' },
+                { value: TOUCH_LAYOUT_ZONES, label: 'Drag anywhere' },
+              ]}
+              onChange={(v) => change(() => { st.touchLayout = v; app.layout(); })}
+            />
+          )}
           <Toggle label="Computer players take over lost network players" value={!!st.lost_net_revert_ai} onChange={(v) => change(() => (st.lost_net_revert_ai = v ? 1 : 0))} />
           <h2>1997 mode</h2>
           <div class="small muted">
