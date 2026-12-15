@@ -361,6 +361,8 @@ export class MatchRunner {
         this.wasBetween = between;
       }
       this.syncPause();
+      // the on-screen controls' drag-anywhere zones are for playing: not over a pause menu
+      g.app.touch.setRound(!this.menu);
       const box = this.menu?.box;
       if (this.dirty || box) {
         this.gr.render(this.s, this.ctx);
@@ -398,6 +400,7 @@ export class MatchRunner {
         this.showBadge(null);
         this.endPause();
         this.inRound = false;
+        g.app.touch.setRound(false);
         return end;
       }
     }

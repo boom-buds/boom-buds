@@ -142,6 +142,7 @@ export class App {
     const w = vv ? vv.width : window.innerWidth;
     const h = vv ? vv.height : window.innerHeight;
     this.renderer.layout(w, h, window.devicePixelRatio || 1, !!this.settings.integerScale);
+    this.touch.pref = this.settings.touchLayout | 0;
     this.touch.layout(w, h, this.renderer.viewport);
   }
 

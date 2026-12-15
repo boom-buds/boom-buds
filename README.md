@@ -164,7 +164,12 @@ player to reach the number of wins set for the match takes it.
 | Gamepad, left half (two players on one) | left stick or d-pad | LB | LT |
 | Gamepad, right half | right stick | A or RB | B or RT |
 | Mouse | point where to walk | left button | right button |
-| Touch screen | on-screen stick | A | B |
+| Touch screen, phone | on-screen stick | A | B |
+| Touch screen, tablet | drag anywhere on your side | a quick tap, a second finger, or A | B |
+
+On a tablet-sized screen (and a car's), a round is played by dragging anywhere on the screen, or on your half of
+it when two of you share it: the stick is wherever your finger lands and follows it, so turning back is a short
+move. Options > Game > *On-screen controls* chooses the buttons or the drag everywhere.
 
 Some keyboards cannot tell many keys held at once apart: four players on one keyboard depends on the keyboard.
 Gamepads have no such limit.
