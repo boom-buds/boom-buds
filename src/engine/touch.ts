@@ -1,6 +1,6 @@
 // On-screen controls for phones and tablets.
 //
-// Two layouts. Fixed buttons (phones; the menus everywhere): in the side bars left and right of the 4:3 game
+// Three layouts. Fixed buttons (phones): in the side bars left and right of the 4:3 game
 // picture; one player: the stick on the left, the two action buttons on the right; two players on one device:
 // each side bar is one player's controls (special button, stick, bomb button from top to bottom).
 //
@@ -11,6 +11,14 @@
 // buttons stay at the zone's outer edge. A finger at arm's length on an upright screen (a car's head unit, a
 // tablet on a stand) cannot feel a fixed stick: it drifts off it, and with one hand per player a fixed stick and
 // two buttons are too far apart.
+//
+// Keys (the default on tablets and car head units, menus included): per player, flat keys like a keyboard's
+// arrows, in an inverted T at the bottom of their side toward the outer edge, with tall A (bomb) and B (special)
+// keys beside them toward the inside. A finger holds the key it is on, so a bomb can be laid while walking and two
+// players play at once; a finger that slides from one arrow to the next turns without lifting. The bombers walk on
+// a grid in four directions, which keys say exactly (directional buttons are the most precise on-screen control for
+// movement restricted to a few directions: Baldauf et al., "Investigating On-Screen Gamepad Designs for
+// Smartphone-Controlled Video Games"), and they work as they look.
 
 import { IN_UP, IN_DOWN, IN_LEFT, IN_RIGHT, IN_ACT1, IN_ACT2 } from './input.ts';
 
@@ -24,13 +32,16 @@ export const DEAD_ZONE = 0.22;
 /** how far the finger leads the drag-anywhere stick's centre, as a share of its radius: as far as the fixed stick's
  * knob goes; turning back is this and the dead zone (0.82 r) */
 export const FOLLOW = 0.6;
-/** "Drag anywhere" by default from this short side (CSS pixels): tablets and car head units, not phones */
+/** "Keys" by default from this short side (CSS pixels): tablets and car head units, not phones */
 export const ZONE_MIN_SIDE = 560;
 
 /** Settings.touchLayout */
 export const TOUCH_LAYOUT_AUTO = 0;
 export const TOUCH_LAYOUT_BUTTONS = 1;
 export const TOUCH_LAYOUT_ZONES = 2;
+export const TOUCH_LAYOUT_KEYS = 3;
+
+export type TouchMode = 'buttons' | 'zones' | 'keys';
 
 /** 8-way stick: IN_* direction bits of an offset (dx, dy) from the stick's centre, for a stick of radius r. */
 export function stickBits(dx: number, dy: number, r: number): number {
@@ -55,11 +66,15 @@ export function followBase(base: { x: number; y: number }, x: number, y: number,
   return { x: x - (dx / d) * r, y: y - (dy / d) * r };
 }
 
-/** Whether a screen this size plays with zones (Settings.touchLayout `pref`), when the controls are in a round. */
-export function zonesFor(pref: number, vw: number, vh: number): boolean {
-  if (pref === TOUCH_LAYOUT_ZONES) return true;
-  if (pref === TOUCH_LAYOUT_BUTTONS) return false;
-  return Math.min(vw, vh) >= ZONE_MIN_SIDE;
+/**
+ * The layout of the on-screen controls (Settings.touchLayout `pref`) on a screen this size: Automatic is the keys on
+ * large screens and the buttons on phones; the drag-anywhere zones are only for rounds (the menus keep the buttons).
+ */
+export function touchMode(pref: number, vw: number, vh: number, inRound: boolean): TouchMode {
+  const p = pref === TOUCH_LAYOUT_AUTO ? (Math.min(vw, vh) >= ZONE_MIN_SIDE ? TOUCH_LAYOUT_KEYS : TOUCH_LAYOUT_BUTTONS) : pref;
+  if (p === TOUCH_LAYOUT_KEYS) return 'keys';
+  if (p === TOUCH_LAYOUT_ZONES && inRound) return 'zones';
+  return 'buttons';
 }
 
 /** Which player's zone a point is in: 0 (one player, or the left half) or 1 (the right half of two players). */
@@ -129,6 +144,121 @@ export class ZoneStick {
   }
 }
 
+/** A key of the "Keys" layout. */
+export type KeyId = 'up' | 'left' | 'down' | 'right' | 'a' | 'b';
+export interface KeyRect {
+  id: KeyId;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+const KEY_BITS: Record<KeyId, number> = { up: IN_UP, left: IN_LEFT, down: IN_DOWN, right: IN_RIGHT, a: IN_ACT1, b: IN_ACT2 };
+const ARROWS: KeyId[] = ['up', 'left', 'down', 'right'];
+
+/**
+ * The "Keys" layout (CSS pixels): per player, the arrows in an inverted T at the bottom of their side toward the
+ * outer edge, and the tall A (bomb) and B (special) keys beside them toward the inside; one player has the arrows at
+ * the bottom left and A and B at the bottom right. `k` is an arrow key's side.
+ */
+export function keysLayout(players: 1 | 2, vw: number, vh: number): { k: number; keys: KeyRect[][] } {
+  const edge = Math.max(6, Math.min(vw, vh) * 0.012);
+  let k = Math.max(48, Math.min(vh * 0.12, 96));
+  const g = Math.max(4, Math.round(k * 0.08));
+  // two players: a side's arrows, A and B (1.25 k wide each) and their gaps fit in half the screen
+  if (players === 2) k = Math.min(k, (vw / 2 - 2 * edge - 5 * g) / 5.5);
+  const aw = k * 1.25;
+  const th = 2 * k + g;
+  const top = vh - edge - th;
+  const cw = 3 * k + 2 * g;
+  const arrows = (x: number): KeyRect[] => [
+    { id: 'up', x: x + k + g, y: top, w: k, h: k },
+    { id: 'left', x, y: top + k + g, w: k, h: k },
+    { id: 'down', x: x + k + g, y: top + k + g, w: k, h: k },
+    { id: 'right', x: x + 2 * (k + g), y: top + k + g, w: k, h: k },
+  ];
+  const tall = (id: KeyId, x: number): KeyRect => ({ id, x, y: top, w: aw, h: th });
+  if (players === 1) {
+    const ax = vw - edge - aw;
+    return { k, keys: [[...arrows(edge), tall('a', ax), tall('b', ax - g - aw)]] };
+  }
+  const leftA = edge + cw + 2 * g;
+  const rightArrows = vw - edge - cw;
+  const rightA = rightArrows - 2 * g - aw;
+  return {
+    k,
+    keys: [
+      [...arrows(edge), tall('a', leftA), tall('b', leftA + aw + g)],
+      [...arrows(rightArrows), tall('a', rightA), tall('b', rightA - g - aw)],
+    ],
+  };
+}
+
+/** The key under (x, y), else the nearest one within `slop` of it (a gap between two keys goes to the nearer). */
+export function keyAt(keys: KeyRect[], x: number, y: number, slop: number, only?: KeyId[]): KeyId | null {
+  let best: KeyId | null = null;
+  let bestD = slop;
+  for (const r of keys) {
+    if (only && !only.includes(r.id)) continue;
+    const d = Math.hypot(Math.max(r.x - x, 0, x - (r.x + r.w)), Math.max(r.y - y, 0, y - (r.y + r.h)));
+    if (d < bestD || (d === 0 && best === null)) {
+      best = r.id;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
+/**
+ * One player's keys, without the page: each finger holds the key it is on (several keys at once: walk and bomb, or
+ * two arrows for a diagonal). A finger that pressed an arrow slides from arrow to arrow, turning without lifting,
+ * and holds nothing while it is away from the arrows; A and B stay held by their finger until it lifts.
+ */
+export class KeyPad {
+  keys: KeyRect[] = [];
+  /** how far outside a key a press still counts on it */
+  slop = 20;
+  private held = new Map<number, KeyId | null>();
+  private sliding = new Set<number>();
+
+  down(id: number, x: number, y: number): KeyId | null {
+    const key = keyAt(this.keys, x, y, this.slop);
+    this.held.set(id, key);
+    if (key && ARROWS.includes(key)) this.sliding.add(id);
+    return key;
+  }
+
+  move(id: number, x: number, y: number): void {
+    if (this.sliding.has(id)) this.held.set(id, keyAt(this.keys, x, y, this.slop * 2, ARROWS));
+  }
+
+  up(id: number): void {
+    this.held.delete(id);
+    this.sliding.delete(id);
+  }
+
+  bits(): number {
+    let b = 0;
+    for (const k of this.held.values()) if (k) b |= KEY_BITS[k];
+    return b;
+  }
+
+  pressed(): Set<KeyId> {
+    return new Set([...this.held.values()].filter((k): k is KeyId => !!k));
+  }
+
+  reset(): void {
+    this.held.clear();
+    this.sliding.clear();
+  }
+}
+
+const KEY_CSS = 'position:absolute;box-sizing:border-box;border-radius:14%;border:2px solid rgba(255,255,255,0.5);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:system-ui,sans-serif;font-weight:bold;line-height:1;user-select:none;pointer-events:none;text-shadow:0 1px 2px #000;';
+/** a key up, and held: lit and sunk (no vibration needed: a car's screen cannot) */
+const KEY_UP = { background: 'rgba(255,255,255,0.16)', boxShadow: '0 5px 0 rgba(0,0,0,0.45)', transform: 'none' };
+const KEY_DOWN = { background: 'rgba(255,214,90,0.6)', boxShadow: '0 1px 0 rgba(0,0,0,0.45)', transform: 'translateY(4px)' };
+const ARROW_TURN: Partial<Record<KeyId, number>> = { up: 0, right: 90, down: 180, left: 270 };
+
 /** One player's stick and buttons. */
 class Unit {
   readonly pad: HTMLDivElement;
@@ -140,6 +270,13 @@ class Unit {
   readonly hint: HTMLDivElement;
   readonly zs = new ZoneStick();
   zoneOn = false;
+  /** the player's keys in the "Keys" layout: the area around them takes their presses */
+  readonly keysEl: HTMLDivElement;
+  private keyEls = new Map<KeyId, HTMLDivElement>();
+  readonly kp = new KeyPad();
+  keysOn = false;
+  private keysDrawn = '';
+  private shown = true;
   pointer = -1;
   center = { x: 0, y: 0 };
   radius = 60;
@@ -162,8 +299,20 @@ class Unit {
     };
     this.btnA = btn('rgba(255,80,60,0.35)', 'A');
     this.btnB = btn('rgba(60,140,255,0.35)', 'B');
+    this.keysEl = el('position:absolute;display:none;pointer-events:auto;');
+    for (const id of ['up', 'left', 'down', 'right', 'a', 'b'] as KeyId[]) {
+      const key = el(KEY_CSS);
+      Object.assign(key.style, KEY_UP);
+      const turn = ARROW_TURN[id];
+      key.innerHTML = turn !== undefined
+        ? `<svg viewBox="0 0 10 10" style="width:42%;height:42%;transform:rotate(${turn}deg)"><path d="M5 1.5L9 8H1z" fill="currentColor"/></svg>`
+        : `<span>${id === 'a' ? 'A' : 'B'}</span><span style="font-size:0.42em;font-weight:600;margin-top:0.35em;opacity:0.9">${id === 'a' ? 'bomb' : 'special'}</span>`;
+      this.keyEls.set(id, key);
+      this.keysEl.appendChild(key);
+    }
     // the zone under everything else: the buttons and ESC take their own presses
     root.prepend(this.zone);
+    root.append(this.keysEl);
     root.append(this.pad, this.btnA, this.btnB);
     this.pad.addEventListener('pointerdown', (e) => {
       if (this.zoneOn) return;
@@ -202,6 +351,31 @@ class Unit {
     };
     this.zone.addEventListener('pointerup', zoneEnd);
     this.zone.addEventListener('pointercancel', zoneEnd);
+    this.keysEl.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      this.keysEl.setPointerCapture(e.pointerId);
+      if (this.kp.down(e.pointerId, e.clientX, e.clientY)) navigator.vibrate?.(8);
+      this.drawKeys();
+    });
+    this.keysEl.addEventListener('pointermove', (e) => {
+      this.kp.move(e.pointerId, e.clientX, e.clientY);
+      this.drawKeys();
+    });
+    const keyEnd = (e: PointerEvent) => {
+      this.kp.up(e.pointerId);
+      this.drawKeys();
+    };
+    this.keysEl.addEventListener('pointerup', keyEnd);
+    this.keysEl.addEventListener('pointercancel', keyEnd);
+  }
+
+  /** Each key lit and sunk while it is held. */
+  private drawKeys(): void {
+    const held = this.kp.pressed();
+    const now = [...held].sort().join();
+    if (now === this.keysDrawn) return;
+    this.keysDrawn = now;
+    for (const [id, key] of this.keyEls) Object.assign(key.style, held.has(id) ? KEY_DOWN : KEY_UP);
   }
 
   private button(el: HTMLDivElement, set: Set<number>): void {
@@ -244,6 +418,7 @@ class Unit {
   }
 
   bits(): number {
+    if (this.keysOn) return this.kp.bits();
     let b = this.zoneOn ? this.zs.bits(performance.now()) : this.dirBits;
     if (this.aDown.size) b |= IN_ACT1;
     if (this.bDown.size) b |= IN_ACT2;
@@ -256,6 +431,8 @@ class Unit {
     this.aDown.clear();
     this.bDown.clear();
     this.zs.reset();
+    this.kp.reset();
+    this.drawKeys();
     this.knob.style.transform = 'translate(0px, 0px)';
     if (this.zoneOn) this.pad.style.display = 'none';
   }
@@ -275,15 +452,52 @@ class Unit {
       this.reset();
       this.zoneOn = on;
     }
-    this.zone.style.display = on ? 'block' : 'none';
     // the drawn stick lets presses through to the zone under it
     this.pad.style.pointerEvents = on ? 'none' : 'auto';
-    if (!rect) return;
-    this.zs.radius = r;
-    Object.assign(this.zone.style, { left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px` });
-    this.placePad(rect.x, rect.y, r, '0.6');
-    this.drawZoneStick();
-    if (this.zs.stick === -1) this.pad.style.display = 'none';
+    if (rect) {
+      this.zs.radius = r;
+      Object.assign(this.zone.style, { left: `${rect.x}px`, top: `${rect.y}px`, width: `${rect.w}px`, height: `${rect.h}px` });
+      this.placePad(rect.x, rect.y, r, '0.6');
+    }
+    this.apply();
+  }
+
+  /** Switch between the other layouts and the keys (in page coordinates), each time with a clean slate. */
+  setKeys(keys: KeyRect[] | null, k: number): void {
+    const on = !!keys;
+    if (on !== this.keysOn) {
+      this.reset();
+      this.keysOn = on;
+    }
+    if (keys) {
+      this.kp.keys = keys;
+      this.kp.slop = k * 0.3;
+      // the area takes presses a little around the keys too (a finger that lands just off a key still hits it)
+      const m = k * 0.3;
+      const x0 = Math.min(...keys.map((r) => r.x)) - m;
+      const y0 = Math.min(...keys.map((r) => r.y)) - m;
+      const x1 = Math.max(...keys.map((r) => r.x + r.w)) + m;
+      const y1 = Math.max(...keys.map((r) => r.y + r.h)) + m;
+      Object.assign(this.keysEl.style, { left: `${x0}px`, top: `${y0}px`, width: `${x1 - x0}px`, height: `${y1 - y0}px` });
+      for (const r of keys) {
+        const key = this.keyEls.get(r.id)!;
+        Object.assign(key.style, { left: `${r.x - x0}px`, top: `${r.y - y0}px`, width: `${r.w}px`, height: `${r.h}px`, fontSize: `${Math.round(k * 0.42)}px` });
+      }
+    }
+    this.apply();
+  }
+
+  /** Show the elements of the layout in use, and nothing else. */
+  private apply(): void {
+    const s = this.shown;
+    const fixed = !this.keysOn && !this.zoneOn;
+    this.pad.style.display = s && fixed ? 'block' : 'none';
+    this.btnA.style.display = s && !this.keysOn ? 'flex' : 'none';
+    this.btnB.style.display = s && !this.keysOn ? 'flex' : 'none';
+    this.zone.style.display = s && this.zoneOn ? 'block' : 'none';
+    this.keysEl.style.display = s && this.keysOn ? 'block' : 'none';
+    // (the drag-anywhere stick shows itself while a finger steers)
+    if (s && this.zoneOn) this.drawZoneStick();
   }
 
   static placeButton(el: HTMLDivElement, cx: number, cy: number, b: number, opacity: string): void {
@@ -291,10 +505,15 @@ class Unit {
   }
 
   show(on: boolean): void {
-    for (const e of [this.pad, this.btnA, this.btnB]) e.style.display = on ? 'flex' : 'none';
-    this.pad.style.display = on && !this.zoneOn ? 'block' : 'none';
-    if (!on) this.zone.style.display = 'none';
+    this.shown = on;
+    this.apply();
   }
+}
+
+/** The layout this screen plays rounds with (the Controls menu draws it), as of the last layout. */
+let roundMode: TouchMode = 'buttons';
+export function touchModeInRounds(): TouchMode {
+  return roundMode;
 }
 
 export class TouchControls {
@@ -303,7 +522,7 @@ export class TouchControls {
   /** 1: one player (stick left, buttons right); 2: one player per side bar */
   private players: 1 | 2 = 1;
   visible = false;
-  /** Settings.touchLayout: TOUCH_LAYOUT_AUTO (zones on large screens), _BUTTONS or _ZONES */
+  /** Settings.touchLayout: TOUCH_LAYOUT_AUTO (keys on large screens, buttons on phones), _BUTTONS, _ZONES or _KEYS */
   pref = TOUCH_LAYOUT_AUTO;
   /** a round is being played (and no pause menu is open): the only time the zones are used */
   private inRound = false;
@@ -389,9 +608,14 @@ export class TouchControls {
     this.relayout();
   }
 
+  /** The layout in use now. */
+  get mode(): TouchMode {
+    return this.last ? touchMode(this.pref, this.last.vw, this.last.vh, this.inRound) : 'buttons';
+  }
+
   /** The drag-anywhere zones are in use now. */
   get zones(): boolean {
-    return this.inRound && !!this.last && zonesFor(this.pref, this.last.vw, this.last.vh);
+    return this.mode === 'zones';
   }
 
   private relayout(): void {
@@ -401,21 +625,31 @@ export class TouchControls {
   /**
    * Lay out the controls (CSS pixels): in the side bars left and right of the 4:3 picture when they are
    * wide enough (phones in landscape), otherwise over the bottom corners of the picture (tablets); during rounds
-   * on large screens, the zones.
+   * on large screens, the keys, or in rounds the zones.
    */
   layout(vw: number, vh: number, game: { x: number; y: number; w: number; h: number }): void {
     this.last = { vw, vh, game };
+    roundMode = touchMode(this.pref, vw, vh, true);
     const sideL = game.x;
     const sideR = vw - (game.x + game.w);
     const margin = Math.max(8, Math.min(vw, vh) * 0.03);
-    const zones = this.zones;
+    const mode = this.mode;
+    const zones = mode === 'zones';
     const m = zones ? 60 : 44; // (a large screen is often reached at arm's length: a bigger ESC)
     Object.assign(this.menuBtn.style, { left: `${vw - m - margin}px`, top: `${margin}px`, width: `${m}px`, height: `${m * 0.7}px` });
     if (zones) {
+      for (const u of this.units) u.setKeys(null, 0);
       this.layoutZones(vw, vh);
       return;
     }
     for (const u of this.units) u.setZone(null, 0);
+    if (mode === 'keys') {
+      const { k, keys } = keysLayout(this.players, vw, vh);
+      this.units.forEach((u, i) => u.setKeys(keys[i] ?? null, k));
+      this.units[1].show(this.players === 2);
+      return;
+    }
+    for (const u of this.units) u.setKeys(null, 0);
     this.units[1].show(this.players === 2);
     if (this.players === 2) {
       this.layoutColumn(this.units[0], sideL / 2, sideL, vh, margin, false);

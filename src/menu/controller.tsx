@@ -5,6 +5,7 @@
 import type { JSX } from 'preact';
 import { ACTION_LABELS, isRemoteSet, keyLabel, type ControlSet } from '../app/controls.ts';
 import type { PadHalf } from '../engine/input.ts';
+import { touchModeInRounds } from '../engine/touch.ts';
 
 /** The three things a bomber is told to do, in the colours the drawing and its legend share. */
 const ROLES = ['move', 'bomb', 'special'] as const;
@@ -153,9 +154,30 @@ function Remote(): JSX.Element {
   );
 }
 
-/** A phone or tablet: the on-screen stick and buttons. */
-function Touch(props: { side?: 'both' | 'left' | 'right' }): JSX.Element {
+/** A phone or tablet: the on-screen stick and buttons, or the keys (src/engine/touch.ts). */
+function Touch(props: { side?: 'both' | 'left' | 'right'; keys: boolean }): JSX.Element {
   const side = props.side ?? 'both';
+  if (props.keys) {
+    // the arrows toward the player's outer edge, A then B toward the inside (one player: A and B at the right)
+    const right = side === 'right';
+    const ax = side === 'both' ? 200 : right ? 120 : 96;
+    const bx = side === 'both' ? 170 : right ? 90 : 126;
+    const arrows = right ? 152 : 14;
+    const key = (x: number, y: number, cls: string, w = 22, h = 22) => <rect class={`part on ${cls}`} x={x} y={y} width={w} height={h} rx="4" />;
+    return (
+      <svg class="cart-svg touch" viewBox="0 0 240 150" role="img" aria-label="on-screen keys">
+        <rect class="cart-shell" x="6" y="10" width="228" height="130" rx="14" />
+        {key(arrows + 26, 66, 'move')}
+        {key(arrows, 92, 'move')}
+        {key(arrows + 26, 92, 'move')}
+        {key(arrows + 52, 92, 'move')}
+        {key(ax, 66, 'bomb', 26, 48)}
+        {key(bx, 66, 'special', 26, 48)}
+        {side === 'left' && <text class="cart-label off" x="196" y="96" text-anchor="middle">other player</text>}
+        {side === 'right' && <text class="cart-label off" x="44" y="96" text-anchor="middle">other player</text>}
+      </svg>
+    );
+  }
   return (
     <svg class="cart-svg touch" viewBox="0 0 240 150" role="img" aria-label="on-screen controls">
       <rect class="cart-shell" x="6" y="10" width="228" height="130" rx="14" />
@@ -215,15 +237,22 @@ export function ControllerArt(props: { set: ControlSet | null; lit?: Set<string>
     );
   }
   if (s.kind === 'touch') {
+    const mode = touchModeInRounds();
     return (
       <div class="cart">
-        <Touch side={s.side} />
+        <Touch side={s.side} keys={mode === 'keys'} />
         <Legend
-          what={{
-            move: s.side === 'right' ? 'the right-hand stick' : 'the stick on screen',
-            bomb: 'the big button',
-            special: 'the second button',
-          }}
+          what={
+            mode === 'keys'
+              ? { move: 'the arrow keys', bomb: 'A', special: 'B' }
+              : mode === 'zones'
+                ? { move: 'drag anywhere on your side', bomb: 'a quick tap, or the big button', special: 'the second button' }
+                : {
+                    move: s.side === 'right' ? 'the right-hand stick' : 'the stick on screen',
+                    bomb: 'the big button',
+                    special: 'the second button',
+                  }
+          }
         />
       </div>
     );

@@ -273,9 +273,11 @@ keeps its original meaning, off), and so does a tap on the "AI n" text on a touc
   LT = special, and the right stick with A or RB = bomb and B or RT = special — the whole gamepad's A and B,
   so that the right thumb never needs a trigger), the mouse (the bomber walks toward the pointer, left button = bomb, right button =
   special) or the on-screen touch controls (one player, or two players on one device with one side bar
-  each; on a tablet-sized screen, during rounds, the player's zone, the whole screen or half of it, is a stick
-  that starts under the finger and follows it, a quick tap or a second finger lays a bomb, and big A and B
-  buttons stay at the zone's outer edge: Options > Game > *On-screen controls*, `src/engine/touch.ts`). Keyboard sets use physical key positions, so they work on any keyboard layout; their labels follow
+  each; on a tablet-sized screen, flat arrow keys in an inverted T and tall A and B keys at the bottom of each
+  player's side, a key per finger, a finger sliding from arrow to arrow turns; or, chosen in Options > Game >
+  *On-screen controls*, during rounds the player's zone, the whole screen or half of it, is a stick that starts
+  under the finger and follows it, a quick tap or a second finger lays a bomb, and big A and B buttons stay at the
+  zone's outer edge: `src/engine/touch.ts`). Keyboard sets use physical key positions, so they work on any keyboard layout; their labels follow
   the keyboard. The original menus' two keyboard layouts KEY 0 and KEY 1 are the sets "Keyboard right" and
   "Keyboard left": the same keys in both menus, changed from either (the original kept them in options.ini);
   *Return to default keys* gives them back as Boom Buds ships them (arrows with . and , ; E S D F with A and Q).
