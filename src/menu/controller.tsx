@@ -5,7 +5,7 @@
 import type { JSX } from 'preact';
 import { ACTION_LABELS, isRemoteSet, keyLabel, type ControlSet } from '../app/controls.ts';
 import type { PadHalf } from '../engine/input.ts';
-import { touchModeInRounds } from '../engine/touch.ts';
+import { touchModeInRounds, type TouchSide } from '../engine/touch.ts';
 
 /** The three things a bomber is told to do, in the colours the drawing and its legend share. */
 const ROLES = ['move', 'bomb', 'special'] as const;
@@ -155,25 +155,29 @@ function Remote(): JSX.Element {
 }
 
 /** A phone or tablet: the on-screen stick and buttons, or the keys (src/engine/touch.ts). */
-function Touch(props: { side?: 'both' | 'left' | 'right'; keys: boolean }): JSX.Element {
+function Touch(props: { side?: TouchSide; keys: boolean }): JSX.Element {
   const side = props.side ?? 'both';
   if (props.keys) {
-    // one cluster, in the bottom corner of the player's side ("Touch controls": the left): B above A and a little to
-    // its left, then the arrows in an inverted T (src/engine/touch.ts clusterKeys)
+    // one cluster at the bottom, in the player's place ("Touch controls": the left): B above A, both 1.25 keys
+    // wide, then the arrows in an inverted T (src/engine/touch.ts clusterKeys, in a pitch of 22)
     const P = 22;
-    const k = 19;
-    const x0 = side === 'right' ? 220 - (3.45 * P + k) : 20;
+    const g = 4;
+    const k = P - g;
+    const wide = Math.floor(1.25 * P) - g;
+    const arrows = Math.floor(1.25 * P);
+    const w = arrows + 2 * P + k;
+    const x0 = side === 'right' ? 220 - w : side === 'middle' ? 120 - w / 2 : 20;
     const top = 92;
-    const key = (dx: number, y: number, cls: string) => <rect class={`part on ${cls}`} x={x0 + dx * P} y={y} width={k} height={k} rx="3" />;
+    const key = (x: number, y: number, cls: string, kw = k) => <rect class={`part on ${cls}`} x={x0 + x} y={y} width={kw} height={k} rx="3" />;
     return (
       <svg class="cart-svg touch" viewBox="0 0 240 150" role="img" aria-label="on-screen keys">
         <rect class="cart-shell" x="6" y="10" width="228" height="130" rx="14" />
-        {key(0, top, 'special')}
-        {key(0.25, top + P, 'bomb')}
-        {key(2.45, top, 'move')}
-        {key(1.45, top + P, 'move')}
-        {key(2.45, top + P, 'move')}
-        {key(3.45, top + P, 'move')}
+        {key(0, top, 'special', wide)}
+        {key(0, top + P, 'bomb', wide)}
+        {key(arrows + P, top, 'move')}
+        {key(arrows, top + P, 'move')}
+        {key(arrows + P, top + P, 'move')}
+        {key(arrows + 2 * P, top + P, 'move')}
         {side === 'left' && <text class="cart-label off" x="186" y="124" text-anchor="middle">other player</text>}
         {side === 'right' && <text class="cart-label off" x="54" y="124" text-anchor="middle">other player</text>}
       </svg>

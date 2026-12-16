@@ -122,6 +122,13 @@ describe('gamepad sets', () => {
     // with the on-screen keys a side is a corner of the screen: the one left alone keeps theirs
     expect(mergeHalves(['touch-right', 'kb-esdf'], 'touch-left', true)).toEqual(['touch-right', 'kb-esdf']);
     expect(mergeHalves(['touch-left'], 'touch-right', true)).toEqual(['touch-left']);
+    // a third, in the middle (the keys): the one with the whole screen moves to the left; nobody moves when it leaves
+    expect(touchSwap(['touch'], 'touch-middle')).toEqual({ from: 'touch', to: 'touch-left' });
+    expect(touchSwap(['touch-left', 'touch-right'], 'touch-middle')).toBeUndefined();
+    expect(idsClash(prefs, 'touch-middle', 'touch-left')).toBe(false);
+    expect(idsClash(prefs, 'touch-middle', 'touch')).toBe(true);
+    expect(mergeHalves(['touch-left', 'touch-right'], 'touch-middle', true)).toEqual(['touch-left', 'touch-right']);
+    expect(mergeHalves(['touch-middle'], 'touch-left', true)).toEqual(['touch-middle']);
     // (gamepad halves still merge)
     expect(mergeHalves([`padR:0:${XBOX}`], `padL:0:${XBOX}`, true)).toEqual([`pad:0:${XBOX}`]);
   });
