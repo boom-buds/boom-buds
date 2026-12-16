@@ -165,9 +165,10 @@ function takeOf(j: Job): string | null {
 
 // ---------------------------------------------------------------------------------------------- sheets
 
-function sheet(j: Job, take: string): void {
+function sheet(j: Job, take: string | null): void {
   const W = j.w * S, H = j.h * S;
-  const img = keyOut(resized(take, W, H));
+  // no take (all turned down): an empty picture, so that every cel is dropped
+  const img: Rgba = take ? keyOut(resized(take, W, H)) : { w: W, h: H, rgba: new Uint8Array(W * H * 4) };
   const qaW = W * 2;
   const qa = new Uint8Array(qaW * H * 4);
   for (let i = 0; i < qaW * H; i++) qa.set([40, 40, 48, 255], i * 4);
@@ -286,7 +287,7 @@ function sheet(j: Job, take: string): void {
     if (!kept) for (let x = 0; x < cw * S; x++) for (const y of [0, ch * S - 1]) qa.set([255, 0, 0, 255], ((c.y * S + y) * qaW + W + c.x * S + x) * 4);
   }
   writeRgbaPng(join(QA, `${j.id}.png`), qaW, H, qa);
-  report[j.id] = { cels, take };
+  report[j.id] = { cels, take: take ?? 'every take turned down' };
   const k = cels.filter((c) => c.kept).length;
   console.log(`${j.id}: ${k}/${cels.length} kept (IoU ${Math.min(...cels.map((c) => c.iou)).toFixed(2)}..${Math.max(...cels.map((c) => c.iou)).toFixed(2)})`);
 }
@@ -334,9 +335,8 @@ for (const j of jobs()) {
   if (only && !j.id.startsWith(only)) continue;
   const take = takeOf(j);
   if (!take) {
-    // every take turned down: none of its cels stays (pack falls back to the original smoothly enlarged)
-    if (j.kind === 'sheet') for (const c of j.cels) if (existsSync(join(CELS, `${c.frame}.bin`))) unlinkSync(join(CELS, `${c.frame}.bin`));
-    delete report[j.id];
+    // every take turned down: each cel is dropped, the original smoothly enlarged (so its animation stays HD)
+    if (j.kind === 'sheet' && takes(GEN, j.id).length) sheet(j, null), writeFileSync(reportPath, JSON.stringify(report, null, 1));
     continue;
   }
   if (j.kind === 'sheet') sheet(j, take);
