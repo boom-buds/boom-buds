@@ -64,14 +64,14 @@ async function startRound(page: Page): Promise<void> {
 }
 
 const touchesOf = (page: Page) => page.evaluate(() => { const t = (window as unknown as W).__boombuds.app.touch; return { zones: t.zones, mode: t.mode }; });
-/** The keys on the screen, per player (left first): up, left, down, right, A, B, with their centres and whether they are sunk. */
+/** The keys on the screen, per player (left, right, middle): up, left, down, right, A, B, with their centres and whether they are held (M3's state layer). */
 const keysOnScreen = (page: Page) =>
   page.evaluate(() =>
     ([...(window as unknown as W).__boombuds.app.touch.root.children] as HTMLElement[])
       .filter((e) => e.style.display === 'block' && e.children.length === 6)
       .map((area) => ([...area.children] as HTMLElement[]).map((k) => {
         const r = k.getBoundingClientRect();
-        return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2), sunk: k.style.transform !== 'none', rect: { x: r.x, y: r.y - (k.style.transform !== 'none' ? 4 : 0), w: r.width, h: r.height } };
+        return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2), held: k.style.backgroundImage !== 'none' && k.style.backgroundImage !== '', moved: k.style.transform !== '' && k.style.transform !== 'none', rect: { x: r.x, y: r.y, w: r.width, h: r.height } };
       })),
   );
 const UP = 0, LEFT = 1, DOWN = 2, RIGHT = 3, A = 4, B = 5;
@@ -94,7 +94,7 @@ async function send(cdp: CDPSession, type: 'touchStart' | 'touchMove' | 'touchEn
 test.describe('a tablet-sized screen, the keys (the default)', () => {
   test.use({ viewport: { width: 1024, height: 640 }, hasTouch: true });
 
-  test('one player: one cluster on the left, the picture beside it; a key per finger, walk and bomb at once, slide from arrow to arrow; a held key sinks', async ({ page }) => {
+  test('one player: one cluster on the left, the picture centred above it; a key per finger, walk and bomb at once, slide from arrow to arrow; a held key shows a state layer and does not move', async ({ page }) => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await startRound(page);
@@ -103,24 +103,35 @@ test.describe('a tablet-sized screen, the keys (the default)', () => {
     expect(sets).toHaveLength(1);
     const [keys] = sets;
     expect(keys).toHaveLength(6);
-    // the whole cluster on the left: B above A and to its left, the arrows to the right of A
+    // the whole cluster on the left: B above A, as wide and in line, the arrows to the right of A, rows aligned
     for (const k of keys) expect(k.x).toBeLessThan(300);
-    expect(keys[B].y).toBeLessThan(keys[A].y);
-    expect(keys[B].x).toBeLessThan(keys[A].x);
-    expect(keys[A].x).toBeLessThan(keys[LEFT].x);
-    // the picture beside it, against the right edge, at the top, larger than above the keys would be
+    expect(keys[B].rect).toEqual({ ...keys[A].rect, y: keys[A].rect.y - 58 });
+    expect(keys[B].rect.y).toBe(keys[UP].rect.y);
+    expect(keys[A].rect.y).toBe(keys[LEFT].rect.y);
+    expect(keys[LEFT].rect.x - (keys[A].rect.x + keys[A].rect.w)).toBe(10);
+    expect([keys[A].rect.w, keys[A].rect.h, keys[LEFT].rect.w]).toEqual([62, 48, 48]);
+    // flat: no relief edge, a 7 px corner, the thin light border and the faint fill
+    const look = await page.evaluate(() => {
+      const area = ([...(window as unknown as W).__boombuds.app.touch.root.children] as HTMLElement[]).find((e) => e.style.display === 'block' && e.children.length === 6)!;
+      const k = area.children[0] as HTMLElement;
+      const cs = getComputedStyle(k);
+      return [cs.boxShadow, cs.borderTopLeftRadius, cs.borderTopWidth, cs.borderTopColor, cs.backgroundColor];
+    });
+    expect(look).toEqual(['none', '7px', '2px', 'rgba(255, 255, 255, 0.5)', 'rgba(255, 255, 255, 0.16)']);
+    // the picture centred above it, at the top
     const pic = await picture(page);
-    expect(pic.x + pic.w).toBeGreaterThan(1020);
-    expect(pic.y).toBe(0);
-    expect(pic.w).toBeGreaterThan(740);
+    expect(pic).toEqual({ x: 164, y: 0, w: 696, h: 522, scale: expect.any(Number) });
     await keysOffPicture(page);
     const cdp = await page.context().newCDPSession(page);
     const before = await me(page);
-    // hold right: the right arrow, lit and sunk
+    // hold right: the right arrow has its state layer, and stays where it is
     await send(cdp, 'touchStart', [{ ...keys[RIGHT], id: 1 }]);
     expect(await bits(page)).toBe(2);
-    expect((await keysOnScreen(page))[0][RIGHT].sunk).toBe(true);
-    expect((await keysOnScreen(page))[0][LEFT].sunk).toBe(false);
+    const held = (await keysOnScreen(page))[0];
+    expect(held[RIGHT].held).toBe(true);
+    expect(held[RIGHT].moved).toBe(false);
+    expect(held[RIGHT].rect).toEqual(keys[RIGHT].rect);
+    expect(held[LEFT].held).toBe(false);
     // the bomber walks: the same finger slides round the arrows until a way is open (its corner is random)
     let moved = false;
     for (const dir of [RIGHT, DOWN, LEFT, UP]) {
@@ -138,7 +149,7 @@ test.describe('a tablet-sized screen, the keys (the default)', () => {
     expect(await bits(page)).toBe(4);
     await send(cdp, 'touchMove', [{ ...keys[LEFT], id: 1 }]);
     expect(await bits(page)).toBe(8);
-    expect((await keysOnScreen(page))[0][DOWN].sunk).toBe(false);
+    expect((await keysOnScreen(page))[0][DOWN].held).toBe(false);
     // a second finger on the bomb key: walking and the bomb at once; a third on up: a diagonal
     await send(cdp, 'touchStart', [{ ...keys[LEFT], id: 1 }, { ...keys[A], id: 2 }]);
     expect(await bits(page)).toBe(8 | 16);
@@ -156,19 +167,18 @@ test.describe('a tablet-sized screen, the keys (the default)', () => {
     expect(errors).toEqual([]);
   });
 
-  test('one player on the right: the same cluster in the right corner, the picture against the left edge', async ({ page }) => {
+  test('one player on the right: the same cluster in the right corner, the picture in the same place', async ({ page }) => {
     await startRound(page);
     await page.evaluate(() => (window as unknown as W).__boombuds.app.touch.setSides(['right']));
     const sets = await keysOnScreen(page);
     expect(sets).toHaveLength(1);
     const [keys] = sets;
     for (const k of keys) expect(k.x).toBeGreaterThan(724);
-    // not mirrored: still B above A to its left, then the arrows
-    expect(keys[B].x).toBeLessThan(keys[A].x);
+    // not mirrored: still B above A, then the arrows
+    expect(keys[B].x).toBe(keys[A].x);
     expect(keys[A].x).toBeLessThan(keys[LEFT].x);
     const pic = await picture(page);
-    expect(pic.x).toBe(0);
-    expect(pic.w).toBeGreaterThan(740);
+    expect([pic.x, pic.w]).toEqual([164, 696]);
     await keysOffPicture(page);
     const cdp = await page.context().newCDPSession(page);
     await send(cdp, 'touchStart', [{ ...keys[UP], id: 1 }, { ...keys[A], id: 2 }]);
@@ -185,12 +195,11 @@ test.describe('a tablet-sized screen, the keys (the default)', () => {
     for (const k of mine) expect(k.x).toBeLessThan(300);
     for (const k of theirs) expect(k.x).toBeGreaterThan(724);
     for (const set of [mine, theirs]) {
-      expect(set[B].x).toBeLessThan(set[A].x);
+      expect(set[B].x).toBe(set[A].x);
       expect(set[A].x).toBeLessThan(set[LEFT].x);
     }
     const pic = await picture(page);
-    expect(Math.abs(pic.x + pic.w / 2 - 512)).toBeLessThan(2);
-    expect(pic.h).toBeGreaterThan(500);
+    expect([pic.x, pic.w, pic.h]).toEqual([164, 696, 522]);
     await keysOffPicture(page);
     const cdp = await page.context().newCDPSession(page);
     // left player walks up, right player walks down and bombs, all at once
@@ -244,7 +253,7 @@ test.describe('a tablet-sized screen, the keys in the modern menus', () => {
     const sets = await keysOnScreen(page);
     expect(sets).toHaveLength(1);
     for (const k of sets[0]) expect(k.x).toBeGreaterThan(724);
-    expect((await picture(page)).x).toBe(0);
+    expect((await picture(page)).x).toBe(164);
     await keysOffPicture(page);
     const cdp = await page.context().newCDPSession(page);
     await send(cdp, 'touchStart', [{ ...sets[0][A], id: 1 }]);
@@ -286,6 +295,106 @@ test.describe('a tablet-sized screen, the keys: a side is kept', () => {
     expect(sets).toHaveLength(1);
     for (const k of sets[0]) expect(k.x).toBeGreaterThan(724);
     await keysOffPicture(page);
+  });
+});
+
+test.describe('a screen that takes five fingers: Touch, middle', () => {
+  test.use({ viewport: { width: 1024, height: 640 }, hasTouch: true });
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(Navigator.prototype, 'maxTouchPoints', { configurable: true, get: () => 10 });
+      const KEY = 'boombuds.settings.v1';
+      localStorage.setItem(KEY, JSON.stringify({ ...JSON.parse(localStorage.getItem(KEY) ?? '{}'), classicMenus: 0 }));
+    });
+  });
+
+  async function lobby(page: Page): Promise<void> {
+    await page.goto('/');
+    await page.waitForFunction(() => !!(window as unknown as W).__boombuds, null, { timeout: 30_000 });
+    await page.evaluate(() => (window as unknown as W).__boombuds.app.setTouchMode(true));
+    await page.getByRole('button', { name: 'Local Game' }).click();
+  }
+
+  test('a lone player picks the middle and plays there, the picture in its usual place', async ({ page }) => {
+    await lobby(page);
+    await page.getByRole('button', { name: /^controls of / }).first().click();
+    await page.getByRole('button', { name: /^Touch, middle/ }).click();
+    await page.getByRole('button', { name: /Add computer player/ }).click();
+    await page.getByRole('button', { name: 'Start ▶' }).click();
+    await page.waitForFunction(() => !!(window as unknown as W).__boombuds.game.runner, null, { timeout: 15_000 });
+    await page.waitForTimeout(3000);
+    const sets = await keysOnScreen(page);
+    expect(sets).toHaveLength(1);
+    const xs = sets[0].map((k) => k.rect.x);
+    expect(Math.abs(Math.min(...xs) + 118 - 512)).toBeLessThan(1);
+    expect(await picture(page)).toEqual({ x: 164, y: 0, w: 696, h: 522, scale: expect.any(Number) });
+    await keysOffPicture(page);
+    const cdp = await page.context().newCDPSession(page);
+    await send(cdp, 'touchStart', [{ ...sets[0][DOWN], id: 1 }, { ...sets[0][A], id: 2 }]);
+    expect(await bits(page, 'middle')).toBe(4 | 16);
+    expect(await bits(page, 'left')).toBe(0);
+    await send(cdp, 'touchEnd', []);
+  });
+
+  test('three players: left, middle and right, each on their own keys at once', async ({ page }) => {
+    await lobby(page);
+    await page.getByRole('button', { name: /^controls of / }).first().click();
+    await page.getByRole('button', { name: /^Touch, left side/ }).click();
+    for (const place of ['middle', 'right side']) {
+      await page.getByRole('button', { name: '＋ Add player' }).click();
+      await page.getByRole('button', { name: new RegExp(`^Touch, ${place}`) }).click();
+    }
+    const cards = page.getByRole('button', { name: /^controls of / });
+    await expect(cards).toHaveCount(3);
+    await expect(cards.nth(0)).toHaveText(/left side/);
+    await expect(cards.nth(1)).toHaveText(/middle/);
+    await expect(cards.nth(2)).toHaveText(/right side/);
+    await page.getByRole('button', { name: 'Start ▶' }).click();
+    await page.waitForFunction(() => !!(window as unknown as W).__boombuds.game.runner, null, { timeout: 15_000 });
+    await page.waitForTimeout(3000);
+    const [l, r, m] = await keysOnScreen(page);
+    expect(m).toBeDefined();
+    await keysOffPicture(page);
+    const cdp = await page.context().newCDPSession(page);
+    await send(cdp, 'touchStart', [{ ...l[UP], id: 1 }, { ...m[LEFT], id: 2 }, { ...r[A], id: 3 }, { ...m[B], id: 4 }]);
+    expect(await bits(page, 'left')).toBe(1);
+    expect(await bits(page, 'middle')).toBe(8 | 32);
+    expect(await bits(page, 'right')).toBe(16);
+    // the middle finger slides along its arrows: the others are unchanged
+    await send(cdp, 'touchMove', [{ ...l[UP], id: 1 }, { ...m[RIGHT], id: 2 }, { ...r[A], id: 3 }, { ...m[B], id: 4 }]);
+    expect(await bits(page, 'middle')).toBe(2 | 32);
+    expect(await bits(page, 'left')).toBe(1);
+    await send(cdp, 'touchEnd', []);
+  });
+
+  test('when the middle player leaves, left and right keep their places', async ({ page }) => {
+    await lobby(page);
+    await page.getByRole('button', { name: /^controls of / }).first().click();
+    await page.getByRole('button', { name: /^Touch, middle/ }).click();
+    await page.getByRole('button', { name: '＋ Add player' }).click();
+    await page.getByRole('button', { name: /^Touch, right side/ }).click();
+    await page.getByRole('button', { name: /^remove / }).first().click();
+    const cards = page.getByRole('button', { name: /^controls of / });
+    await expect(cards).toHaveCount(1);
+    await expect(cards).toHaveText(/right side/);
+  });
+});
+
+test.describe('a screen that takes fewer fingers', () => {
+  test.use({ viewport: { width: 1024, height: 640 }, hasTouch: true });
+  test('offers no middle', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(Navigator.prototype, 'maxTouchPoints', { configurable: true, get: () => 2 });
+      const KEY = 'boombuds.settings.v1';
+      localStorage.setItem(KEY, JSON.stringify({ ...JSON.parse(localStorage.getItem(KEY) ?? '{}'), classicMenus: 0 }));
+    });
+    await page.goto('/');
+    await page.waitForFunction(() => !!(window as unknown as W).__boombuds, null, { timeout: 30_000 });
+    await page.evaluate(() => (window as unknown as W).__boombuds.app.setTouchMode(true));
+    await page.getByRole('button', { name: 'Local Game' }).click();
+    await page.getByRole('button', { name: /^controls of / }).first().click();
+    await expect(page.getByRole('button', { name: /^Touch, right side/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Touch, middle/ })).toHaveCount(0);
   });
 });
 

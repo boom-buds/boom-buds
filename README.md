@@ -169,10 +169,11 @@ player to reach the number of wins set for the match takes it.
 | Touch screen, drag anywhere | drag anywhere on your side | a quick tap, a second finger, or A | B |
 
 On a tablet-sized screen (and a car's), each player has flat keys the size of a keyboard's in a bottom corner, the
-side they choose (*Touch, left side* or *right side*; *Touch controls* is the left): like a keyboard's left hand
-and arrow keys, the bomb key at the bottom, the special (lightning) above it, then the arrows. A finger per key, so
-you walk and bomb at once, and a finger that slides from one arrow to the next turns without lifting. During a
-round the picture moves where no key is: beside a lone player's keys, or above two players'. Options > Game > *On-screen controls* chooses the keys, the stick and
+side they choose (*Touch, left side* or *right side*; *Touch controls* is the left; on a screen that takes five
+fingers or more, also *Touch, middle*, so up to three players): like a keyboard's left hand and arrow keys, the bomb
+key at the bottom, the special (lightning) above it, as wide and in line, then the arrows. A finger per key, so you
+walk and bomb at once, and a finger that slides from one arrow to the next turns without lifting; a held key lights
+up a little. During a round the picture sits centred above the keys, in the same place for one, two or three players. Options > Game > *On-screen controls* chooses the keys, the stick and
 buttons, or *Drag anywhere*: in a round, the stick is wherever your finger lands on your side and follows it, and a
 quick tap lays a bomb.
 

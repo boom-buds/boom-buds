@@ -3,6 +3,7 @@
 // in the Controls menu or right from the player setup. Keys are physical positions (KeyboardEvent.code), so
 // a set works the same on QWERTY, AZERTY or QWERTZ keyboards; labels come from the keyboard's layout.
 
+import { touchModeInRounds, type TouchSide } from '../engine/touch.ts';
 import {
   codeFromDik,
   connectedPads,
@@ -38,8 +39,9 @@ export interface ControlSet {
   padName?: string;
   padRank?: number;
   half?: PadHalf;
-  /** touch sets: the whole screen (one player) or one side (two players on one device) */
-  side?: 'both' | 'left' | 'right';
+  /** touch sets: the whole screen (one player) or one side (two players on one device; with the on-screen keys,
+   * also the middle, for a third) */
+  side?: TouchSide;
   /** shipped with the game (cannot be deleted; can be reset) */
   builtin?: boolean;
 }
@@ -269,12 +271,22 @@ function otherTouchSide(id: string): string | null {
 
 /**
  * A player takes the touch controls of one side of the screen (`id`) while one of the others (`ids`) has those of
- * the whole screen: that player moves to the other side, as when two players share a gamepad (the swap of a join,
- * src/menu/players.tsx). Undefined when nobody has to move.
+ * the whole screen: that player moves to the other side (the left one when the newcomer takes the middle), as when
+ * two players share a gamepad (the swap of a join, src/menu/players.tsx). Undefined when nobody has to move.
  */
 export function touchSwap(ids: readonly string[], id: string): { from: string; to: string } | undefined {
-  const other = otherTouchSide(id);
+  const other = id === TOUCH_MIDDLE ? 'touch-left' : otherTouchSide(id);
   return other && ids.includes('touch') && !ids.includes(other) ? { from: 'touch', to: other } : undefined;
+}
+
+const TOUCH_MIDDLE = 'touch-middle';
+
+/**
+ * "Touch, middle" can be offered: the on-screen keys are the layout (a third cluster in the middle of the bottom
+ * edge) and the screen takes five fingers at once or more (three players need it).
+ */
+export function touchMiddleHere(): boolean {
+  return typeof navigator !== 'undefined' && (navigator.maxTouchPoints ?? 0) >= 5 && touchModeInRounds() === 'keys';
 }
 
 /**
@@ -328,6 +340,7 @@ export function availableSets(prefs: ControlPrefs, input: Input, touch: boolean)
     out.push({ id: 'touch', name: 'Touch controls', kind: 'touch', side: 'both' });
     out.push({ id: 'touch-left', name: 'Touch, left side', kind: 'touch', side: 'left' });
     out.push({ id: 'touch-right', name: 'Touch, right side', kind: 'touch', side: 'right' });
+    if (touchMiddleHere()) out.push({ id: TOUCH_MIDDLE, name: 'Touch, middle', kind: 'touch', side: 'middle' });
   }
   return out;
 }
@@ -407,7 +420,7 @@ export function classicInput(prefs: ControlPrefs, id: string): { type: number; d
     return { type: INPUT_JOY, dev: gp ? connectedPads().indexOf(gp) : -1, extra: set.half === 'left' ? ' L' : set.half === 'right' ? ' R' : '' };
   }
   if (set?.kind === 'mouse') return { type: INPUT_KEY, dev: 0, extra: '', word: 'MOUSE' };
-  if (set?.kind === 'touch') return { type: INPUT_KEY, dev: 0, extra: '', word: set.side === 'left' ? 'TOUCH L' : set.side === 'right' ? 'TOUCH R' : 'TOUCH' };
+  if (set?.kind === 'touch') return { type: INPUT_KEY, dev: 0, extra: '', word: set.side === 'left' ? 'TOUCH L' : set.side === 'right' ? 'TOUCH R' : set.side === 'middle' ? 'TOUCH M' : 'TOUCH' };
   return { type: INPUT_KEY, dev: classicKeySets(prefs).findIndex((s) => s.id === id), extra: '' };
 }
 
@@ -424,7 +437,7 @@ export function classicChoices(prefs: ControlPrefs, mouse: boolean, touch: boole
     if (canSplit(gp)) out.push(padSetId(pads, i, 'left'), padSetId(pads, i, 'right'));
   });
   if (mouse && hasMouse()) out.push('mouse');
-  if (touch) out.push('touch', 'touch-left', 'touch-right');
+  if (touch) out.push('touch', 'touch-left', 'touch-right', ...(touchMiddleHere() ? [TOUCH_MIDDLE] : []));
   return out;
 }
 
@@ -441,6 +454,7 @@ export function findSet(prefs: ControlPrefs, id: string): ControlSet | null {
     const side = id === 'touch' ? 'both' : id === 'touch-left' ? 'left' : 'right';
     return { id, name: side === 'both' ? 'Touch controls' : `Touch, ${side} side`, kind: 'touch', side };
   }
+  if (id === TOUCH_MIDDLE) return { id, name: 'Touch, middle', kind: 'touch', side: 'middle' };
   return null;
 }
 

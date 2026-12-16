@@ -22,6 +22,7 @@ import {
   padSetId,
   setsClash,
   setForKey,
+  touchMiddleHere,
   TV_REMOTE,
   wholePad,
   type ControlSet,
@@ -45,7 +46,7 @@ export function setDescription(s: ControlSet | null): string {
       return 'Point to walk · left bomb · right special';
     case 'touch':
       // (the layout this screen plays with: Options > Game > On-screen controls)
-      if (touchModeInRounds() === 'keys') return s.side === 'both' ? 'Keys in the bottom left corner; a second player takes the right' : `Keys in the bottom ${s.side} corner`;
+      if (touchModeInRounds() === 'keys') return s.side === 'both' ? 'Keys in the bottom left corner; a second player takes the right' : s.side === 'middle' ? 'Keys in the middle of the bottom edge' : `Keys in the bottom ${s.side} corner`;
       return s.side === 'both' ? 'On-screen stick and buttons' : `Stick and buttons on the ${s.side} side`;
   }
 }
@@ -334,7 +335,7 @@ export function useDeviceChanges(onChange?: () => void): void {
 
 /** How players join on this device. */
 export function joinHint(g: Game): string {
-  if (g.app.isTouch && !g.app.input.keyboardSeen) return 'Two players can share this screen: add a player with “Touch, left side” or “Touch, right side”.';
+  if (g.app.isTouch && !g.app.input.keyboardSeen) return touchMiddleHere() ? 'Up to three players can share this screen: add a player with “Touch, left side”, “Touch, middle” or “Touch, right side”.' : 'Two players can share this screen: add a player with “Touch, left side” or “Touch, right side”.';
   if (isTvApp()) return 'To join, hold any button of your gamepad (or OK on the remote) for a moment. Hold one again to share that gamepad between two players: its left half and its right half.';
   return 'To join, press a key of a free keyboard set (like A or the period key), or hold any gamepad button for a moment. Hold one again to share that gamepad between two players.';
 }

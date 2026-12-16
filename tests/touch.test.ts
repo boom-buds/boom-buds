@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { IN_ACT1, IN_ACT2, IN_DOWN, IN_LEFT, IN_RIGHT, IN_UP } from '../src/engine/input.ts';
 import {
   DEAD_ZONE, FOLLOW, TAP_MS, TAP_PULSE_MS, TOUCH_LAYOUT_AUTO, TOUCH_LAYOUT_BUTTONS, TOUCH_LAYOUT_KEYS, TOUCH_LAYOUT_ZONES,
-  KeyPad, ZoneStick, clusterKeys, followBase, keyAt, keyPitch, keysLayout, pictureRect, stickBits, touchMode, zoneIndex, type KeyRect,
+  KeyPad, ZoneStick, clusterKeys, clusterSize, followBase, keyAt, keyPitch, keysLayout, pictureRect, stickBits, touchMode, zoneIndex, type KeyRect,
 } from '../src/engine/touch.ts';
 
 describe('touch layout', () => {
@@ -33,57 +33,62 @@ describe('touch keys', () => {
   const RIGHT = { left: false, right: true };
   const BOTH = { left: true, right: true };
 
-  it('are the size of a keyboard\'s on a car\'s screen, in proportion elsewhere', () => {
-    expect(keyPitch(1024, 640)).toEqual({ p: 59, k: 52, g: 7 });
-    expect(keyPitch(1024, 768)).toEqual({ p: 71, k: 62, g: 9 });
-    expect(keyPitch(844, 390).p).toBe(56); // (a phone that chose them)
-    expect(keyPitch(2560, 1600).p).toBe(88);
+  const MIDDLE = { left: false, middle: true, right: false };
+  const THREE = { left: true, middle: true, right: true };
+
+  it('are the size of a laptop keyboard\'s on a car\'s screen, never larger, in proportion elsewhere', () => {
+    expect(keyPitch(1024, 640)).toEqual({ p: 58, k: 48, g: 10, wide: 62, arrows: 72 });
+    expect(clusterSize(1024, 640)).toEqual({ w: 236, h: 106 });
+    expect(keyPitch(1024, 768).p).toBe(70);
+    expect(keyPitch(844, 390).p).toBe(54); // (a phone that chose them)
+    expect(keyPitch(2560, 1600).p).toBe(80);
   });
 
-  it('make one cluster per player, the same on both sides: B above A and a little to its left, then the arrows', () => {
-    for (const side of ['left', 'right'] as const) {
-      const keys = clusterKeys(side, 1024, 640);
+  it('make one cluster per player, the same in every place: B above A, as wide, then the arrows a key gap further, rows aligned', () => {
+    for (const place of ['left', 'middle', 'right'] as const) {
+      const keys = clusterKeys(place, 1024, 640);
       const x0 = Math.min(...keys.map((r) => r.x));
-      const at = (id: string) => [Math.round((rectOf(keys, id).x - x0) * 100 / 59) / 100, rectOf(keys, id).y];
-      expect(at('b')).toEqual([0, 640 - 6 - 52 - 59]);
-      expect(at('a')).toEqual([0.25, 640 - 6 - 52]);
-      expect(at('left')).toEqual([1.45, 640 - 6 - 52]);
-      expect(at('down')).toEqual([2.45, 640 - 6 - 52]);
-      expect(at('right')).toEqual([3.45, 640 - 6 - 52]);
-      expect(at('up')).toEqual([2.45, 640 - 6 - 52 - 59]);
-      for (const r of keys) expect([r.w, r.h]).toEqual([52, 52]);
-      // in the bottom corner of its side, 6 px from the edges
-      if (side === 'left') expect(x0).toBe(6);
-      else expect(Math.max(...keys.map((r) => r.x + r.w))).toBeCloseTo(1024 - 6);
+      const y0 = Math.min(...keys.map((r) => r.y));
+      const at = (id: string) => { const r = rectOf(keys, id); return [r.x - x0, r.y - y0, r.w, r.h]; };
+      // the spec's positions at 1024 x 640
+      expect(at('b')).toEqual([0, 0, 62, 48]);
+      expect(at('a')).toEqual([0, 58, 62, 48]);
+      expect(at('up')).toEqual([130, 0, 48, 48]);
+      expect(at('left')).toEqual([72, 58, 48, 48]);
+      expect(at('down')).toEqual([130, 58, 48, 48]);
+      expect(at('right')).toEqual([188, 58, 48, 48]);
+      // 6 px from the bottom edge, and from the side edge in a corner; centred in the middle
+      expect(y0 + 106).toBe(640 - 6);
+      if (place === 'left') expect(x0).toBe(6);
+      if (place === 'right') expect(x0 + 236).toBe(1024 - 6);
+      if (place === 'middle') expect(x0 + 118).toBe(512);
       for (const a of keys) for (const b of keys) if (a !== b) expect(apart(a, b)).toBe(true);
     }
-    // a side nobody plays on has no keys
+    // a place nobody plays at has no keys
     expect(keysLayout(RIGHT, 1024, 640).keys[0]).toBeNull();
     expect(keysLayout(LEFT, 1024, 640).keys[1]).toBeNull();
+    expect(keysLayout(LEFT, 1024, 640).keys[2]).toBeNull();
+    expect(keysLayout(MIDDLE, 1024, 640).keys[2]).not.toBeNull();
+    // three clusters do not touch each other
+    const [l, r, m] = keysLayout(THREE, 1024, 640).keys;
+    for (const a of m!) for (const b of [...l!, ...r!]) expect(apart(a, b)).toBe(true);
   });
 
-  it('leave the round\'s picture as large as it can be with no key under it', () => {
+  it('leave the round\'s picture centred above the keys, the same for one, two or three players, with no key under it', () => {
     for (const [vw, vh] of [[1024, 640], [1024, 768], [1280, 800], [844, 390]]) {
-      for (const sides of [LEFT, RIGHT, BOTH]) {
+      const first = pictureRect(LEFT, vw, vh);
+      for (const sides of [LEFT, RIGHT, BOTH, MIDDLE, THREE]) {
         const pic = pictureRect(sides, vw, vh);
+        expect(pic).toEqual(first);
         expect(pic.w / pic.h).toBeCloseTo(4 / 3);
         expect(pic.y).toBe(0);
-        expect(pic.x).toBeGreaterThanOrEqual(0);
+        expect(pic.x + pic.w / 2).toBeCloseTo(vw / 2);
         expect(pic.x + pic.w).toBeLessThanOrEqual(vw + 1e-6);
-        expect(pic.h).toBeLessThanOrEqual(vh);
         for (const set of keysLayout(sides, vw, vh).keys) for (const r of set ?? []) expect(apart(r, pic)).toBe(true);
       }
     }
-    // a car's screen: a lone player's picture beside their keys, against the other edge; two players', above them
-    const one = pictureRect(LEFT, 1024, 640);
-    expect(Math.round(one.w)).toBe(756);
-    expect(one.x + one.w).toBeCloseTo(1024);
-    expect(pictureRect(RIGHT, 1024, 640).x).toBe(0);
-    const two = pictureRect(BOTH, 1024, 640);
-    expect(Math.round(two.h)).toBe(517);
-    expect(two.x + two.w / 2).toBeCloseTo(512);
-    // a 4:3 tablet: above the keys is larger, also for a lone player
-    expect(pictureRect(LEFT, 1024, 768).x + pictureRect(LEFT, 1024, 768).w / 2).toBeCloseTo(512);
+    // a car's screen: 696 x 522 at (164, 0)
+    expect(pictureRect(LEFT, 1024, 640)).toEqual({ x: 164, y: 0, w: 696, h: 522 });
   });
 
   it('find the key under a finger, and the nearer key in the gap between two', () => {
