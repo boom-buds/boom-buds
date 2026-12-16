@@ -1,6 +1,6 @@
 /* Boom Buds menus, "clay and fuse": the menus are made of the game's own stuff. Panels are slabs of plum clay
    with the logo's dark outline and a hard shadow under them; the main choices are the arena's painted crates
-   (yellow, blue, red) with their plank frame and cross brace; the buttons are small cream-yellow or plum blocks
+   (yellow, blue, red) with their plank frame and a nailed end of boards; the buttons are small cream-yellow or plum blocks
    in the logo's display letters; a section heading trails a fuse that ends in a spark; a switch's knob is a
    little bomb that rolls to the lit side. Everything is drawn once (solid fills, gradients, a hard shadow: no
    blur behind a panel, nothing large that animates), which keeps a car's or a TV's browser fast.
@@ -358,10 +358,11 @@
 }
 @keyframes nav-in { from { opacity: 0; transform: translateX(-18px); } to { opacity: 1; transform: none; } }
 .tile-row { display: flex; gap: clamp(8px, 1.6vh, 14px); }
-/* the main choices are the arena's painted crates: the paint, a faint cross brace, the plank frame inside the
-   edge, a lit lip along the top, the logo's outline and a hard shadow */
+/* the main choices are the arena's painted crates: the paint, the crate's end of upright boards and nail heads
+   in the paint's own darker shade (a texture, nothing to tap), the plank frame inside the edge, a lit lip along
+   the top, the logo's outline and a hard shadow */
 .tile {
-  --crate-brace: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100' viewBox='0 0 100 100'%3E%3Cpath d='M3 0V100M12 12L92 88M92 12L12 88' stroke='%23000' stroke-opacity='.14' stroke-width='7'/%3E%3C/svg%3E");
+  --crate-boards: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='100' height='100' viewBox='0 0 100 100'%3E%3Cpath d='M2 0V100M35 0V100M68 0V100' stroke='%23000' stroke-opacity='.13' stroke-width='3'/%3E%3Ccircle cx='18' cy='13' r='4.5' fill='%23000' fill-opacity='.2'/%3E%3Ccircle cx='16.7' cy='11.7' r='1.6' fill='%23fff' fill-opacity='.3'/%3E%3Ccircle cx='18' cy='87' r='4.5' fill='%23000' fill-opacity='.2'/%3E%3Ccircle cx='16.7' cy='85.7' r='1.6' fill='%23fff' fill-opacity='.3'/%3E%3Ccircle cx='51' cy='13' r='4.5' fill='%23000' fill-opacity='.2'/%3E%3Ccircle cx='49.7' cy='11.7' r='1.6' fill='%23fff' fill-opacity='.3'/%3E%3Ccircle cx='51' cy='87' r='4.5' fill='%23000' fill-opacity='.2'/%3E%3Ccircle cx='49.7' cy='85.7' r='1.6' fill='%23fff' fill-opacity='.3'/%3E%3Ccircle cx='84' cy='13' r='4.5' fill='%23000' fill-opacity='.2'/%3E%3Ccircle cx='82.7' cy='11.7' r='1.6' fill='%23fff' fill-opacity='.3'/%3E%3Ccircle cx='84' cy='87' r='4.5' fill='%23000' fill-opacity='.2'/%3E%3Ccircle cx='82.7' cy='85.7' r='1.6' fill='%23fff' fill-opacity='.3'/%3E%3C/svg%3E");
   appearance: none;
   position: relative;
   display: flex;
@@ -372,7 +373,7 @@
   padding: clamp(8px, 1.8vh, 18px) clamp(14px, 2vw, 24px);
   border-radius: 18px;
   border: 3px solid var(--ink);
-  background: var(--crate-brace) right center / auto 100% no-repeat, var(--crate-blue);
+  background: var(--crate-boards) right center / auto 100% no-repeat, var(--crate-blue);
   color: var(--text);
   text-align: left;
   cursor: pointer;
@@ -384,7 +385,7 @@
 .tile .ico { width: clamp(28px, 5.6vh, 46px); height: clamp(28px, 5.6vh, 46px); flex: none; }
 /* the main way to play: the logo's yellow, plum letters */
 .tile.primary {
-  background: var(--crate-brace) right center / auto 100% no-repeat, linear-gradient(180deg, #fff59a 0%, var(--accent-2) 40%, #ffb020 100%);
+  background: var(--crate-boards) right center / auto 100% no-repeat, linear-gradient(180deg, #fff59a 0%, var(--accent-2) 40%, #ffb020 100%);
   color: var(--plum);
   border-color: var(--plum);
   box-shadow: inset 0 0 0 5px rgba(160, 80, 0, 0.16), inset 0 7px 0 rgba(255, 255, 255, 0.4), 0 6px 0 var(--plum);
@@ -393,7 +394,7 @@
 .tile.primary small { color: rgba(43, 15, 69, 0.85); }
 /* words of a lighter colour on a yellow button: the button's plum, a little lighter */
 .btn.primary .muted { color: rgba(43, 15, 69, 0.78); }
-.tile.quick { background: var(--crate-brace) right center / auto 100% no-repeat, var(--crate-red); }
+.tile.quick { background: var(--crate-boards) right center / auto 100% no-repeat, var(--crate-red); }
 .tile.quick {
   width: auto;
   flex: none;
