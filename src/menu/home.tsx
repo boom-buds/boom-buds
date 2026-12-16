@@ -180,15 +180,15 @@ export function Home(): JSX.Element {
           <div class="home-small">
             <button class="chipbtn" onClick={() => go('controls')}>
               <Icon name="pad" />
-              Controls
+              <span>Controls</span>
             </button>
             <button class="chipbtn" onClick={() => go('howto')}>
               <Icon name="book" />
-              How to Play
+              <span>How to Play</span>
             </button>
             <button class="chipbtn" onClick={() => go('options')}>
               <Icon name="gear" />
-              Options
+              <span>Options</span>
             </button>
           </div>
         </nav>
@@ -211,13 +211,13 @@ export function Home(): JSX.Element {
             <path d="M4 4h16v11H4z M9 19h6 M12 15v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" />
             <path d="M7 7h5v2H7z" fill="currentColor" />
           </svg>
-          1997 mode
+          <span>1997 mode</span>
         </button>
         {/* (the TV app has no browser to open it in) */}
         {!isTvApp() && (
           <a class="linkish gh" href={REPO_URL} target="_blank" rel="noopener" aria-label="Boom Buds on GitHub">
             <GitHubMark />
-            GitHub
+            <span>GitHub</span>
           </a>
         )}
       </div>

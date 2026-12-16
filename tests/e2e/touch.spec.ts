@@ -375,6 +375,19 @@ test.describe('a screen that takes five fingers: Touch, middle', () => {
     expect(m).toBeDefined();
     await keysOffPicture(page);
     const cdp = await page.context().newCDPSession(page);
+    // ESC: in the top left corner with a player on the left; the right without one; a lone middle player's: the left
+    const esc = async (sides: string[]) => {
+      await page.evaluate((s) => (window as unknown as W).__boombuds.app.touch.setSides(s), sides);
+      return page.evaluate(() => {
+        const e = ([...(window as unknown as W).__boombuds.app.touch.root.children] as HTMLElement[]).find((x) => x.textContent === 'ESC')!;
+        const r = e.getBoundingClientRect();
+        return r.x < 512 ? 'left' : 'right';
+      });
+    };
+    const corners: Record<string, string> = {};
+    for (const sides of [['left'], ['right'], ['middle'], ['left', 'right'], ['left', 'middle'], ['middle', 'right'], ['left', 'middle', 'right']]) corners[sides.join('+')] = await esc(sides);
+    expect(corners).toEqual({ left: 'left', right: 'right', middle: 'left', 'left+right': 'left', 'left+middle': 'left', 'middle+right': 'right', 'left+middle+right': 'left' });
+    await page.evaluate(() => (window as unknown as W).__boombuds.app.touch.setSides(['left', 'middle', 'right']));
     await send(cdp, 'touchStart', [{ ...l[UP], id: 1 }, { ...m[LEFT], id: 2 }, { ...r[A], id: 3 }, { ...m[B], id: 4 }]);
     expect(await bits(page, 'left')).toBe(1);
     expect(await bits(page, 'middle')).toBe(8 | 32);

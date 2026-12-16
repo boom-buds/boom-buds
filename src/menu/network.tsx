@@ -367,19 +367,21 @@ export function Lobby(props: { model: LobbyModel; onLeave: () => void }): JSX.El
         )}
       </div>
       <div class="machines">
-        <span class="chip"><span class="dot" />{net.name} (you){model.isHost ? ' · host' : ''}</span>
+        <span class="chip"><span class="dot" /><span>{net.name} (you){model.isHost ? ' · host' : ''}</span></span>
         {net.reconnecting && (
           <span class="chip warn">
             <span class="dot wait" />
-            Reconnecting to the game…
+            <span>Reconnecting to the game…</span>
           </span>
         )}
         {net.members.map((m) => (
           <span class={`chip ${m.open && m.stale ? 'warn' : ''}`}>
             <span class={`dot ${m.open && !m.stale ? '' : 'wait'}`} />
-            {m.name}
-            {m.id === net.hostId ? ' · host' : ''}
-            {!m.open ? ' · connecting' : m.stale ? ' · connection lost…' : ` · ${Math.round(net.rtt(m.id))} ms`}
+            <span>
+              {m.name}
+              {m.id === net.hostId ? ' · host' : ''}
+              {!m.open ? ' · connecting' : m.stale ? ' · connection lost…' : ` · ${Math.round(net.rtt(m.id))} ms`}
+            </span>
             {model.isHost && (
               <button class="chip-x" aria-label={`remove ${m.name} from the game`} title="Remove from the game" onClick={() => setKickFor(m.id)}>
                 ✕
