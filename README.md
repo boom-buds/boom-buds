@@ -165,12 +165,14 @@ player to reach the number of wins set for the match takes it.
 | Gamepad, right half | right stick | A or RB | B or RT |
 | Mouse | point where to walk | left button | right button |
 | Touch screen, phone | on-screen stick | A | B |
-| Touch screen, tablet | arrow keys at the bottom of your side | A | B |
+| Touch screen, tablet | arrow keys in your corner | the bomb key | the lightning key |
 | Touch screen, drag anywhere | drag anywhere on your side | a quick tap, a second finger, or A | B |
 
-On a tablet-sized screen (and a car's), each player has flat keys like a keyboard's arrows at the bottom of their
-side, with A and B beside them: a finger per key, so you walk and bomb at once, and a finger that slides from one
-arrow to the next turns without lifting. Options > Game > *On-screen controls* chooses the keys, the stick and
+On a tablet-sized screen (and a car's), each player has flat keys the size of a keyboard's in a bottom corner, the
+side they choose (*Touch, left side* or *right side*; *Touch controls* is the left): like a keyboard's left hand
+and arrow keys, the bomb key at the bottom, the special (lightning) above it, then the arrows. A finger per key, so
+you walk and bomb at once, and a finger that slides from one arrow to the next turns without lifting. During a
+round the picture moves where no key is: beside a lone player's keys, or above two players'. Options > Game > *On-screen controls* chooses the keys, the stick and
 buttons, or *Drag anywhere*: in a round, the stick is wherever your finger lands on your side and follows it, and a
 quick tap lays a bomb.
 

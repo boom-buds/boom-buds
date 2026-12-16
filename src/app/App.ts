@@ -79,6 +79,10 @@ export class App {
       if (this.isTouch && e.isTrusted && !(document.activeElement instanceof HTMLInputElement) && e.key !== 'Unidentified') this.setTouchMode(false);
     }, { capture: true });
     this.touch = new TouchControls(document.body);
+    // (other touch players, or the controls shown or hidden: a round's picture moves)
+    this.touch.onChange = () => {
+      if (this.roundLayout) this.layout();
+    };
     this.input.onGesture = () => this.audio.unlock();
     // iOS only accepts some events as the gesture that may start audio
     for (const ev of ['touchend', 'click', 'keyup']) window.addEventListener(ev, () => this.audio.unlock(), { capture: true });
@@ -141,9 +145,19 @@ export class App {
     const vv = window.visualViewport;
     const w = vv ? vv.width : window.innerWidth;
     const h = vv ? vv.height : window.innerHeight;
-    this.renderer.layout(w, h, window.devicePixelRatio || 1, !!this.settings.integerScale);
     this.touch.pref = this.settings.touchLayout | 0;
+    // a round played with the on-screen keys: the picture where no key is
+    const box = this.roundLayout ? this.touch.pictureBox(w, h) : undefined;
+    this.renderer.layout(w, h, window.devicePixelRatio || 1, !!this.settings.integerScale, box);
     this.touch.layout(w, h, this.renderer.viewport);
+  }
+
+  /** A round is being played (its pause menu included): the screen is laid out for it. */
+  private roundLayout = false;
+  setRoundLayout(on: boolean): void {
+    if (on === this.roundLayout) return;
+    this.roundLayout = on;
+    this.layout();
   }
 
   private rafPending = false;

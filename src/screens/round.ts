@@ -203,7 +203,7 @@ export class MatchRunner {
     // their own: one player's layout, or a side bar each (the original menus too, where Game.prepareTouch does not run)
     const touch = this.sets.filter((s) => s?.kind === 'touch');
     this.touchKey0 = !touch.length;
-    if (touch.length) g.app.touch.setPlayers(touch.some((s) => s!.side !== 'both') ? 2 : 1);
+    if (touch.length) g.app.touch.setSides(touch.map((s) => s!.side ?? 'both'));
     // modern menus: Boom Buds' score lines, and where this machine's only player is for the first seconds
     const modern = !originalMenus(g.settings) && !!g.menus && !sess.attract;
     this.gr.hud = modern ? { names: sess.slots.map((sl, i) => hudName(sl.type === INPUT_AI ? 'CPU' : sl.name, i)) } : null;
@@ -327,6 +327,8 @@ export class MatchRunner {
     const session = g.session;
     ui.flushInput();
     this.inRound = true;
+    // (the keys of the on-screen controls: the picture where they are not)
+    g.app.setRoundLayout(true);
     for (;;) {
       const f = await g.app.frame();
       this.frameNo++;
@@ -401,6 +403,7 @@ export class MatchRunner {
         this.endPause();
         this.inRound = false;
         g.app.touch.setRound(false);
+        g.app.setRoundLayout(false);
         return end;
       }
     }

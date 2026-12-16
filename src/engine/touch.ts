@@ -12,13 +12,16 @@
 // tablet on a stand) cannot feel a fixed stick: it drifts off it, and with one hand per player a fixed stick and
 // two buttons are too far apart.
 //
-// Keys (the default on tablets and car head units, menus included): per player, flat keys like a keyboard's
-// arrows, in an inverted T at the bottom of their side toward the outer edge, with tall A (bomb) and B (special)
-// keys beside them toward the inside. A finger holds the key it is on, so a bomb can be laid while walking and two
-// players play at once; a finger that slides from one arrow to the next turns without lifting. The bombers walk on
-// a grid in four directions, which keys say exactly (directional buttons are the most precise on-screen control for
-// movement restricted to a few directions: Baldauf et al., "Investigating On-Screen Gamepad Designs for
-// Smartphone-Controlled Video Games"), and they work as they look.
+// Keys (the default on tablets and car head units, menus included): each player has one cluster of flat keys the
+// size of a keyboard's, in a bottom corner of the screen, the side they chose (Touch, left side / right side; a
+// lone player takes either, "Touch controls" is the left). The same cluster for every player, never mirrored: a
+// keyboard's left hand and arrow keys, the bomb key (A) at the bottom, the special (B) above it and a little to the
+// left, then the arrows in an inverted T. A finger holds the key it is on, so a bomb can be laid while walking and
+// two players play at once; a finger that slides from one arrow to the next turns without lifting. During a round
+// the picture is drawn where no key is (above the clusters, or beside a lone player's: whichever is larger). The
+// bombers walk on a grid in four directions, which keys say exactly (directional buttons are the most precise
+// on-screen control for movement restricted to a few directions: Baldauf et al., "Investigating On-Screen Gamepad
+// Designs for Smartphone-Controlled Video Games"), and they work as they look.
 
 import { IN_UP, IN_DOWN, IN_LEFT, IN_RIGHT, IN_ACT1, IN_ACT2 } from './input.ts';
 
@@ -156,42 +159,64 @@ export interface KeyRect {
 const KEY_BITS: Record<KeyId, number> = { up: IN_UP, left: IN_LEFT, down: IN_DOWN, right: IN_RIGHT, a: IN_ACT1, b: IN_ACT2 };
 const ARROWS: KeyId[] = ['up', 'left', 'down', 'right'];
 
+/** The keys' clusters, by side of the screen: the left one (the driver's in a car) and the right one. */
+export interface KeySides {
+  left: boolean;
+  right: boolean;
+}
+
+/** How far the clusters are from the screen's edges, and the picture from the clusters (CSS pixels). */
+export const KEY_EDGE = 6;
+
 /**
- * The "Keys" layout (CSS pixels): per player, the arrows in an inverted T at the bottom of their side toward the
- * outer edge, and the tall A (bomb) and B (special) keys beside them toward the inside; one player has the arrows at
- * the bottom left and A and B at the bottom right. `k` is an arrow key's side.
+ * The size of a key (CSS pixels): a keyboard's on a car's 15.4-inch 1024 x 640 screen (a pitch of 59, about 19 mm),
+ * in proportion to the short side elsewhere. `p` the pitch, `k` a key's side, `g` the gap between two keys.
  */
-export function keysLayout(players: 1 | 2, vw: number, vh: number): { k: number; keys: KeyRect[][] } {
-  const edge = Math.max(6, Math.min(vw, vh) * 0.012);
-  let k = Math.max(48, Math.min(vh * 0.12, 96));
-  const g = Math.max(4, Math.round(k * 0.08));
-  // two players: a side's arrows, A and B (1.25 k wide each) and their gaps fit in half the screen
-  if (players === 2) k = Math.min(k, (vw / 2 - 2 * edge - 5 * g) / 5.5);
-  const aw = k * 1.25;
-  const th = 2 * k + g;
-  const top = vh - edge - th;
-  const cw = 3 * k + 2 * g;
-  const arrows = (x: number): KeyRect[] => [
-    { id: 'up', x: x + k + g, y: top, w: k, h: k },
-    { id: 'left', x, y: top + k + g, w: k, h: k },
-    { id: 'down', x: x + k + g, y: top + k + g, w: k, h: k },
-    { id: 'right', x: x + 2 * (k + g), y: top + k + g, w: k, h: k },
-  ];
-  const tall = (id: KeyId, x: number): KeyRect => ({ id, x, y: top, w: aw, h: th });
-  if (players === 1) {
-    const ax = vw - edge - aw;
-    return { k, keys: [[...arrows(edge), tall('a', ax), tall('b', ax - g - aw)]] };
+export function keyPitch(vw: number, vh: number): { p: number; k: number; g: number } {
+  const p = Math.max(56, Math.min(Math.round(0.092 * Math.min(vw, vh)), 88));
+  const k = Math.round(0.88 * p);
+  return { p, k, g: p - k };
+}
+
+/**
+ * One player's cluster at the bottom of one side of the screen (CSS pixels): a keyboard's left hand and arrow keys,
+ * in pitches from its left edge B 0 and ▲ 2.45 on the top row, A 0.25 then ◀ 1.45, ▼ 2.45, ▶ 3.45 on the bottom one.
+ */
+export function clusterKeys(side: 'left' | 'right', vw: number, vh: number): KeyRect[] {
+  const { p, k } = keyPitch(vw, vh);
+  const w = 3.45 * p + k;
+  const x0 = side === 'left' ? KEY_EDGE : vw - KEY_EDGE - w;
+  const bottom = vh - KEY_EDGE - k;
+  const top = bottom - p;
+  const at = (id: KeyId, dx: number, y: number): KeyRect => ({ id, x: x0 + dx * p, y, w: k, h: k });
+  return [at('up', 2.45, top), at('left', 1.45, bottom), at('down', 2.45, bottom), at('right', 3.45, bottom), at('a', 0.25, bottom), at('b', 0, top)];
+}
+
+/** The "Keys" layout: the left cluster and the right one (null for a side nobody plays on), and a key's side. */
+export function keysLayout(sides: KeySides, vw: number, vh: number): { k: number; keys: (KeyRect[] | null)[] } {
+  return { k: keyPitch(vw, vh).k, keys: [sides.left ? clusterKeys('left', vw, vh) : null, sides.right ? clusterKeys('right', vw, vh) : null] };
+}
+
+/**
+ * Where a round's picture goes with the keys (CSS pixels): the largest 4:3 picture that no key is under. Above the
+ * clusters, centred; or, when every cluster is on one side, beside them, against the other edge; both at the top.
+ */
+export function pictureRect(sides: KeySides, vw: number, vh: number): { x: number; y: number; w: number; h: number } {
+  const { p, k } = keyPitch(vw, vh);
+  const clusterW = 3.45 * p + k;
+  const clusterTop = vh - KEY_EDGE - k - p;
+  // above the clusters
+  let h = Math.min(clusterTop - KEY_EDGE, (vw * 3) / 4);
+  let best = { x: (vw - (h * 4) / 3) / 2, y: 0, w: (h * 4) / 3, h };
+  // beside a lone side's cluster
+  if (sides.left !== sides.right) {
+    const w = Math.min(vw - KEY_EDGE - clusterW - KEY_EDGE, (vh * 4) / 3);
+    if (w > best.w) {
+      h = (w * 3) / 4;
+      best = { x: sides.left ? vw - w : 0, y: 0, w, h };
+    }
   }
-  const leftA = edge + cw + 2 * g;
-  const rightArrows = vw - edge - cw;
-  const rightA = rightArrows - 2 * g - aw;
-  return {
-    k,
-    keys: [
-      [...arrows(edge), tall('a', leftA), tall('b', leftA + aw + g)],
-      [...arrows(rightArrows), tall('a', rightA), tall('b', rightA - g - aw)],
-    ],
-  };
+  return best;
 }
 
 /** The key under (x, y), else the nearest one within `slop` of it (a gap between two keys goes to the nearer). */
@@ -258,6 +283,11 @@ const KEY_CSS = 'position:absolute;box-sizing:border-box;border-radius:14%;borde
 const KEY_UP = { background: 'rgba(255,255,255,0.16)', boxShadow: '0 5px 0 rgba(0,0,0,0.45)', transform: 'none' };
 const KEY_DOWN = { background: 'rgba(255,214,90,0.6)', boxShadow: '0 1px 0 rgba(0,0,0,0.45)', transform: 'translateY(4px)' };
 const ARROW_TURN: Partial<Record<KeyId, number>> = { up: 0, right: 90, down: 180, left: 270 };
+/** the bomb key's icon (a bomb with its fuse lit) and the special's (a lightning bolt): no letters on the keys */
+const KEY_ICONS: Partial<Record<KeyId, string>> = {
+  a: '<svg viewBox="0 0 24 24" style="width:60%;height:60%"><circle cx="10" cy="14.5" r="7.5" fill="currentColor"/><path d="M14.5 8.5l2.5-2.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/><path d="M17 6c1-1.6 2.6-1.8 3.6-1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/><path d="M20.5 1.5v2M22.6 3.4h-2M19 2.2l.9 1" stroke="#ffd23f" stroke-width="1.4" stroke-linecap="round"/><circle cx="7.4" cy="12" r="1.7" fill="#000" opacity="0.35"/></svg>',
+  b: '<svg viewBox="0 0 24 24" style="width:56%;height:56%"><path d="M13.5 1.5L4 13.5h6.5L9 22.5l10-13h-6.8z" fill="currentColor" stroke-linejoin="round"/></svg>',
+};
 
 /** One player's stick and buttons. */
 class Unit {
@@ -306,7 +336,8 @@ class Unit {
       const turn = ARROW_TURN[id];
       key.innerHTML = turn !== undefined
         ? `<svg viewBox="0 0 10 10" style="width:42%;height:42%;transform:rotate(${turn}deg)"><path d="M5 1.5L9 8H1z" fill="currentColor"/></svg>`
-        : `<span>${id === 'a' ? 'A' : 'B'}</span><span style="font-size:0.42em;font-weight:600;margin-top:0.35em;opacity:0.9">${id === 'a' ? 'bomb' : 'special'}</span>`;
+        : KEY_ICONS[id]!;
+      key.setAttribute('data-key', id);
       this.keyEls.set(id, key);
       this.keysEl.appendChild(key);
     }
@@ -521,6 +552,10 @@ export class TouchControls {
   private units: Unit[];
   /** 1: one player (stick left, buttons right); 2: one player per side bar */
   private players: 1 | 2 = 1;
+  /** the keys' clusters in use: "Touch controls" and "Touch, left side" are the left one, "right side" the right one */
+  private sides: KeySides = { left: true, right: false };
+  /** the touch players changed (the picture of a round goes where their keys are not) */
+  onChange: (() => void) | null = null;
   visible = false;
   /** Settings.touchLayout: TOUCH_LAYOUT_AUTO (keys on large screens, buttons on phones), _BUTTONS, _ZONES or _KEYS */
   pref = TOUCH_LAYOUT_AUTO;
@@ -582,18 +617,38 @@ export class TouchControls {
     return side === 'right' ? this.units[1].bits() : side === 'left' ? this.units[0].bits() : this.units[0].bits() | this.units[1].bits();
   }
 
-  /** One player or two players on this device. */
-  setPlayers(n: 1 | 2): void {
-    if (this.players === n) return;
+  /** The sides of this device's touch players ('both': "Touch controls", the whole set; none: KEY 0's). */
+  setSides(sides: readonly ('both' | 'left' | 'right')[]): void {
+    const n = sides.some((s) => s !== 'both') ? 2 : 1;
+    const keys = { left: !sides.length || sides.some((s) => s !== 'right'), right: sides.includes('right') };
+    if (this.players === n && this.sides.left === keys.left && this.sides.right === keys.right) return;
     this.players = n;
-    this.units[1].show(n === 2);
+    this.sides = keys;
     for (const u of this.units) u.reset();
     this.relayout();
+    this.onChange?.();
+  }
+
+  /** One player ("Touch controls") or two players, one on each side, on this device. */
+  setPlayers(n: 1 | 2): void {
+    this.setSides(n === 2 ? ['left', 'right'] : ['both']);
+  }
+
+  /** The keys' clusters in use. */
+  get keySides(): KeySides {
+    return { ...this.sides };
+  }
+
+  /** Where a round's picture goes on this screen: away from the keys when they are the layout, else nowhere special. */
+  pictureBox(vw: number, vh: number): { x: number; y: number; w: number; h: number } | undefined {
+    return this.visible && touchMode(this.pref, vw, vh, true) === 'keys' ? pictureRect(this.sides, vw, vh) : undefined;
   }
 
   show(on: boolean): void {
+    const was = this.visible;
     this.visible = on;
     this.root.style.display = on ? 'block' : 'none';
+    if (was !== on) this.onChange?.();
     if (!on) {
       for (const u of this.units) u.reset();
       // (back in a round, the round's first frame says so again)
@@ -644,12 +699,16 @@ export class TouchControls {
     }
     for (const u of this.units) u.setZone(null, 0);
     if (mode === 'keys') {
-      const { k, keys } = keysLayout(this.players, vw, vh);
-      this.units.forEach((u, i) => u.setKeys(keys[i] ?? null, k));
-      this.units[1].show(this.players === 2);
+      const { k, keys } = keysLayout(this.sides, vw, vh);
+      this.units.forEach((u, i) => {
+        u.setKeys(keys[i], k);
+        u.show(!!keys[i]);
+      });
+      this.layoutKeysEsc(vw, vh);
       return;
     }
     for (const u of this.units) u.setKeys(null, 0);
+    this.units[0].show(true);
     this.units[1].show(this.players === 2);
     if (this.players === 2) {
       this.layoutColumn(this.units[0], sideL / 2, sideL, vh, margin, false);
@@ -674,6 +733,23 @@ export class TouchControls {
     const op = btnOverlay ? '0.7' : '1';
     Unit.placeButton(u.btnA, aCX, aCY, b, op);
     Unit.placeButton(u.btnB, col - b * (btnOverlay ? 1.15 : 0.32), aCY - b * 1.05, b, op);
+  }
+
+  /**
+   * The keys' ESC: a small key (0.7 of a pitch high) in a top corner on the players' side (the right one when both
+   * sides play), off the round's picture; else just above the cluster at its outer edge.
+   */
+  private layoutKeysEsc(vw: number, vh: number): void {
+    const { p } = keyPitch(vw, vh);
+    const h = Math.round(0.7 * p);
+    const w = Math.round(1.15 * p);
+    const right = this.sides.right;
+    const pic = pictureRect(this.sides, vw, vh);
+    let x = right ? vw - KEY_EDGE - w : KEY_EDGE;
+    let y = KEY_EDGE;
+    const over = x < pic.x + pic.w && x + w > pic.x && y < pic.y + pic.h && y + h > pic.y;
+    if (over) y = clusterKeys(right ? 'right' : 'left', vw, vh)[0].y - KEY_EDGE - h;
+    Object.assign(this.menuBtn.style, { left: `${x}px`, top: `${y}px`, width: `${w}px`, height: `${h}px`, fontSize: `${Math.round(p * 0.27)}px` });
   }
 
   /** Two players: one column per side bar, special button on top, the stick, the bomb button below. */
@@ -701,6 +777,7 @@ export class TouchControls {
     const op = '0.7';
     const zones = this.players === 2 ? [{ x: 0, y: 0, w: vw / 2, h: vh }, { x: vw / 2, y: 0, w: vw / 2, h: vh }] : [{ x: 0, y: 0, w: vw, h: vh }];
     this.units.forEach((u, i) => u.setZone(zones[i] ?? null, r));
+    this.units[0].show(true);
     this.units[1].show(this.players === 2);
     if (this.players === 2) {
       const gap = Math.max(8, b * 0.12);
