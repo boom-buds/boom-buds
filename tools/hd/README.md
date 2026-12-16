@@ -23,8 +23,9 @@ generated pictures; it is in the project folder, so it is backed up with it).
    frames of one subject together and in animation order (the bomber walking, its actions, idles, deaths, its head;
    bombs; flames; power-ups; extras; each arena's tiles); the sheet is enlarged 3x with xBR (smooth shapes, not
    blocks), on a flat magenta background. Each arena's field is one job.
-2. `node tools/hd/generate.ts [--only <prefix>] [--again <job>,<job>...]`: asks Antigravity (`tools/dev/agy-image.mjs`, Nano
-   Banana) for each job, with one fixed prompt per subject (`prompts.ts`: same pose, place, size, silhouette and
+2. `node tools/hd/generate.ts [--only <prefix>] [--again <job>,<job>...] [--api]`: asks Antigravity (`tools/dev/agy-image.mjs`, Nano
+   Banana 3, free but about 50 pictures a week) or, with `--api`, the paid Gemini API (`tools/dev/gemini-image.mjs`, the same
+   model at 2K, about $0.05 a picture; needs `GEMINI_API_KEY`, `GEMINI_IMAGE_SIZE` changes the size) for each job, with one fixed prompt per subject (`prompts.ts`: same pose, place, size, silhouette and
    colours; remastered detail; flat magenta kept) and, for the bomber, a style anchor
    (`cache/anchor-bomber.png`: the first approved bomber sheet, so that every later sheet matches it). The most seen
    jobs go first. When the quota is used up it waits until the time the error gives, then goes on. Takes are written
