@@ -204,7 +204,7 @@ export function Options(): JSX.Element {
               <>
                 <a class="btn small" href={REPO_URL} target="_blank" rel="noopener">
                   <GitHubMark />
-                  Boom Buds on GitHub
+                  <span>Boom Buds on GitHub</span>
                 </a>
                 <a class="btn small" href={`${import.meta.env.BASE_URL}privacy.html`} target="_blank" rel="noopener">
                   Privacy policy

@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { IN_ACT1, IN_ACT2, IN_DOWN, IN_LEFT, IN_RIGHT, IN_UP } from '../src/engine/input.ts';
 import {
   DEAD_ZONE, FOLLOW, TAP_MS, TAP_PULSE_MS, TOUCH_LAYOUT_AUTO, TOUCH_LAYOUT_BUTTONS, TOUCH_LAYOUT_KEYS, TOUCH_LAYOUT_ZONES,
-  KeyPad, ZoneStick, clusterKeys, clusterSize, followBase, keyAt, keyPitch, keysLayout, pictureRect, stickBits, touchMode, zoneIndex, type KeyRect,
+  KeyPad, ZoneStick, clusterKeys, clusterSize, escCorner, followBase, keyAt, keyPitch, keysLayout, pictureRect, stickBits, touchMode, zoneIndex, type KeyRect,
 } from '../src/engine/touch.ts';
 
 describe('touch layout', () => {
@@ -141,6 +141,18 @@ describe('touch keys', () => {
     pad.down(2, ...mid(rectOf(pad.keys, 'a')));
     pad.move(2, ...mid(rectOf(pad.keys, 'down')));
     expect(pad.bits()).toBe(IN_ACT1);
+  });
+  it('puts ESC in the top corner of a lone player\'s side (the middle: the left), of several players the left if one is on the left', () => {
+    const L = { left: true, right: false }, R = { left: false, right: true }, M = { left: false, middle: true, right: false };
+    // one player
+    expect(escCorner(L)).toBe('left');
+    expect(escCorner(R)).toBe('right');
+    expect(escCorner(M)).toBe('left');
+    // several players
+    expect(escCorner({ left: true, right: true })).toBe('left');
+    expect(escCorner({ left: true, middle: true, right: false })).toBe('left');
+    expect(escCorner({ left: true, middle: true, right: true })).toBe('left');
+    expect(escCorner({ left: false, middle: true, right: true })).toBe('right');
   });
 });
 

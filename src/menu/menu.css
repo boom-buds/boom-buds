@@ -133,15 +133,17 @@
   text-shadow: 0 2px 0 var(--ink);
   display: flex;
   align-items: center;
-  gap: 8px;
 }
+/* (margins, not a flex gap: a heading's words are bare text, and a car's Chromium 83 has no flex gap) */
+.panel h2 > * + * { margin-left: 8px; }
+.panel h2 > .hint, .panel h2 > .pulse { margin-left: 10px; }
 /* a section's heading trails a fuse to a spark (the screens' panels; not dialogs or the pause menu) */
 .body .panel > h2::after {
   content: '';
   flex: 1;
   min-width: 28px;
   height: 14px;
-  margin-left: 4px;
+  margin-left: 10px;
   background:
     radial-gradient(circle, #fffbe0 0, #fff59a 2px, #ffc233 3px, rgba(255, 138, 42, 0.6) 4.5px, rgba(255, 138, 42, 0) 7px) right center / 14px 14px no-repeat,
     repeating-linear-gradient(90deg, #e9c48a 0, #e9c48a 6px, #9c7447 6px, #9c7447 9px) left center / calc(100% - 9px) 3px no-repeat;

@@ -213,6 +213,14 @@ export function keysLayout(sides: KeySides, vw: number, vh: number): { k: number
 }
 
 /**
+ * The top corner of ESC with the keys: a lone player's own side (a lone player in the middle: the left); several
+ * players: the left if one of them is on the left, the right otherwise.
+ */
+export function escCorner(sides: KeySides): 'left' | 'right' {
+  return sides.left || (sides.middle && !sides.right) ? 'left' : 'right';
+}
+
+/**
  * Where a round's picture goes with the keys (CSS pixels): the largest 4:3 picture above the clusters, centred, at
  * the top; the same size and place for one, two or three players.
  */
@@ -760,7 +768,7 @@ export class TouchControls {
     const { p, g } = keyPitch(vw, vh);
     const h = Math.round(0.7 * p);
     const w = Math.round(1.15 * p);
-    const right = this.sides.right || !this.sides.left;
+    const right = escCorner(this.sides) === 'right';
     const pic = pictureRect(this.sides, vw, vh);
     let x = right ? vw - KEY_EDGE - w : KEY_EDGE;
     let y = KEY_EDGE;

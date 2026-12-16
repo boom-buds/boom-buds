@@ -61,7 +61,9 @@ function Legend(props: { what: Record<Role, string> }): JSX.Element {
         <span class={`cart-key ${r}`}>
           <i />
           <b>{r === 'move' ? 'Move' : r === 'bomb' ? 'Bomb' : 'Special'}</b>
-          {props.what[r]}
+          {/* (in an element of its own: the car edition's Chromium 83 has no flex gap, and its stand-in spaces
+              elements only) */}
+          <span>{props.what[r]}</span>
         </span>
       ))}
     </div>
