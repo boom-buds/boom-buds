@@ -119,6 +119,11 @@ describe('gamepad sets', () => {
     expect(mergeHalves(['touch-left', 'kb-esdf'], 'touch-right')).toEqual(['touch', 'kb-esdf']);
     expect(mergeHalves(['touch-right'], 'touch-left')).toEqual(['touch']);
     expect(mergeHalves(['touch'], 'kb-esdf')).toEqual(['touch']);
+    // with the on-screen keys a side is a corner of the screen: the one left alone keeps theirs
+    expect(mergeHalves(['touch-right', 'kb-esdf'], 'touch-left', true)).toEqual(['touch-right', 'kb-esdf']);
+    expect(mergeHalves(['touch-left'], 'touch-right', true)).toEqual(['touch-left']);
+    // (gamepad halves still merge)
+    expect(mergeHalves([`padR:0:${XBOX}`], `padL:0:${XBOX}`, true)).toEqual([`pad:0:${XBOX}`]);
   });
 
   it('offer each half of a gamepad whose layout is known, never of the TV remote', async () => {
