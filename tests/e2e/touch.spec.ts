@@ -253,6 +253,42 @@ test.describe('a tablet-sized screen, the keys in the modern menus', () => {
   });
 });
 
+test.describe('a tablet-sized screen, the keys: a side is kept', () => {
+  test.use({ viewport: { width: 1024, height: 640 }, hasTouch: true });
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      const KEY = 'boombuds.settings.v1';
+      localStorage.setItem(KEY, JSON.stringify({ ...JSON.parse(localStorage.getItem(KEY) ?? '{}'), classicMenus: 0 }));
+    });
+  });
+
+  test('when the driver leaves, the passenger keeps the right-hand keys (not the whole set on the left)', async ({ page }) => {
+    await page.goto('/');
+    await page.waitForFunction(() => !!(window as unknown as W).__boombuds, null, { timeout: 30_000 });
+    await page.evaluate(() => (window as unknown as W).__boombuds.app.setTouchMode(true));
+    await page.getByRole('button', { name: 'Local Game' }).click();
+    // player 1 on the left, a second touch player on the right
+    await page.getByRole('button', { name: /^controls of / }).first().click();
+    await page.getByRole('button', { name: /^Touch, left side/ }).click();
+    await page.getByRole('button', { name: '＋ Add player' }).click();
+    await page.getByRole('button', { name: /^Touch, right side/ }).click();
+    await expect(page.getByRole('button', { name: /^controls of / })).toHaveCount(2);
+    // the driver leaves: the passenger is still on the right side
+    await page.getByRole('button', { name: /^remove / }).first().click();
+    await expect(page.getByRole('button', { name: /^controls of / })).toHaveCount(1);
+    await expect(page.getByRole('button', { name: /^controls of / })).toHaveText(/Touch, right side/);
+    // and plays there, alone against the computer
+    await page.getByRole('button', { name: /Add computer player/ }).click();
+    await page.getByRole('button', { name: 'Start ▶' }).click();
+    await page.waitForFunction(() => !!(window as unknown as W).__boombuds.game.runner, null, { timeout: 15_000 });
+    await page.waitForTimeout(3000);
+    const sets = await keysOnScreen(page);
+    expect(sets).toHaveLength(1);
+    for (const k of sets[0]) expect(k.x).toBeGreaterThan(724);
+    await keysOffPicture(page);
+  });
+});
+
 test.describe('a tablet-sized screen, drag anywhere (chosen in Options)', () => {
   test.use({ viewport: { width: 1024, height: 640 }, hasTouch: true });
   test.beforeEach(async ({ page }) => {

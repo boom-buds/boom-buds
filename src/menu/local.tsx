@@ -23,6 +23,7 @@ import {
   type Bot,
   type Human,
 } from './lineup.ts';
+import { touchModeInRounds } from '../engine/touch.ts';
 import { availableSets, findSet, idsClash, isRemoteSet, isTouchOnly, isTvApp, mergeHalves, setName, touchSwap } from '../app/controls.ts';
 import { AI_DEFAULT, INPUT_OFF } from '../app/session.ts';
 import type { Look } from '../app/settings.ts';
@@ -113,7 +114,8 @@ export function LocalGame(): JSX.Element {
     setPlayers((ps) => {
       const rest = ps.filter((p) => p !== who);
       // whoever shared the gamepad gets all of it (and whoever shared the touch screen)
-      const ids = mergeHalves(rest.map((p) => p.ctl), who.ctl);
+      // (with the keys, a touch player keeps their corner)
+      const ids = mergeHalves(rest.map((p) => p.ctl), who.ctl, touchModeInRounds() === 'keys');
       return rest.map((p, i) => (p.ctl === ids[i] ? p : { ...p, ctl: ids[i] }));
     });
 

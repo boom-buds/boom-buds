@@ -14,6 +14,7 @@ import { withColor, withTeam } from './lineup.ts';
 import { RulesPanel, type Rules } from './rules.tsx';
 import { LobbyChat } from './chat.tsx';
 import { findSet, idsClash, mergeHalves, touchSwap } from '../app/controls.ts';
+import { touchModeInRounds } from '../engine/touch.ts';
 import { AI_DEFAULT, INPUT_AI, INPUT_KEY, INPUT_OFF } from '../app/session.ts';
 import type { Game } from '../app/Game.ts';
 import type { LobbyChange, LobbyModel, LocalPlayer } from './lobbyModel.ts';
@@ -299,7 +300,8 @@ export function Lobby(props: { model: LobbyModel; onLeave: () => void }): JSX.El
     const now = model.myPlayers;
     const rest = now.filter((_, i) => i !== k);
     // whoever shared the gamepad gets all of it (and whoever shared the touch screen)
-    const ids = mergeHalves(rest.map((p) => p.ctl), now[k].ctl);
+    // (with the keys, a touch player keeps their corner)
+    const ids = mergeHalves(rest.map((p) => p.ctl), now[k].ctl, touchModeInRounds() === 'keys');
     setMine(rest.map((p, i) => (ids[i] === p.ctl ? p : entry(ids[i], p))));
   };
 

@@ -279,12 +279,13 @@ export function touchSwap(ids: readonly string[], id: string): { from: string; t
 
 /**
  * After a player left: whoever played the other half of their gamepad gets all of it, and whoever shared the touch
- * screen with them has the whole screen again. `ids` are the remaining players' sets; returns them changed, or as
- * they are.
+ * screen with them has the whole screen again, unless `keepTouchSide` (the on-screen keys, where a side is a corner
+ * of the screen: a passenger left alone keeps the passenger's keys). `ids` are the remaining players' sets; returns
+ * them changed, or as they are.
  */
-export function mergeHalves(ids: string[], gone: string): string[] {
+export function mergeHalves(ids: string[], gone: string, keepTouchSide = false): string[] {
   const side = otherTouchSide(gone);
-  if (side) return ids.map((id) => (id === side ? 'touch' : id));
+  if (side) return keepTouchSide ? ids : ids.map((id) => (id === side ? 'touch' : id));
   if (wholePad(gone) === gone) return ids;
   const other = otherHalf(gone);
   const sharing = ids.filter((id) => wholePad(id) === wholePad(gone));
