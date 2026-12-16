@@ -24,7 +24,7 @@ const SUBJECTS: Record<string, string> = {
   'bomber-move': BOMBER + ' Here it stands, walks and carries a bomb in its four directions.',
   'bomber-action': BOMBER + ' Here it kicks, punches and picks things up in its four directions.',
   'bomber-idle': BOMBER + ' Here it plays idle animations: meditating, wiping its head, biting an apple, cracking its knuckles.',
-  'bomber-death': BOMBER + ' Here it dies in comic ways (burnt, blown up, melted, flattened...): keep every effect, flame, smoke and debris as it is.',
+  'bomber-death': BOMBER + ' Here it dies in comic ways (burnt, blown up, melted, flattened...): keep every effect, flame, smoke and debris as it is. Where only its bones are left, its head is a bare skull with round eye sockets, not the helmet.',
   'bomber-head': BOMBER + ' Here only its head is shown, from many angles, as a large animated portrait.',
   bombs: 'The sprites are cartoon bombs: round shiny bombs with a fuse and a spark, in their animation frames (pulsing, a jelly bomb, a trigger bomb, a dud).',
   flames: 'The sprites are the parts of a cartoon explosion: the centre and the arms and tips of a cross-shaped blast of fire, glowing orange, yellow and white.',
