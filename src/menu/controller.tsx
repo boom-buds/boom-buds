@@ -159,15 +159,16 @@ function Touch(props: { side?: TouchSide; keys: boolean }): JSX.Element {
   const side = props.side ?? 'both';
   if (props.keys) {
     // one cluster at the bottom, in the player's place ("Touch controls": the left): B above A, both 1.25 keys
-    // wide, then the arrows in an inverted T (src/engine/touch.ts clusterKeys, in a pitch of 22)
-    const P = 22;
-    const g = 4;
+    // wide, then the arrows in an inverted T (src/engine/touch.ts clusterKeys, in a pitch of 28 and a gap of 5:
+    // the keyboard's proportions, so that the wide keys read as wide)
+    const P = 28;
+    const g = 5;
     const k = P - g;
     const wide = Math.floor(1.25 * P) - g;
     const arrows = Math.floor(1.25 * P);
     const w = arrows + 2 * P + k;
     const x0 = side === 'right' ? 220 - w : side === 'middle' ? 120 - w / 2 : 20;
-    const top = 92;
+    const top = 132 - P - k;
     const key = (x: number, y: number, cls: string, kw = k) => <rect class={`part on ${cls}`} x={x0 + x} y={y} width={kw} height={k} rx="3" />;
     return (
       <svg class="cart-svg touch" viewBox="0 0 240 150" role="img" aria-label="on-screen keys">

@@ -336,6 +336,25 @@ test.describe('a screen that takes five fingers: Touch, middle', () => {
     await send(cdp, 'touchEnd', []);
   });
 
+  test('the Controls dialog draws the keys as they are: the bomb and special keys 1.25 keys wide, in line', async ({ page }) => {
+    await lobby(page);
+    await page.getByRole('button', { name: /^controls of / }).first().click();
+    const drawn = await page.evaluate(() => {
+      const svg = document.querySelector('.modal svg.cart-svg.touch')!;
+      const r = (sel: string) => [...svg.querySelectorAll(sel)].map((e) => ['x', 'y', 'width', 'height'].map((a) => Number(e.getAttribute(a))));
+      return { special: r('rect.special'), bomb: r('rect.bomb'), move: r('rect.move') };
+    });
+    const [[sx, sy, sw, sh]] = drawn.special;
+    const [[bx, by, bw, bh]] = drawn.bomb;
+    expect([bx, bw, bh]).toEqual([sx, sw, sh]);
+    expect(by - sy).toBe(28);
+    expect(drawn.move.map((m) => m[2])).toEqual([23, 23, 23, 23]);
+    expect(sw).toBe(30); // floor(1.25 x 28) - 5, as 62 is to 48
+    // the bottom row: the bomb key, a gap, the left arrow
+    const left = drawn.move.find((m) => m[1] === by)!;
+    expect(left[0] - (bx + bw)).toBe(5);
+  });
+
   test('three players: left, middle and right, each on their own keys at once', async ({ page }) => {
     await lobby(page);
     await page.getByRole('button', { name: /^controls of / }).first().click();
