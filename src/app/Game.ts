@@ -219,6 +219,8 @@ export class Game {
         screen = 'options';
       }
       this.app.touch.show(false);
+      // (a match that ended in the middle of a round gives the whole screen back to the menus)
+      this.app.setRoundLayout(false);
     }
   }
 
@@ -243,7 +245,7 @@ export class Game {
       this.app.touch.show(false);
       return;
     }
-    this.app.touch.setPlayers(sets.some((x) => x!.side !== 'both') ? 2 : 1);
+    this.app.touch.setSides(sets.map((x) => x!.side ?? 'both'));
     this.app.touch.show(true);
   }
 

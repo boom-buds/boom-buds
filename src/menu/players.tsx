@@ -27,6 +27,7 @@ import {
   type ControlSet,
 } from '../app/controls.ts';
 import { connectedPads } from '../engine/input.ts';
+import { touchModeInRounds } from '../engine/touch.ts';
 import type { Game } from '../app/Game.ts';
 
 /** One line describing a control set. */
@@ -43,6 +44,8 @@ export function setDescription(s: ControlSet | null): string {
     case 'mouse':
       return 'Point to walk · left bomb · right special';
     case 'touch':
+      // (the layout this screen plays with: Options > Game > On-screen controls)
+      if (touchModeInRounds() === 'keys') return s.side === 'both' ? 'Keys in the bottom left corner; a second player takes the right' : `Keys in the bottom ${s.side} corner`;
       return s.side === 'both' ? 'On-screen stick and buttons' : `Stick and buttons on the ${s.side} side`;
   }
 }

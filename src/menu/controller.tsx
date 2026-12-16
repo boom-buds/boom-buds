@@ -158,23 +158,24 @@ function Remote(): JSX.Element {
 function Touch(props: { side?: 'both' | 'left' | 'right'; keys: boolean }): JSX.Element {
   const side = props.side ?? 'both';
   if (props.keys) {
-    // the arrows toward the player's outer edge, A then B toward the inside (one player: A and B at the right)
-    const right = side === 'right';
-    const ax = side === 'both' ? 200 : right ? 120 : 96;
-    const bx = side === 'both' ? 170 : right ? 90 : 126;
-    const arrows = right ? 152 : 14;
-    const key = (x: number, y: number, cls: string, w = 22, h = 22) => <rect class={`part on ${cls}`} x={x} y={y} width={w} height={h} rx="4" />;
+    // one cluster, in the bottom corner of the player's side ("Touch controls": the left): B above A and a little to
+    // its left, then the arrows in an inverted T (src/engine/touch.ts clusterKeys)
+    const P = 22;
+    const k = 19;
+    const x0 = side === 'right' ? 220 - (3.45 * P + k) : 20;
+    const top = 92;
+    const key = (dx: number, y: number, cls: string) => <rect class={`part on ${cls}`} x={x0 + dx * P} y={y} width={k} height={k} rx="3" />;
     return (
       <svg class="cart-svg touch" viewBox="0 0 240 150" role="img" aria-label="on-screen keys">
         <rect class="cart-shell" x="6" y="10" width="228" height="130" rx="14" />
-        {key(arrows + 26, 66, 'move')}
-        {key(arrows, 92, 'move')}
-        {key(arrows + 26, 92, 'move')}
-        {key(arrows + 52, 92, 'move')}
-        {key(ax, 66, 'bomb', 26, 48)}
-        {key(bx, 66, 'special', 26, 48)}
-        {side === 'left' && <text class="cart-label off" x="196" y="96" text-anchor="middle">other player</text>}
-        {side === 'right' && <text class="cart-label off" x="44" y="96" text-anchor="middle">other player</text>}
+        {key(0, top, 'special')}
+        {key(0.25, top + P, 'bomb')}
+        {key(2.45, top, 'move')}
+        {key(1.45, top + P, 'move')}
+        {key(2.45, top + P, 'move')}
+        {key(3.45, top + P, 'move')}
+        {side === 'left' && <text class="cart-label off" x="186" y="124" text-anchor="middle">other player</text>}
+        {side === 'right' && <text class="cart-label off" x="54" y="124" text-anchor="middle">other player</text>}
       </svg>
     );
   }
@@ -244,7 +245,7 @@ export function ControllerArt(props: { set: ControlSet | null; lit?: Set<string>
         <Legend
           what={
             mode === 'keys'
-              ? { move: 'the arrow keys', bomb: 'A', special: 'B' }
+              ? { move: 'the arrow keys', bomb: 'the bomb key', special: 'the lightning key, above it' }
               : mode === 'zones'
                 ? { move: 'drag anywhere on your side', bomb: 'a quick tap, or the big button', special: 'the second button' }
                 : {

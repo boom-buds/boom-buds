@@ -521,20 +521,27 @@ export class Renderer {
     this.count = 0;
   }
 
-  /** Resize the canvas backing store to match its CSS size and compute the game viewport. */
-  layout(cssW: number, cssH: number, dpr: number, integerScale = false): void {
+  /**
+   * Resize the canvas backing store to match its CSS size and compute the game viewport: the largest 4:3 picture in
+   * the canvas, or in `box` (CSS pixels: a round played with the on-screen keys leaves them room).
+   */
+  layout(cssW: number, cssH: number, dpr: number, integerScale = false, box?: { x: number; y: number; w: number; h: number }): void {
     const pw = Math.max(1, Math.round(cssW * dpr));
     const ph = Math.max(1, Math.round(cssH * dpr));
     if (this.canvas.width !== pw || this.canvas.height !== ph) {
       this.canvas.width = pw;
       this.canvas.height = ph;
     }
-    let scale = Math.min(pw / SCREEN_W, ph / SCREEN_H);
+    const bx = box ? Math.round(box.x * dpr) : 0;
+    const by = box ? Math.round(box.y * dpr) : 0;
+    const bw = box ? Math.max(1, Math.floor(box.w * dpr)) : pw;
+    const bh = box ? Math.max(1, Math.floor(box.h * dpr)) : ph;
+    let scale = Math.min(bw / SCREEN_W, bh / SCREEN_H);
     if (integerScale && scale >= 1) scale = Math.floor(scale);
     const w = Math.round(SCREEN_W * scale);
     const h = Math.round(SCREEN_H * scale);
-    const x = Math.floor((pw - w) / 2);
-    const y = Math.floor((ph - h) / 2);
+    const x = bx + Math.floor((bw - w) / 2);
+    const y = by + Math.floor((bh - h) / 2);
     this.viewportPx = { x, y, w, h, scale };
     this.viewport = { x: x / dpr, y: y / dpr, w: w / dpr, h: h / dpr, scale: scale / dpr };
     this.needsPresent = true;

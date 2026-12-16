@@ -273,8 +273,10 @@ keeps its original meaning, off), and so does a tap on the "AI n" text on a touc
   LT = special, and the right stick with A or RB = bomb and B or RT = special — the whole gamepad's A and B,
   so that the right thumb never needs a trigger), the mouse (the bomber walks toward the pointer, left button = bomb, right button =
   special) or the on-screen touch controls (one player, or two players on one device with one side bar
-  each; on a tablet-sized screen, flat arrow keys in an inverted T and tall A and B keys at the bottom of each
-  player's side, a key per finger, a finger sliding from arrow to arrow turns; or, chosen in Options > Game >
+  each; on a tablet-sized screen, one cluster of flat keys the size of a keyboard's per player, in the bottom
+  corner of the side they chose, a keyboard's left hand and arrow keys (the bomb key, the special above it and a
+  little to its left, the arrows in an inverted T), a key per finger, a finger sliding from arrow to arrow turns,
+  and during a round the picture where no key is, beside a lone player's cluster or above two; or, chosen in Options > Game >
   *On-screen controls*, during rounds the player's zone, the whole screen or half of it, is a stick that starts
   under the finger and follows it, a quick tap or a second finger lays a bomb, and big A and B buttons stay at the
   zone's outer edge: `src/engine/touch.ts`). Keyboard sets use physical key positions, so they work on any keyboard layout; their labels follow
