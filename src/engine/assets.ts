@@ -29,6 +29,11 @@ export async function loadBinary(path: string): Promise<Uint8Array> {
 
 /** Load a gzip-compressed binary using the native DecompressionStream; `progress(bytes, total)`. */
 export async function loadGz(path: string, progress?: (got: number, total: number) => void): Promise<Uint8Array> {
+  return gunzip(await loadBytes(path, progress));
+}
+
+/** A file's bytes as they come (`progress(bytes, total)`), without unpacking them. */
+export async function loadBytes(path: string, progress?: (got: number, total: number) => void): Promise<Uint8Array> {
   const r = await fetchOk(path);
   let buf: Uint8Array;
   const total = Number(r.headers.get('content-length') ?? 0);
@@ -51,8 +56,13 @@ export async function loadGz(path: string, progress?: (got: number, total: numbe
     }
   } else {
     buf = new Uint8Array(await r.arrayBuffer());
-    progress?.(1, 1);
+    progress?.(buf.length, buf.length);
   }
+  return buf;
+}
+
+/** Unpack gzip-compressed bytes (as they are when they are not). */
+export async function gunzip(buf: Uint8Array): Promise<Uint8Array> {
   // Some servers transparently serve .gz files with Content-Encoding: gzip; detect by magic bytes.
   if (buf.length < 2 || buf[0] !== 0x1f || buf[1] !== 0x8b) return buf;
   const ds = new DecompressionStream('gzip');

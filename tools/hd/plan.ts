@@ -113,6 +113,8 @@ for (const [s, subject] of PICTURES) {
 }
 
 ensureDir(join(CACHE, 'ref'));
+// the same, its pixels only repeated (cache/ref-nn): the original as it is, for batch.ts --refs ref-nn
+ensureDir(join(CACHE, 'ref-nn'));
 const tmp = join(tmpdir(), `boombuds-hd-${process.pid}-p.png`);
 for (const j of jobs) {
   const out = join(CACHE, 'ref', `${j.id}.png`);
@@ -135,6 +137,7 @@ for (const j of jobs) {
   }
   writeRgbaPng(tmp, j.w, j.h, rgba);
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', tmp, '-vf', `xbr=${SCALE}`, out]);
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', tmp, '-vf', `scale=iw*${SCALE}:ih*${SCALE}:flags=neighbor`, join(CACHE, 'ref-nn', `${j.id}.png`)]);
 }
 if (existsSync(tmp)) unlinkSync(tmp);
 writeFileSync(join(CACHE, 'jobs.json'), JSON.stringify(jobs, null, 1));

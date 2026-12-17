@@ -7,12 +7,13 @@
 // them, and the box of the scores at the top (index 0, drawn over by the game).
 //
 // It also writes the HD version (Options > Display > HD artwork, tools/hd/README.md), the same picture at 3x from the
-// same sources: tools/hd/cache/screens/FIELD11.bin, which tools/hd/pack.ts takes.
+// same sources, in indices and in true colour: tools/hd/cache/screens/FIELD11.bin and screens-tc/FIELD11.png, which
+// tools/hd/pack.ts takes.
 //
 //   node tools/brand/arena-toybox.ts
 import { readFileSync, writeFileSync, copyFileSync, mkdirSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
-import { readPng } from '../lib/png.ts';
+import { readPng, writeRgbaPng } from '../lib/png.ts';
 
 const W = 640, H = 480;
 const GRID = { x0: 20, y0: 68, x1: 620, y1: 464 };
@@ -72,6 +73,19 @@ function field(s: number): Uint8Array {
 writeFileSync('public/data/screens/FIELD11.bin.gz', gzipSync(field(1), { level: 9 }));
 mkdirSync('tools/hd/cache/screens', { recursive: true });
 writeFileSync('tools/hd/cache/screens/FIELD11.bin', field(3));
+// in true colour, the box of the scores black
+{
+  const s = 3, tc = new Uint8Array(W * H * s * s * 4);
+  for (let y = 0; y < H * s; y++) for (let x = 0; x < W * s; x++) {
+    const o = (y * W * s + x) * 4;
+    tc[o + 3] = 255;
+    if (y >= 5 * s && y < 42 * s && x >= 6 * s && x < 634 * s) continue;
+    const c = pixel(x / s, y / s, 1 / s);
+    for (let k = 0; k < 3; k++) tc[o + k] = Math.min(255, Math.max(0, Math.round(c[k])));
+  }
+  mkdirSync('tools/hd/cache/screens-tc', { recursive: true });
+  writeRgbaPng('tools/hd/cache/screens-tc/FIELD11.png', W * s, H * s, tc);
+}
 // the fields' own palette is not used (the game palette is): the same as the others'
 copyFileSync('public/data/screens/FIELD0.pal', 'public/data/screens/FIELD11.pal');
 console.log('public/data/screens/FIELD11.*');

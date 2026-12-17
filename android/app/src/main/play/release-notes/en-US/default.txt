@@ -1,1 +1,1 @@
-HD artwork for the screens between rounds too (results, draw, bonus wheel, victory), the original menus and their backdrops; and the menus' bombers, power-ups and arena pictures drawn from it (Options > Display).
+HD artwork in true colour: smooth shading and soft edges instead of the 256-colour palette's grain (Options > Display > HD colours; 256 colours stays for devices with little memory, and looks cleaner too). Options shows how far the HD artwork has loaded.

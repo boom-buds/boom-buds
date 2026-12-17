@@ -68,6 +68,8 @@ export interface Settings {
   rumble: number;
   /** the HD artwork (tools/hd/, src/engine/gfx.ts setHd); not in 1997 mode */
   hd: number;
+  /** its colours (src/app/hdColours.ts): 0 as the device suits, 1 true colour, 2 the game's 256 colours */
+  hdColours: number;
   /** the arenas' tracks that may play during rounds (SOUNDLST ids, src/app/music.ts) */
   roundTracks: number[];
   /** 1: rounds play any ticked track at random; 0: each arena its own (a random ticked one when its own is not) */
@@ -156,6 +158,7 @@ export function defaultSettings(): Settings {
     poopBombs: 0,
     rumble: 1,
     hd: 0,
+    hdColours: 0,
     revengeCarts: 0,
     soundTicks: {},
     diagnostics: 0,

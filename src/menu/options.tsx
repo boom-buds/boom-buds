@@ -16,6 +16,22 @@ import { ROUND_TRACKS, tickedTracks } from '../app/music.ts';
 import { SoundsVoices } from './sounds.tsx';
 import { hasUsageStats, setUsageStats, usageStatsOn } from '../app/analytics.ts';
 import { isTouchDevice, TOUCH_LAYOUT_AUTO, TOUCH_LAYOUT_BUTTONS, TOUCH_LAYOUT_KEYS, TOUCH_LAYOUT_ZONES } from '../engine/touch.ts';
+import { HD_COLOURS_256, HD_COLOURS_TRUE, hdColoursTc, retryTrueColour, trueColourFailed } from '../app/hdColours.ts';
+import type { HdStatus } from '../engine/gfx.ts';
+
+/** the HD artwork's sizes to download (public/data/hd, tools/hd/pack.ts): its sprites at once, its screens as they come */
+const HD_SIZES = { tc: { sprites: 16, screens: 18 }, c256: { sprites: 12, screens: 36 } };
+
+const mb = (bytes: number) => `${Math.max(1, Math.round(bytes / 1e6))} MB`;
+
+/** what the HD artwork's line says: what it is, or how far it has loaded */
+function hdHint(st: HdStatus, tc: boolean): string {
+  const size = tc ? HD_SIZES.tc : HD_SIZES.c256;
+  if (!st.on) return `Remastered bombers, arenas and screens (${size.sprites} MB, ${size.screens} MB more as you play)`;
+  if (!st.ready) return st.total ? `Loading… ${Math.min(99, Math.floor((st.got / st.total) * 100))} %` : 'Loading…';
+  if (st.screens < st.screensTotal) return `Bombers and sprites loaded; arenas and screens ${st.screens} of ${st.screensTotal}`;
+  return st.bytes ? `All loaded (${mb(st.bytes)})` : 'All loaded';
+}
 
 /** the hint under each choice of On-screen controls (Settings.touchLayout) */
 const TOUCH_HINTS = [
@@ -34,6 +50,19 @@ export function Options(): JSX.Element {
   const [privacy, setPrivacy] = useState(false);
   const [tracks, setTracks] = useState(false);
   const [hdNote, setHdNote] = useState('');
+  const [, hdTick] = useState(0);
+  // the HD artwork's progress, shown as it loads (one redraw a display frame at most)
+  useEffect(() => {
+    const gfx = g.app.gfx;
+    let pending = 0;
+    gfx.onHdStatus = () => {
+      if (!pending) pending = requestAnimationFrame(() => { pending = 0; hdTick((x) => x + 1); });
+    };
+    return () => {
+      gfx.onHdStatus = null;
+      if (pending) cancelAnimationFrame(pending);
+    };
+  }, []);
   const [voices, setVoices] = useState(false);
   const st = g.settings;
   const app = g.app;
@@ -66,11 +95,36 @@ export function Options(): JSX.Element {
           <h2>Display</h2>
           <Toggle
             label="HD artwork"
-            hint={mode1997() ? 'Not in 1997 mode' : hdNote || 'Remastered bombers, arenas and screens (11 MB, more as you play)'}
+            hint={mode1997() ? 'Not in 1997 mode' : hdNote || hdHint(app.gfx.hdStatus, hdColoursTc(st))}
             value={!!st.hd}
             onChange={(v) => change(() => {
               st.hd = v ? 1 : 0;
+              setHdNote('');
               void app.applyHd().then((ok) => setHdNote(ok ? '' : 'Could not be loaded: check the connection'));
+            })}
+          />
+          <Stepper
+            label="HD colours"
+            hint={
+              app.gfx.hdTcFailed
+                ? 'True colour did not fit in this device’s graphics memory: 256 colours'
+                : hdColoursTc(st)
+                  ? 'Smooth shading and soft edges; needs a device with 4 GB of memory'
+                  : trueColourFailed() && st.hdColours !== HD_COLOURS_256
+                    ? 'True colour stopped the game last time: 256 colours'
+                    : 'The game’s own 256 colours, finely dithered; light on memory'
+            }
+            disabled={mode1997()}
+            value={hdColoursTc(st) && !app.gfx.hdTcFailed ? HD_COLOURS_TRUE : HD_COLOURS_256}
+            options={[
+              { value: HD_COLOURS_TRUE, label: 'True colour' },
+              { value: HD_COLOURS_256, label: '256 colours' },
+            ]}
+            onChange={(v) => change(() => {
+              st.hdColours = v;
+              if (v === HD_COLOURS_TRUE) retryTrueColour();
+              setHdNote('');
+              if (st.hd) void app.applyHd().then((ok) => setHdNote(ok ? '' : 'Could not be loaded: check the connection'));
             })}
           />
           <Toggle label="Sharp pixels" hint="Whole-number scaling: a smaller picture, no blending" value={!!st.integerScale} onChange={(v) => change(() => { st.integerScale = v ? 1 : 0; app.layout(); })} />
