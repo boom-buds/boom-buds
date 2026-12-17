@@ -1,7 +1,7 @@
 // High level drawing API: sprites from the packed atlases, sequences, fonts and full screen images.
 
 import { Renderer, DrawMode, identityTable, type TextureHandle } from './gl/Renderer.ts';
-import { loadGz, loadJson, loadBinary, type SpriteManifest, type FontJson, type ScreenIndex } from './assets.ts';
+import { loadGz, loadJson, loadBinary, loadBytes, gunzip, type SpriteManifest, type FontJson, type ScreenIndex } from './assets.ts';
 import { SCREEN_W, SCREEN_H } from './constants.ts';
 import { addBoomBudsSprites, mergeBoomBudsPage, paintBoomBudsSprites, type BoomBudsPage } from './sprites.ts';
 
@@ -30,7 +30,8 @@ export interface ScreenImage {
 
 /**
  * The HD artwork (tools/hd/, public/data/hd): sprite frames and screens remastered at `scale` times the original's size,
- * in the game palette like the original's. Frames without an HD version are drawn as they are.
+ * in the game palette like the original's (256 colours), or in true colour (public/data/hd/tc, laid out alike). Frames
+ * without an HD version are drawn as they are.
  */
 export interface HdManifest {
   scale: number;
@@ -42,6 +43,27 @@ export interface HdManifest {
   own?: Record<string, [number, number, number]>;
   /** screens with an HD version */
   screens: string[];
+  /** screens with a true-colour HD version (hd/tc/screens/<name>.webp) */
+  tcScreens?: string[];
+  /** the files' sizes, in bytes */
+  bytes?: { sprites: number; screens: number; tcSprites: number; tcScreens: number };
+}
+
+/** How far the HD artwork has loaded (Options > Display shows it). */
+export interface HdStatus {
+  /** the HD artwork is on (or loading), in true colour */
+  on: boolean;
+  tc: boolean;
+  /** the sprites: bytes come so far, of `total` (0 until known) */
+  got: number;
+  total: number;
+  /** the sprites are loaded and drawn */
+  ready: boolean;
+  /** the screens (arenas, menus' and between rounds' pictures) fetched in the background so far, of `screensTotal` */
+  screens: number;
+  screensTotal: number;
+  /** the size of it all to download, in bytes (0: not known) */
+  bytes: number;
 }
 
 export class Gfx {
@@ -64,8 +86,15 @@ export class Gfx {
   /** Raw .RMP files (10 x 259 bytes). */
   rmp: Uint8Array = new Uint8Array(0);
   /** the HD artwork while it is on (setHd) */
-  private hd: { m: HdManifest; atlas: TextureHandle; frames: ([number, number, number] | undefined)[] } | null = null;
+  private hd: { m: HdManifest; atlas: TextureHandle; frames: ([number, number, number] | undefined)[]; tc: boolean } | null = null;
   private hdLoading: Promise<boolean> | null = null;
+  /** the HD screens' files, fetched in the background once the sprites are in (by file) */
+  private hdFiles = new Map<string, Promise<Uint8Array>>();
+  hdStatus: HdStatus = { on: false, tc: false, got: 0, total: 0, ready: false, screens: 0, screensTotal: 0, bytes: 0 };
+  /** called as the HD artwork loads (Options > Display) */
+  onHdStatus: (() => void) | null = null;
+  /** the true-colour HD artwork could not be put on the GPU (no room): setHd fell back to 256 colours */
+  hdTcFailed = false;
 
   constructor(r: Renderer) {
     this.r = r;
@@ -137,6 +166,65 @@ export class Gfx {
     return !!this.hd;
   }
 
+  /** The HD artwork is on, in true colour. */
+  get hdTc(): boolean {
+    return !!this.hd?.tc;
+  }
+
+  private status(patch: Partial<HdStatus>): void {
+    Object.assign(this.hdStatus, patch);
+    this.onHdStatus?.();
+  }
+
+  /** Put the HD artwork away (its textures, the screens made from it). */
+  private dropHd(): void {
+    if (!this.hd) return;
+    this.r.deleteTexture(this.hd.atlas);
+    this.hd = null;
+    for (const [k, p] of [...this.screens]) {
+      if (k.endsWith('@HD')) void p.then((img) => this.r.deleteTexture(img.tex), () => {});
+      // (a true-colour screen shares the original's indices: only its colours go)
+      else if (k.endsWith('@TC')) void p.then((img) => img.tex.rgba && this.r.gl.deleteTexture(img.tex.rgba), () => {});
+      else continue;
+      this.screens.delete(k);
+    }
+  }
+
+  /**
+   * The HD screens' files, fetched one after the other in the background once the sprites are in, so that an arena or
+   * a picture shows at once when it comes (Options > Display counts them). Stops when the HD artwork goes off.
+   */
+  private async prefetchScreens(m: HdManifest, tc: boolean, gen: number): Promise<void> {
+    const names = tc ? (m.tcScreens ?? []) : m.screens;
+    const b = m.bytes;
+    this.status({ screens: 0, screensTotal: names.length, bytes: b ? (tc ? b.tcSprites + b.tcScreens : b.sprites + b.screens) : 0 });
+    let n = 0;
+    for (const name of names) {
+      if (gen !== this.hdGen) return;
+      try {
+        await this.hdFile(tc ? `hd/tc/screens/${name}.webp` : `hd/screens/${name}.bin.gz`);
+      } catch {
+        // (fetched again when shown)
+      }
+      if (gen !== this.hdGen) return;
+      this.status({ screens: ++n });
+    }
+  }
+
+  /** an HD screen's file as it comes (kept while the HD artwork is on) */
+  private hdFile(path: string): Promise<Uint8Array> {
+    let p = this.hdFiles.get(path);
+    if (!p) {
+      p = loadBytes(path);
+      this.hdFiles.set(path, p);
+      p.catch(() => this.hdFiles.delete(path));
+    }
+    return p;
+  }
+
+  /** counts setHd's calls, so that a load overtaken by another one stops */
+  private hdGen = 0;
+
   /**
    * HD artwork on or off (Options > Display). On: loads public/data/hd the first time (false when it cannot), then the
    * picture is drawn at its scale. The screen must be drawn again afterwards.
@@ -144,44 +232,86 @@ export class Gfx {
   /** called when the HD artwork has just been turned on or off (the menus make their pictures again) */
   onHdChange: (() => void) | null = null;
 
-  async setHd(on: boolean): Promise<boolean> {
-    if (!on) {
+  async setHd(on: boolean, tc = false): Promise<boolean> {
+    if (!on || (this.hd && this.hd.tc !== tc)) {
       const was = !!this.hd;
-      if (this.hd) {
-        this.r.deleteTexture(this.hd.atlas);
-        this.hd = null;
-        for (const [k, p] of [...this.screens]) {
-          if (!k.endsWith('@HD')) continue;
-          this.screens.delete(k);
-          void p.then((img) => this.r.deleteTexture(img.tex), () => {});
-        }
-      }
+      this.hdGen++;
+      this.dropHd();
+      this.hdFiles.clear();
       this.r.setHdScale(1);
-      if (was) this.onHdChange?.();
-      return true;
+      this.status({ on: false, tc: false, got: 0, total: 0, ready: false, screens: 0, screensTotal: 0, bytes: 0 });
+      if (!on) {
+        if (was) this.onHdChange?.();
+        return true;
+      }
     }
     if (this.hd) return true;
-    this.hdLoading ??= (async () => {
+    if (this.hdLoading && this.hdLoadingTc === tc) return this.hdLoading;
+    const gen = ++this.hdGen;
+    this.hdLoadingTc = tc;
+    this.hdTcFailed = false;
+    this.status({ on: true, tc, got: 0, total: 0, ready: false, screens: 0, screensTotal: 0, bytes: 0 });
+    const loading = (async () => {
       try {
         const m = await loadJson<HdManifest>('hd/sprites.json');
-        const pages = await Promise.all(Array.from({ length: m.pages }, (_, i) => loadGz(`hd/atlas${i}.bin.gz`)));
-        const atlas = this.r.createIndexedTexture(m.pageSize, m.pageSize, pages);
+        // every page's download at once (their bytes counted together), each unpacked and put on the GPU in turn
+        const got = new Array(m.pages).fill(0), total = new Array(m.pages).fill(0);
+        const report = () => this.status({ got: got.reduce((x, y) => x + y, 0), total: total.reduce((x, y) => x + y, 0) });
+        const files = Array.from({ length: m.pages }, (_, i) =>
+          loadBytes(tc ? `hd/tc/atlas${i}.webp` : `hd/atlas${i}.bin.gz`, (g, t) => {
+            got[i] = g;
+            total[i] = t;
+            report();
+          }),
+        );
+        files.forEach((p) => p.catch(() => {}));
+        let atlas: TextureHandle | null;
+        if (tc) {
+          atlas = await this.r.createRgbaTexture(m.pageSize, m.pageSize, m.pages, async (i) => webpPicture(await files[i]));
+          if (!atlas) {
+            // no room on the GPU: the HD artwork in 256 colours instead
+            this.hdTcFailed = true;
+            if (gen === this.hdGen) this.hdLoading = null;
+            return gen === this.hdGen ? this.setHd(true, false) : false;
+          }
+        } else atlas = this.r.createIndexedTexture(m.pageSize, m.pageSize, await Promise.all(files.map(async (p) => gunzip(await p))));
+        if (gen !== this.hdGen) {
+          this.r.deleteTexture(atlas);
+          return false;
+        }
         atlas.scale = m.scale;
         const frames: ([number, number, number] | undefined)[] = [];
         for (const [k, v] of Object.entries(m.frames)) frames[Number(k)] = v;
         if (this.ownBase >= 0) for (const [k, v] of Object.entries(m.own ?? {})) frames[this.ownBase + Number(k)] = v;
-        this.hd = { m, atlas, frames };
-        this.r.setHdScale(m.scale);
+        this.hd = { m, atlas, frames, tc };
+        this.r.setHdScale(m.scale, tc);
+        this.r.setBasePalette(this.basePalette ?? this.gamePalette, this.fade);
+        this.status({ ready: true });
         this.onHdChange?.();
+        void this.prefetchScreens(m, tc, gen);
         return true;
       } catch {
+        if (gen === this.hdGen) this.status({ on: false, ready: false });
         return false;
       } finally {
-        this.hdLoading = null;
+        if (gen === this.hdGen) this.hdLoading = null;
       }
     })();
-    return this.hdLoading;
+    this.hdLoading = loading;
+    return loading;
   }
+
+  private hdLoadingTc = false;
+
+  /** The palette as set (without its fade) and the fade: the true-colour HD artwork's colours take them (App.applyPalette). */
+  setBasePalette(rgb: Uint8Array, fade: number): void {
+    this.basePalette = rgb;
+    this.fade = fade;
+    if (this.hd?.tc) this.r.setBasePalette(rgb, fade);
+  }
+
+  private basePalette: Uint8Array | null = null;
+  private fade = 1;
 
   async load(): Promise<void> {
     await this.loadBase();
@@ -300,18 +430,39 @@ export class Gfx {
 
   loadScreen(name: string): Promise<ScreenImage> {
     const key = name.toUpperCase();
-    const hd = this.hd && this.hd.m.screens.includes(key) ? this.hd.m.scale : 0;
+    if (this.hd?.tc && this.hd.m.tcScreens?.includes(key)) return this.loadTcScreen(key, this.hd.m.scale);
+    const hd = this.hd && !this.hd.tc && this.hd.m.screens.includes(key) ? this.hd.m.scale : 0;
     if (!hd) return this.loadOriginalScreen(key);
     let p = this.screens.get(key + '@HD');
     if (!p) {
       p = (async () => {
         // the HD picture on the screen, the original's pixels for whatever reads them (dialogs over it)
-        const [orig, big] = await Promise.all([this.loadOriginalScreen(key), loadGz(`hd/screens/${key}.bin.gz`)]);
+        const [orig, big] = await Promise.all([this.loadOriginalScreen(key), this.hdFile(`hd/screens/${key}.bin.gz`).then(gunzip)]);
         const tex = this.r.createIndexedTexture(orig.w * hd, orig.h * hd, [big]);
         tex.scale = hd;
         return { ...orig, tex };
       })();
       this.screens.set(key + '@HD', p);
+    }
+    return p;
+  }
+
+  /**
+   * A screen's true-colour HD version: the original's indices (for whatever reads them: dialogs over it, the colours
+   * under a soft edge) and the HD picture's colours beside them. The original's picture stays when it cannot be made.
+   */
+  private loadTcScreen(key: string, scale: number): Promise<ScreenImage> {
+    let p = this.screens.get(key + '@TC');
+    if (!p) {
+      p = (async () => {
+        const [orig, file] = await Promise.all([this.loadOriginalScreen(key), this.hdFile(`hd/tc/screens/${key}.webp`)]);
+        const pic = await webpPicture(file);
+        const rgba = await this.r.createRgbaTexture(orig.w * scale, orig.h * scale, 1, async () => pic);
+        if (!rgba) return orig;
+        return { ...orig, tex: { ...orig.tex, rgba: rgba.tex, rgbaScale: scale } };
+      })();
+      p.catch(() => this.screens.delete(key + '@TC'));
+      this.screens.set(key + '@TC', p);
     }
     return p;
   }
@@ -354,6 +505,14 @@ export class Gfx {
   clear(color = 0): void {
     this.r.fillRect(0, 0, SCREEN_W, SCREEN_H, color);
   }
+}
+
+/**
+ * A true-colour HD picture (WebP) decoded as it is: its colours not premultiplied, its alpha exact (it marks the
+ * player's colour: tools/hd/colour.ts encodeTc).
+ */
+function webpPicture(file: Uint8Array): Promise<ImageBitmap> {
+  return createImageBitmap(new Blob([file as BlobPart], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
 }
 
 /**

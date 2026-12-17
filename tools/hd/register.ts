@@ -7,13 +7,16 @@
 // (the HD cel shrunk back to 1x) decide whether it is kept. A kept cel is cut to the original frame's box at 3x: its
 // outline is the generated one inside the original's (grown by 3 pixels), and wherever the original has a pixel and
 // the generated picture none, the original's (smoothly enlarged) fills in; a dropped cel is the original smoothly
-// enlarged throughout. Then every pixel becomes a palette index: over the original's player-colour pixels one of
-// the player-colour indices (so the bomber still takes each player's colour), elsewhere any other index; before that, the colours are pulled back towards the original's,
-// broadly (correct()), so the hues stay the original's and the detail the model's. Fields are enlarged to 3x,
-// corrected and turned into indices the same way, the score box at the top left as it is.
+// enlarged throughout. The colours are pulled back towards the original's, broadly (correct()), so the hues stay the
+// original's and the detail the model's; the edges keep the generated picture's soft outline, in the object's own
+// colours (bleedEdges). Each pixel is the player's colour when it is over one of the original's player-colour pixels,
+// or has the colour of one with one beside it. Then two versions: in true colour (the colours as they are, the
+// player's pixels marked, so the game gives them each player's colour), and in palette indices by error diffusion
+// (the player's pixels one of the player-colour indices, the others any other one). Fields are enlarged to 3x and corrected the same way, the score box at the top left as it is.
 //
-// Writes tools/hd/cache/cels/<frame>.bin (indices, 3x the frame's size), tools/hd/cache/screens/<name>.bin,
-// tools/hd/cache/qa/<job>.png (original | HD, side by side) and tools/hd/cache/qa/report.json.
+// Writes tools/hd/cache/cels/<frame>.bin (indices, 3x the frame's size), cels-tc/<frame>.bin (true colour,
+// colour.ts encodeTc), screens/<name>.bin (indices), screens-tc/<name>.png, qa/<job>.png (original | 256 colours |
+// true colour, side by side) and qa/report.json.
 //
 //   node tools/hd/register.ts [--only <job id prefix>]
 import { existsSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
@@ -21,18 +24,20 @@ import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { SCALE as S, CACHE, ensureDir, jobs, manifest, frame, gamePalette, playerIndices, screen, type Job } from './lib.ts';
-import { decodeImage, keyOut, type Rgba } from '../lib/cutout.ts';
+import { keyOut, type Rgba } from '../lib/cutout.ts';
+import { nearestOf, diffuse, bleedEdges, encodeTc } from './colour.ts';
 import { readPng, writeRgbaPng } from '../lib/png.ts';
 import { takes } from './takes.ts';
 
 const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : undefined;
 const m = manifest();
 const pal = gamePalette();
-const gamePal = pal;
 const players = playerIndices();
 const GEN = join(CACHE, 'gen');
 const CELS = ensureDir(join(CACHE, 'cels'));
+const CELS_TC = ensureDir(join(CACHE, 'cels-tc'));
 const SCR = ensureDir(join(CACHE, 'screens'));
+const SCR_TC = ensureDir(join(CACHE, 'screens-tc'));
 const QA = ensureDir(join(CACHE, 'qa'));
 const json = (name: string) => (existsSync(join(CACHE, name)) ? JSON.parse(readFileSync(join(CACHE, name), 'utf8')) : {});
 /** the take a job uses ({ "<job>": n }), or, for some of its cels, the take each one comes from, chosen by eye
@@ -51,11 +56,6 @@ const MIN_IOU = 0.78, MAX_DIFF = 48;
  *  pixel, is kept when its specks and the original's lie within one original pixel of each other, both ways, this well */
 const SPARSE = 0.6, MIN_TOL = 0.8;
 
-/** ordered dithering before the palette, as the original's smooth shading is (without it gradients turn to bands) */
-const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
-/** the dithering's spread (0..255) */
-const DITHER = 20;
-
 /** how magenta a colour is (red and blue over green, 0..255) */
 const magenta = (r: number, g: number, b: number) => Math.min(r, b) - g;
 /** a generated pixel this magenta, where the original's is not half as much, is the key left between particles */
@@ -63,26 +63,10 @@ const STRAY = 48;
 
 // ---------------------------------------------------------------------------------------------- palette
 
-/** RGB555 -> nearest index among `allowed` (weighted distance, as the eye sees). */
-function lutFor(allowed: number[], pal: Uint8Array = gamePal): Uint8Array {
-  const lut = new Uint8Array(32768);
-  for (let c = 0; c < 32768; c++) {
-    const r = ((c >> 10) & 31) * 8 + 4, g = ((c >> 5) & 31) * 8 + 4, b = (c & 31) * 8 + 4;
-    let best = allowed[0], bd = Infinity;
-    for (const i of allowed) {
-      const dr = r - pal[i * 3], dg = g - pal[i * 3 + 1], db = b - pal[i * 3 + 2];
-      const rm = (r + pal[i * 3]) / 2;
-      const d = (2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db;
-      if (d < bd) { bd = d; best = i; }
-    }
-    lut[c] = best;
-  }
-  return lut;
-}
 const all = Array.from({ length: 255 }, (_, i) => i + 1);
-const lutPlayer = lutFor(all.filter((i) => players.has(i)));
-const lutOther = lutFor(all.filter((i) => !players.has(i)));
-const rgb555 = (r: number, g: number, b: number) => ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
+/** a sprite's pixel over a player-colour one of the original takes a player-colour index, any other pixel another one */
+const nearestSprite = [nearestOf(pal, all.filter((i) => players.has(i))), nearestOf(pal, all.filter((i) => !players.has(i)))];
+const nearestAny = nearestOf(pal, all);
 
 // ---------------------------------------------------------------------------------------------- pictures
 
@@ -123,7 +107,7 @@ function correct(hd: Uint8Array, fw: number, fh: number, f: { w: number; h: numb
     let cnt = 0;
     for (let b = 0; b < S; b++) for (let a = 0; a < S; a++) {
       const o = ((y * S + b) * fw + x * S + a) * 4;
-      if (hd[o + 3]) { sum[0] += hd[o]; sum[1] += hd[o + 1]; sum[2] += hd[o + 2]; cnt++; }
+      if (hd[o + 3] >= 128) { sum[0] += hd[o]; sum[1] += hd[o + 1]; sum[2] += hd[o + 2]; cnt++; }
     }
     if (!cnt) continue;
     ok[y * f.w + x] = 1;
@@ -180,7 +164,7 @@ function sheet(j: Job, take: string | null): void {
   const W = j.w * S, H = j.h * S;
   // no take (all turned down): an empty picture, so that every cel is dropped
   const img: Rgba = take ? keyOut(resized(take, W, H)) : { w: W, h: H, rgba: new Uint8Array(W * H * 4) };
-  const qaW = W * 2;
+  const qaW = W * 3;
   const qa = new Uint8Array(qaW * H * 4);
   for (let i = 0; i < qaW * H; i++) qa.set([40, 40, 48, 255], i * 4);
   const cels: (typeof report)[string]['cels'] = [];
@@ -258,7 +242,8 @@ function sheet(j: Job, take: string | null): void {
         }
         tol = g && o ? Math.min(gIn / g, oIn / o) : 0;
       }
-      // the HD cel: generated colours inside the original's outline grown by S pixels, the original's where it is empty
+      // the HD cel: generated colours inside the original's outline grown by S pixels, with their soft edge (the
+      // generated picture's coverage), the original's where it is empty
       const grown = new Uint8Array(fw * fh);
       for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
         if (!om[y * fw + x]) continue;
@@ -273,8 +258,8 @@ function sheet(j: Job, take: string | null): void {
         const v1 = f.px[((y / S) | 0) * f.w + ((x / S) | 0)];
         const stray = ga >= 128 && magenta(img.rgba[k * 4], img.rgba[k * 4 + 1], img.rgba[k * 4 + 2]) > STRAY &&
           (!v1 || magenta(pal[v1 * 3], pal[v1 * 3 + 1], pal[v1 * 3 + 2]) < STRAY / 2);
-        if (grown[o] && ga >= 128 && !stray) hd.set(img.rgba.subarray(k * 4, k * 4 + 3), o * 4), (hd[o * 4 + 3] = 255);
-        else if (om[o]) hd.set(smooth.rgba.subarray(o * 4, o * 4 + 3), o * 4), (hd[o * 4 + 3] = 255);
+        if (om[o] && (ga < 128 || stray)) hd.set(smooth.rgba.subarray(o * 4, o * 4 + 3), o * 4), (hd[o * 4 + 3] = 255);
+        else if (grown[o] && ga > 0 && !stray) hd.set(img.rgba.subarray(k * 4, k * 4 + 3), o * 4), (hd[o * 4 + 3] = ga);
       }
       // the colours, shrunk back to 1x, against the original's
       let diff = 0, n = 0;
@@ -285,7 +270,7 @@ function sheet(j: Job, take: string | null): void {
         let cnt = 0;
         for (let b = 0; b < S; b++) for (let a = 0; a < S; a++) {
           const o = ((y * S + b) * fw + x * S + a) * 4;
-          if (hd[o + 3]) { sum[0] += hd[o]; sum[1] += hd[o + 1]; sum[2] += hd[o + 2]; cnt++; }
+          if (hd[o + 3] >= 128) { sum[0] += hd[o]; sum[1] += hd[o + 1]; sum[2] += hd[o + 2]; cnt++; }
         }
         if (!cnt) continue;
         diff += (Math.abs(sum[0] / cnt - pal[v * 3]) + Math.abs(sum[1] / cnt - pal[v * 3 + 1]) + Math.abs(sum[2] / cnt - pal[v * 3 + 2])) / 3;
@@ -305,19 +290,18 @@ function sheet(j: Job, take: string | null): void {
       if (r2.kept) { r = r2; from = other.path; break; }
     }
     const { best, tol, diff, kept, hd } = r;
-    if (kept) correct(hd, fw, fh, f);
+    if (kept) bleedEdges(hd, fw, fh), correct(hd, fw, fh, f);
     // a dropped cel: the original smoothly enlarged, so its animation stays HD throughout (and does not flicker)
     else for (let o = 0; o < fw * fh; o++) {
       if (om[o]) hd.set(smooth.rgba.subarray(o * 4, o * 4 + 3), o * 4), (hd[o * 4 + 3] = 255);
       else hd[o * 4 + 3] = 0;
     }
     cels.push({ frame: c.frame, iou: Math.round(best.iou * 1000) / 1000, ...(tol === undefined ? {} : { tol: Math.round(tol * 1000) / 1000 }), ...(from !== take && from ? { from: from.split(/[\\/]/).pop() } : {}), diff: Math.round(diff), dx: best.dx, dy: best.dy, kept });
-    // indices
-    const idx = new Uint8Array(fw * fh);
+    // the original's pixel under each HD one (or the nearest one: the outline grew)
+    const under = new Uint8Array(fw * fh);
     for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
       const o = y * fw + x;
       if (!hd[o * 4 + 3]) continue;
-      // the original's pixel here (or the nearest one: the outline grew)
       let v = f.px[((y / S) | 0) * f.w + ((x / S) | 0)];
       for (let r = 1; !v && r <= 2; r++) {
         for (let b = -r; b <= r && !v; b++) for (let a = -r; a <= r && !v; a++) {
@@ -325,13 +309,30 @@ function sheet(j: Job, take: string | null): void {
           if (X >= 0 && Y >= 0 && X < f.w && Y < f.h) v = f.px[Y * f.w + X];
         }
       }
-      const t = (BAYER[(y & 3) * 4 + (x & 3)] / 16 - 0.47) * DITHER;
-      const ch = (c: number) => Math.max(0, Math.min(255, Math.round(hd[o * 4 + c] + t)));
-      const c5 = rgb555(ch(0), ch(1), ch(2));
-      idx[o] = (players.has(v) ? lutPlayer : lutOther)[c5];
+      under[o] = v;
     }
+    // the player's colour: over one of the original's player-colour pixels, or the colour of one (its nearest colour is a
+    // player-colour index) with one within an original pixel (the HD outline of the bomber's green parts is not the
+    // original's pixel for pixel: their edge would stay green on every bomber)
+    const player = (o: number): boolean => {
+      if (players.has(under[o])) return true;
+      if (!players.has(nearestAny(hd[o * 4], hd[o * 4 + 1], hd[o * 4 + 2]))) return false;
+      const X = ((o % fw) / S) | 0, Y = ((o / fw / S) | 0);
+      for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+        const x = X + a, y = Y + b;
+        if (x >= 0 && y >= 0 && x < f.w && y < f.h && players.has(f.px[y * f.w + x])) return true;
+      }
+      return false;
+    };
+    const isPlayer = new Uint8Array(fw * fh);
+    for (let o = 0; o < fw * fh; o++) if (hd[o * 4 + 3]) isPlayer[o] = player(o) ? 1 : 0;
+    // in true colour
+    writeFileSync(join(CELS_TC, `${c.frame}.bin`), encodeTc(hd, (o) => !!isPlayer[o]));
+    // in indices: the solid pixels (the soft edge's outer half goes)
+    const idx = new Uint8Array(fw * fh);
+    diffuse(hd, fw, fh, nearestSprite, (o) => (hd[o * 4 + 3] < 128 ? -1 : isPlayer[o] ? 0 : 1), pal, idx);
     writeFileSync(join(CELS, `${c.frame}.bin`), idx);
-    // QA: the original (3x, blocky) on the left, the HD frame (as the game will show it) on the right; red box: dropped
+    // QA: the original (3x, blocky) on the left, the HD frame in 256 colours, then in true colour; red box: dropped
     for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
       const qy = c.y * S + (y - cy * S), qx = c.x * S + (x - cx * S);
       if (qy < 0 || qx < 0 || qy >= H || qx >= W) continue;
@@ -339,6 +340,8 @@ function sheet(j: Job, take: string | null): void {
       if (v) qa.set([pal[v * 3], pal[v * 3 + 1], pal[v * 3 + 2], 255], (qy * qaW + qx) * 4);
       const h = idx[y * fw + x];
       if (h) qa.set([pal[h * 3], pal[h * 3 + 1], pal[h * 3 + 2], 255], (qy * qaW + W + qx) * 4);
+      const a = hd[(y * fw + x) * 4 + 3] / 255, q = (qy * qaW + 2 * W + qx) * 4;
+      for (let k = 0; k < 3; k++) qa[q + k] = Math.round(hd[(y * fw + x) * 4 + k] * a + qa[q + k] * (1 - a));
     }
     if (!kept) for (let x = 0; x < cw * S; x++) for (const y of [0, ch * S - 1]) qa.set([255, 0, 0, 255], ((c.y * S + y) * qaW + W + c.x * S + x) * 4);
   }
@@ -349,54 +352,6 @@ function sheet(j: Job, take: string | null): void {
 }
 
 // ---------------------------------------------------------------------------------------------- screens
-
-/**
- * RGBA to palette indices by error diffusion (Floyd-Steinberg, serpentine), for the pictures of the menus and between
- * rounds: their palettes often lack the colour of a large area (the main menu's navy sky, a neutral black in a
- * picture whose palette is all reds), and the nearest colour with an ordered dithering tints or darkens it, where
- * diffusion keeps each area's average colour, as the original's own dithering does.
- */
-function diffuse(rgba: Uint8Array, W: number, H: number, p: Uint8Array, out: Uint8Array): void {
-  // the nearest colour exactly (a 15-bit table rounds the darks: a black sky came out dark green), remembered
-  const near = new Map<number, number>();
-  const nearest = (r: number, g: number, b: number): number => {
-    const key = (r << 16) | (g << 8) | b;
-    let best = near.get(key);
-    if (best !== undefined) return best;
-    let bd = Infinity;
-    best = 0;
-    for (let i = 0; i < 256; i++) {
-      const dr = r - p[i * 3], dg = g - p[i * 3 + 1], db = b - p[i * 3 + 2];
-      const rm = (r + p[i * 3]) / 2;
-      const d = (2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db;
-      if (d < bd) { bd = d; best = i; }
-    }
-    near.set(key, best);
-    return best;
-  };
-  let cur = new Float32Array((W + 2) * 3), next = new Float32Array((W + 2) * 3);
-  for (let y = 0; y < H; y++) {
-    const ltr = (y & 1) === 0;
-    for (let k = 0; k < W; k++) {
-      const x = ltr ? k : W - 1 - k;
-      const o = y * W + x;
-      const e = (x + 1) * 3;
-      const c = [0, 1, 2].map((ch) => Math.max(0, Math.min(255, rgba[o * 4 + ch] + cur[e + ch])));
-      const v = nearest(Math.round(c[0]), Math.round(c[1]), Math.round(c[2]));
-      out[o] = v;
-      const dir = ltr ? 3 : -3;
-      for (let ch = 0; ch < 3; ch++) {
-        const err = c[ch] - p[v * 3 + ch];
-        cur[e + dir + ch] += (err * 7) / 16;
-        next[e - dir + ch] += (err * 3) / 16;
-        next[e + ch] += (err * 5) / 16;
-        next[e + dir + ch] += err / 16;
-      }
-    }
-    [cur, next] = [next, cur];
-    next.fill(0);
-  }
-}
 
 /** A whole screen: an arena's field, or a picture of the menus or between rounds (`picture`: every pixel of it is
  *  the picture's, index 0 too, in the picture's own palette when it has one). */
@@ -409,17 +364,16 @@ function field(j: Job, take: string): void {
   for (let o = 0; o < W * H; o++) img.rgba[o * 4 + 3] = picture || sc.px[((((o / W) | 0) / S) | 0) * sc.w + (((o % W) / S) | 0)] ? 255 : 0;
   const before = measure();
   correct(img.rgba, W, H, sc, sc.pal, picture);
+  // in indices, by error diffusion (the picture's palette often lacks an area's colour: the main menu's navy sky, a
+  // neutral black among reds), a field's score box (index 0) as it is: the scores are printed over it
   const idx = new Uint8Array(W * H);
-  const lutAll = lutFor(Array.from({ length: 256 }, (_, i) => i), sc.pal);
-  if (picture) diffuse(img.rgba, W, H, sc.pal, idx);
-  else for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const o = y * W + x;
-    // the score box (index 0) stays as it is: the scores are printed over it
-    if (!sc.px[((y / S) | 0) * sc.w + ((x / S) | 0)]) continue;
-    const t = (BAYER[(y & 3) * 4 + (x & 3)] / 16 - 0.47) * DITHER;
-    const ch = (c: number) => Math.max(0, Math.min(255, Math.round(img.rgba[o * 4 + c] + t)));
-    idx[o] = lutAll[rgb555(ch(0), ch(1), ch(2))] || 1;
-  }
+  const box = (o: number) => !picture && !sc.px[((((o / W) | 0) / S) | 0) * sc.w + (((o % W) / S) | 0)];
+  diffuse(img.rgba, W, H, [nearestOf(sc.pal, picture ? [0, ...all] : all)], (o) => (box(o) ? -1 : 0), sc.pal, idx);
+  // in true colour, the score box black
+  const tc = new Uint8Array(W * H * 4);
+  for (let o = 0; o < W * H; o++) if (!box(o)) tc.set(img.rgba.subarray(o * 4, o * 4 + 3), o * 4), (tc[o * 4 + 3] = 255);
+  else tc[o * 4 + 3] = 255;
+  writeRgbaPng(join(SCR_TC, `${j.screen}.png`), W, H, tc);
   const diff = before;
   /** how far the picture's colours are from the original's (0..255, mean per pixel) */
   function measure(): number {

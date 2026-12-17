@@ -95,7 +95,7 @@ export const STROLLERS = [
 /** Bombers walking across the bottom of the screen, both ways, at different paces. */
 function Strollers(): JSX.Element {
   const { art } = useMenu();
-  const walkers = useMemo(() => STROLLERS.map((w) => ({ ...w, strip: art.walkStrip(w.colour, w.dir) })), [art.scale]);
+  const walkers = useMemo(() => STROLLERS.map((w) => ({ ...w, strip: art.walkStrip(w.colour, w.dir) })), [art.version]);
   return (
     <div class="strollers" aria-hidden="true">
       {walkers.map((w) => (

@@ -6,7 +6,9 @@
 //   GEMINI_API_KEY=... node tools/hd/batch.ts [--only <job id prefix>] [--again <job>,<job>...] [--all] [--skip <job>,...] [--max <n>]
 //   GEMINI_API_KEY=... node tools/hd/batch.ts --resume batches/<id>     (fetch a batch sent before)
 //   ... --prompts <file.json> [--no-anchor]   (to try other wordings: each job sent once per prompt of the file's array,
-//       in place of prompts.ts's; "" sends the reference alone, with no text)
+//       in place of prompts.ts's, or of its entry for the job when it is an object { "<job>": [...] }; "" sends the
+//       reference alone, with no text)
+//   ... --refs ref-nn   (the references from another folder of cache/: ref-nn, the original's pixels only repeated)
 //
 // Goes through curl; the house proxy (for Google's location gate), when it runs, only to create the batch.
 // --all: every job again (the Antigravity takes were 1K; the API's 2K takes are sharper and more faithful).
@@ -69,13 +71,15 @@ function curl(method: string, url: string, opts: { body?: string; headers?: stri
   }
 }
 
-const PROMPTS: string[] | undefined = opt('--prompts') ? JSON.parse(readFileSync(opt('--prompts')!, 'utf8')) : undefined;
+const PROMPTS_FILE: string[] | Record<string, string[]> | undefined = opt('--prompts') ? JSON.parse(readFileSync(opt('--prompts')!, 'utf8')) : undefined;
+const promptsOf = (id: string): string[] | undefined => (Array.isArray(PROMPTS_FILE) ? PROMPTS_FILE : PROMPTS_FILE?.[id]);
+const REFS = opt('--refs') ?? 'ref';
 const refsOf = (j: { id: string; subject: string }) => {
-  if (args.includes('--no-anchor')) return [join(CACHE, 'ref', `${j.id}.png`)];
+  if (args.includes('--no-anchor')) return [join(CACHE, REFS, `${j.id}.png`)];
   const anchor = join(CACHE, `anchor-${subjectOf(j).startsWith('bomber') ? 'bomber' : subjectOf(j)}.png`);
-  return [join(CACHE, 'ref', `${j.id}.png`), ...(existsSync(anchor) ? [anchor] : [])];
+  return [join(CACHE, REFS, `${j.id}.png`), ...(existsSync(anchor) ? [anchor] : [])];
 };
-const promptOf = (j: { id: string; subject: string }, refs: string[], k?: number) => (PROMPTS && k !== undefined ? PROMPTS[k] : promptFor(j, refs.length > 1));
+const promptOf = (j: { id: string; subject: string }, refs: string[], k?: number) => (k !== undefined ? promptsOf(j.id)![k] : promptFor(j, refs.length > 1));
 // a request's key is its job's id, with #<n> when --prompts sends the job several times
 const keyOf = (id: string, k?: number) => (k === undefined ? id : `${id}#${k}`);
 const parseKey = (key: string) => {
@@ -95,7 +99,7 @@ if (!name) {
     .slice(0, max);
   if (!todo.length) throw new Error('nothing to do');
   console.log(`${todo.length} jobs: ${todo.map((j) => j.id).join(' ')}`);
-  const lines = todo.flatMap((j) => (PROMPTS ? PROMPTS.map((_, k) => k) : [undefined]).map((k) => {
+  const lines = todo.flatMap((j) => (promptsOf(j.id) ? promptsOf(j.id)!.map((_, k) => k) : [undefined]).map((k) => {
     const refs = refsOf(j);
     const text = promptOf(j, refs, k);
     return JSON.stringify({

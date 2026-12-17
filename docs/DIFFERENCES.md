@@ -151,11 +151,13 @@ None of these is in 1997 mode, whose rounds stay the original's to the last rand
   flames, power-ups, extras, the aliens, the effects, every arena's tiles and fields, and the full-screen pictures:
   the original menus' title and main menu, the backdrops of their screens (and of the campaign and the editor), the
   results, a draw, the bonus wheel and the winners. Each was redrawn by an image model from the original enlarged, then
-  checked against it: its outline must cover the original's, its colours are pulled back to the original's and it
-  is turned into the game's palette (a picture into its own), so the player colours, fades and everything else work
-  as before; a frame that fails the check is the original smoothly enlarged, as are pictures not done yet
-  (`tools/hd/`). The modern menus' bombers, power-ups and arena pictures are made from it too. The sprites load
-  when it is turned on (11 MB), an arena or a picture when it is first shown.
+  checked against it: its outline must cover the original's and its colours are pulled back to the original's; a
+  frame that fails the check is the original smoothly enlarged (`tools/hd/`). It is shown in true colour, with
+  smooth shading and soft edges, the player colours, the fades and everything drawn in the palette over it working as
+  before (HD colours: true colour unless the device has under 4 GB of memory), or turned into the game's 256 colours
+  (a picture into its own palette) by error diffusion. The modern menus' bombers, power-ups and arena pictures are
+  made from it too. The sprites load when it is turned on (16 MB in true colour, 12 MB in 256 colours), then the
+  arenas and pictures in the background; Options > Display shows how far it has got.
   Boom Buds' own pictures (the Toy Box, its car, the cart) are drawn at 3x from their sources. Off, nothing of it is
   loaded and the picture is made exactly as before.
 * **The intro movie of the CD** (`INTRO/BMINTRO`, re-encoded to `public/data/intro/intro.mp4`) plays before the

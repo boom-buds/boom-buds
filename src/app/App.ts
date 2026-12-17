@@ -16,6 +16,7 @@ import { loadSettings, saveSettings, type Settings } from './settings.ts';
 import { diagParam, showDiag } from './diag.ts';
 import { isTvApp } from './controls.ts';
 import { mode1997 } from './modes.ts';
+import { hdColoursTc, markTcLoading, tcLoaded } from './hdColours.ts';
 import { TOY_BOX, TOY_BOX_NAME } from '../game/levels.ts';
 import { applyTicks } from './voices.ts';
 import { SCREEN_W, SCREEN_H } from '../engine/constants.ts';
@@ -279,6 +280,7 @@ export class App {
     const out = new Uint8Array(768);
     for (let i = 0; i < 768; i++) out[i] = Math.round(p[i] * k);
     this.renderer.setPalette(out);
+    this.gfx.setBasePalette(p, k);
   }
 
   /** Fade the palette over `ms` milliseconds; `draw` is called every frame to redraw the scene. */
@@ -299,9 +301,18 @@ export class App {
   }
 
   /** The recordings each sound event plays, from Options > Sounds & Voices (1997 mode: the original's). */
-  /** The HD artwork on or off as the settings say (never in 1997 mode). False: it could not be loaded. */
+  /**
+   * The HD artwork on or off as the settings say (never in 1997 mode), in true colour or 256 colours (hdColoursTc).
+   * False: it could not be loaded.
+   */
   applyHd(): Promise<boolean> {
-    return this.gfx.setHd(!!this.settings.hd && !mode1997());
+    const on = !!this.settings.hd && !mode1997();
+    const tc = on && hdColoursTc(this.settings);
+    if (tc) markTcLoading();
+    return this.gfx.setHd(on, tc).then((ok) => {
+      if (tc) tcLoaded();
+      return ok;
+    });
   }
 
   applySounds(): void {

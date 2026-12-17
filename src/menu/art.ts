@@ -1,6 +1,7 @@
 // Pictures for the menus, drawn with the game's own renderer from the original sprites: the power-ups,
 // the bomber in each of the ten player colours, and a snapshot of every arena (its first frame). With the HD
-// artwork on, they are read back at its size (refresh() makes them again when it is turned on or off).
+// artwork on, they are read back at its size (refresh() makes them again when it is turned on or off), in true colour
+// when it is (their soft edges kept).
 
 import type { Game } from '../app/Game.ts';
 import { createGame, roundStart, step, flattenValues, type MatchConfig } from '../game/sim/sim.ts';
@@ -32,12 +33,15 @@ function nextFrame(): Promise<void> {
   });
 }
 
-/** An index buffer read back: the game's 640 x 480 pixels, each `s` x `s` of them (s > 1 with the HD artwork). */
-type Shot = { idx: Uint8Array; s: number };
+/**
+ * An index buffer read back: the game's 640 x 480 pixels, each `s` x `s` of them (s > 1 with the HD artwork); in true
+ * colour, the colours drawn over the indices' too (premultiplied RGBA, Renderer.readColoursAsync).
+ */
+type Shot = { idx: Uint8Array; s: number; col?: Uint8Array | null };
 
 /** Copy a region of the read-back (in its own pixels) into an image (index 0 transparent when `alpha`). */
 function toImage(shot: Shot, pal: Uint8Array, x0: number, y0: number, w: number, h: number, alpha: boolean): HTMLCanvasElement {
-  const { idx, s } = shot;
+  const { idx, s, col } = shot;
   const pitch = 640 * s;
   const c = document.createElement('canvas');
   c.width = w;
@@ -46,8 +50,18 @@ function toImage(shot: Shot, pal: Uint8Array, x0: number, y0: number, w: number,
   const img = ctx.createImageData(w, h);
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      const i = idx[(y0 + y) * pitch + x0 + x];
+      const p = (y0 + y) * pitch + x0 + x;
+      const i = idx[p];
       const o = (y * w + x) * 4;
+      const a = col ? col[p * 4 + 3] : 0;
+      if (a) {
+        // a true colour over the index's (on a see-through one: its own, as much as it covers)
+        const k = alpha && i === 0 ? 0 : 1 - a / 255;
+        const u = alpha && i === 0 ? 255 / a : 1;
+        for (let c = 0; c < 3; c++) img.data[o + c] = Math.min(255, Math.round((col![p * 4 + c] + k * pal[i * 3 + c]) * u));
+        img.data[o + 3] = alpha && i === 0 ? a : 255;
+        continue;
+      }
       if (alpha && i === 0) continue;
       img.data[o] = pal[i * 3];
       img.data[o + 1] = pal[i * 3 + 1];
@@ -61,13 +75,13 @@ function toImage(shot: Shot, pal: Uint8Array, x0: number, y0: number, w: number,
 
 /** Bounding box of the non-transparent pixels inside a region given in the game's pixels; the box in the read-back's. */
 function bounds(shot: Shot, gx: number, gy: number, gw: number, gh: number): [number, number, number, number] {
-  const { idx, s } = shot;
+  const { idx, s, col } = shot;
   const pitch = 640 * s;
   const x0 = gx * s, y0 = gy * s, w = gw * s, h = gh * s;
   let minX = 1e9, minY = 1e9, maxX = -1, maxY = -1;
   for (let y = y0; y < y0 + h; y++) {
     for (let x = x0; x < x0 + w; x++) {
-      if (!idx[y * pitch + x]) continue;
+      if (!idx[y * pitch + x] && !(col && col[(y * pitch + x) * 4 + 3])) continue;
       if (x < minX) minX = x;
       if (x > maxX) maxX = x;
       if (y < minY) minY = y;
@@ -85,6 +99,10 @@ export class MenuArt {
   private g: Game;
   /** the scale the pictures were made at: 1, or the HD artwork's */
   scale = 1;
+  /** they were made in true colour */
+  tc = false;
+  /** counts the times they were all made again (refresh) */
+  version = 0;
 
   constructor(g: Game) {
     this.g = g;
@@ -93,13 +111,13 @@ export class MenuArt {
   /** Read back what was drawn, at the HD artwork's size while it is on. */
   private read(): Shot {
     const r = this.g.app.gfx.r;
-    return { idx: r.readIndices(r.hdScale > 1), s: r.hdScale };
+    return { idx: r.readIndices(r.hdScale > 1), s: r.hdScale, col: r.readColours() };
   }
 
   private readAsync(): Promise<Shot> {
     const r = this.g.app.gfx.r;
     const s = r.hdScale;
-    return r.readIndicesAsync(s > 1).then((idx) => ({ idx, s }));
+    return Promise.all([r.readIndicesAsync(s > 1), r.readColoursAsync()]).then(([idx, col]) => ({ idx, s, col }));
   }
 
   /**
@@ -108,7 +126,7 @@ export class MenuArt {
    */
   async refresh(): Promise<boolean> {
     const s = this.g.app.gfx.r.hdScale;
-    if (s === this.scale) return false;
+    if (s === this.scale && this.g.app.gfx.r.trueColour === this.tc) return false;
     const walks = [...this.walks.keys()].map((k) => k.split(':')).map(([c, d]) => [+c, d as 'east' | 'west'] as const);
     const old = this.walks;
     this.walks = new Map();
@@ -135,6 +153,7 @@ export class MenuArt {
     const r = this.g.app.gfx.r;
     // (the scale is set once they are all made: until then, the menus keep showing the earlier ones)
     const scale = r.hdScale;
+    const tc = r.trueColour;
     // every frame drawn and its read-back queued first, then one wait for the GPU and the encodes side by side
     this.drawSprites();
     const sprites = this.readAsync();
@@ -157,6 +176,8 @@ export class MenuArt {
       if (!this.walks.has(key)) this.walks.set(key, stripUrls[i]);
     });
     this.scale = scale;
+    this.tc = tc;
+    this.version++;
   }
 
   /** Power-up icons and the ten bombers, drawn in one frame (read back once by the caller). */

@@ -28,6 +28,14 @@ export interface TextureHandle {
   layers: number;
   /** texels per pixel of the game (HD pictures: the HD scale; everything else 1) */
   scale?: number;
+  /**
+   * HD artwork in true colour (setHdScale's `tc`): the texture is itself in true colour (RGBA, tools/hd/colour.ts
+   * encodeTc: coverage in 7 bits of alpha, 128 added on the player's colour), drawn blended over the picture.
+   */
+  tc?: boolean;
+  /** a true-colour picture beside the indices (an HD screen, a snapshot): RGBA, premultiplied, `rgbaScale` texels per pixel of the game */
+  rgba?: WebGLTexture;
+  rgbaScale?: number;
 }
 
 const INSTANCE_INTS = 8; // dstX, dstY, w, h, srcX, srcY, layer, (mode << 12 | param)
@@ -91,6 +99,74 @@ const SPRITE_HD_FS = SPRITE_FS.replace('uniform sampler2D uRemap;', 'uniform sam
   'ivec2 local = ivec2(floor(vLocal)) / uDiv;',
 );
 
+/**
+ * The HD picture in true colour (Options > Display > HD colours): beside the indices, a second target holds colours,
+ * premultiplied by their coverage, over the indices' colours. An HD frame in true colour (uKind 2) is blended onto it
+ * alone (the indices under its soft edge stay, and show through); anything drawn in indices (uKind 0) sets the colour
+ * to nothing there, so it covers what was under it; an HD screen or a snapshot (uKind 1) writes both. A silhouette
+ * of a true-colour frame (uKind 3) is drawn in indices where it is at least half covered. The player's colour: a
+ * pixel so marked goes through a colour table of the draw's remap row (uPlayer: for each colour, the colour of the
+ * nearest player-colour index in that row's colour, as light as the pixel is: setRemapTables).
+ */
+const SPRITE_TC_FS = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2DArray;
+precision highp sampler2D;
+precision highp sampler3D;
+uniform sampler2DArray uAtlas;
+uniform sampler2D uRemap;
+uniform sampler2DArray uRgba;
+uniform sampler3D uPlayer;
+uniform float uPlayerRows;
+uniform int uDiv;
+uniform int uDivC;
+uniform int uCScale;
+uniform int uKind;
+flat in ivec4 vSrc;
+in vec2 vLocal;
+layout(location=0) out vec4 outIndex;
+layout(location=1) out vec4 outColor;
+void main() {
+  int mode = vSrc.w >> 12;
+  int param = vSrc.w & 4095;
+  if (mode == 2) { outIndex = vec4(float(param) / 255.0, 0.0, 0.0, 1.0); outColor = vec4(0.0); return; }
+  ivec2 lp = ivec2(floor(vLocal));
+  if (uKind >= 2) {
+    vec4 t = texelFetch(uRgba, ivec3(vSrc.x + lp.x / uDiv, vSrc.y + lp.y / uDiv, vSrc.z), 0);
+    int a8 = int(t.a * 255.0 + 0.5);
+    float cov = float(a8 & 127) / 127.0;
+    if (uKind == 3) {
+      if (cov < 0.5) discard;
+      outIndex = vec4(float(param) / 255.0, 0.0, 0.0, 1.0);
+      outColor = vec4(0.0);
+      return;
+    }
+    if (a8 == 0) discard;
+    vec3 c = t.rgb;
+    if (a8 >= 128 && param > 0) {
+      vec3 p = c * (31.0 / 32.0) + 0.5 / 32.0;
+      float z = (float(param - 1) * 32.0 + c.b * 31.0 + 0.5) / (32.0 * uPlayerRows);
+      c = texture(uPlayer, vec3(p.r, p.g, z)).rgb;
+    }
+    outIndex = vec4(0.0);
+    outColor = vec4(c * cov, cov);
+    return;
+  }
+  ivec3 tc = ivec3(vSrc.x + lp.x / uDiv, vSrc.y + lp.y / uDiv, vSrc.z);
+  int idx = int(texelFetch(uAtlas, tc, 0).r * 255.0 + 0.5);
+  if (mode == 3) {
+    if (idx == 0) discard;
+    outIndex = vec4(float(param) / 255.0, 0.0, 0.0, 1.0);
+    outColor = vec4(0.0);
+    return;
+  }
+  if (mode == 0 && idx == 0) discard;
+  int mapped = int(texelFetch(uRemap, ivec2(idx, param), 0).r * 255.0 + 0.5);
+  outIndex = vec4(float(mapped) / 255.0, 0.0, 0.0, 1.0);
+  outColor = uKind == 1 ? texelFetch(uRgba, ivec3(vSrc.x * uCScale + lp.x / uDivC, vSrc.y * uCScale + lp.y / uDivC, vSrc.z), 0) : vec4(0.0);
+}`;
+
 const PRESENT_VS = `#version 300 es
 precision highp float;
 void main() {
@@ -116,6 +192,22 @@ out vec4 outColor;
 void main() {
   int idx = int(texelFetch(uIndex, ivec2(gl_FragCoord.xy), 0).r * 255.0 + 0.5);
   outColor = vec4(texelFetch(uPalette, ivec2(idx, 0), 0).rgb, 1.0);
+}`;
+
+/** COLOR_FS in true colour: the colours over the indices' (uFade: the palette's fade, which the colours take too) */
+const COLOR_TC_FS = `#version 300 es
+precision highp float;
+precision highp int;
+uniform sampler2D uIndex;
+uniform sampler2D uPalette;
+uniform sampler2D uTc;
+uniform float uFade;
+out vec4 outColor;
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy);
+  int idx = int(texelFetch(uIndex, p, 0).r * 255.0 + 0.5);
+  vec4 c = texelFetch(uTc, p, 0);
+  outColor = vec4(c.rgb * uFade + (1.0 - c.a) * texelFetch(uPalette, ivec2(idx, 0), 0).rgb, 1.0);
 }`;
 
 const PRESENT_FS = `#version 300 es
@@ -179,6 +271,20 @@ export class Renderer {
   /** target pixels per pixel of the game (1, or the HD scale) */
   private S = 1;
   private div = 1;
+  /** the HD picture in true colour (SPRITE_TC_FS, COLOR_TC_FS): its programs, their uniforms, the colour target */
+  private tc = false;
+  private spriteTcProg: WebGLProgram | null = null;
+  private colorTcProg: WebGLProgram | null = null;
+  private tcLocs: Record<string, WebGLUniformLocation | null> = {};
+  private tcTex: WebGLTexture | null = null;
+  private playerTex: WebGLTexture | null = null;
+  /** the draws queued: 0 indices, 1 indices and colours, 2 true colour, 3 silhouette of true colour (SPRITE_TC_FS uKind) */
+  private kind = 0;
+  private kindSet = -1;
+  private remapCopy: Uint8Array[] = [];
+  /** the game palette without its fade (the player's colours of true-colour frames), and the fade (0..1) */
+  private basePalette = new Uint8Array(768);
+  private fade = 1;
   private presentProg: WebGLProgram;
   /** the picture in colour (COLOR_FS): its program, its texture and framebuffer */
   private colorProg: WebGLProgram;
@@ -284,6 +390,20 @@ export class Renderer {
     this.setNearest(gl.TEXTURE_2D);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, index, 0);
+    if (this.tcTex) gl.deleteTexture(this.tcTex);
+    this.tcTex = null;
+    if (this.tc) {
+      this.tcTex = gl.createTexture()!;
+      gl.bindTexture(gl.TEXTURE_2D, this.tcTex);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, SCREEN_W * s, SCREEN_H * s);
+      this.setNearest(gl.TEXTURE_2D);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, this.tcTex, 0);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+      gl.clearBufferfv(gl.COLOR, 1, [0, 0, 0, 0]);
+    } else {
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, null, 0);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+    }
     const color = gl.createTexture()!;
     gl.bindTexture(gl.TEXTURE_2D, color);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, SCREEN_W * s, SCREEN_H * s);
@@ -305,12 +425,28 @@ export class Renderer {
    * HD on (`s` > 1: the picture `s` times the game's size, HD textures drawn texel for texel) or off (1). What was
    * drawn so far is lost: the caller draws the screen again.
    */
-  setHdScale(s: number): void {
+  setHdScale(s: number, tc = false): void {
     s = Math.max(1, Math.round(s));
-    if (s === this.S) return;
+    tc = tc && s > 1;
+    if (s === this.S && tc === this.tc) return;
     const gl = this.gl;
     this.flush();
     if (this.inFrame) this.endFrame();
+    this.tc = tc;
+    if (tc && !this.spriteTcProg) {
+      const p = (this.spriteTcProg = link(gl, SPRITE_VS, SPRITE_TC_FS));
+      gl.useProgram(p);
+      const units: Record<string, number> = { uAtlas: 0, uRemap: 1, uRgba: 2, uPlayer: 3 };
+      for (const [n, u] of Object.entries(units)) gl.uniform1i(gl.getUniformLocation(p, n), u);
+      for (const n of ['uTarget', 'uDiv', 'uDivC', 'uCScale', 'uKind', 'uPlayerRows']) this.tcLocs[n] = gl.getUniformLocation(p, n);
+      const c = (this.colorTcProg = link(gl, PRESENT_VS, COLOR_TC_FS));
+      gl.useProgram(c);
+      gl.uniform1i(gl.getUniformLocation(c, 'uIndex'), 0);
+      gl.uniform1i(gl.getUniformLocation(c, 'uPalette'), 1);
+      gl.uniform1i(gl.getUniformLocation(c, 'uTc'), 2);
+      this.tcLocs.uFade = gl.getUniformLocation(c, 'uFade');
+    }
+    if (tc) this.buildPlayerColours();
     if (s > 1 && !this.spriteHdProg) {
       this.spriteHdProg = link(gl, SPRITE_VS, SPRITE_HD_FS);
       gl.useProgram(this.spriteHdProg);
@@ -344,7 +480,78 @@ export class Renderer {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 256, tables.length, 0, gl.RED, gl.UNSIGNED_BYTE, data);
     this.setNearest(gl.TEXTURE_2D);
     this.remapRows = tables.length;
+    this.remapCopy = tables.map((t) => t.slice());
+    if (this.tc) this.buildPlayerColours();
   }
+
+  /**
+   * The game palette without its fade (the colours true-colour frames take as each player's), and the fade (0..1):
+   * the palette set with setPalette is already faded; true colours are faded as they are shown (COLOR_TC_FS).
+   */
+  setBasePalette(rgb: Uint8Array, fade: number): void {
+    this.fade = fade;
+    let changed = false;
+    for (let i = 0; i < 768; i++) if (this.basePalette[i] !== rgb[i]) { changed = true; break; }
+    if (changed) {
+      this.basePalette.set(rgb.subarray(0, 768));
+      if (this.tc) this.buildPlayerColours();
+    }
+    this.needsPresent = true;
+  }
+
+  /**
+   * The player's colours of true-colour frames (SPRITE_TC_FS uPlayer): for each remap row past the first, a 32 x 32 x 32
+   * table from a colour to the one it takes: the colour of the nearest index the row changes (the bomber's green), in
+   * that row's colour, made as light or dark as the colour is; read with linear filtering, so shades stay smooth.
+   */
+  private buildPlayerColours(): void {
+    const gl = this.gl;
+    const rows = Math.max(1, this.remapCopy.length - 1);
+    const pal = this.basePalette;
+    const changed: number[] = [];
+    for (let j = 1; j < 256; j++) if (this.remapCopy.some((t) => t[j] !== j)) changed.push(j);
+    const lum = (r: number, g: number, b: number) => 0.299 * r + 0.587 * g + 0.114 * b;
+    const data = new Uint8Array(32 * 32 * 32 * rows * 4);
+    // the nearest changed index of each lattice colour, once for every row
+    const near = new Int16Array(32 * 32 * 32);
+    for (let b = 0; b < 32; b++) for (let g = 0; g < 32; g++) for (let r = 0; r < 32; r++) {
+      const R = (r * 255) / 31, G = (g * 255) / 31, B = (b * 255) / 31;
+      let best = -1, bd = Infinity;
+      for (const i of changed) {
+        const dr = R - pal[i * 3], dg = G - pal[i * 3 + 1], db = B - pal[i * 3 + 2];
+        const rm = (R + pal[i * 3]) / 2;
+        const d = (2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db;
+        if (d < bd) { bd = d; best = i; }
+      }
+      near[(b * 32 + g) * 32 + r] = best;
+    }
+    for (let k = 1; k <= rows; k++) {
+      const t = this.remapCopy[k];
+      for (let b = 0; b < 32; b++) for (let g = 0; g < 32; g++) for (let r = 0; r < 32; r++) {
+        const o = (((k - 1) * 32 + b) * 32 * 32 + g * 32 + r) * 4;
+        const i = near[(b * 32 + g) * 32 + r];
+        const R = (r * 255) / 31, G = (g * 255) / 31, B = (b * 255) / 31;
+        if (i < 0 || !t) { data[o] = R; data[o + 1] = G; data[o + 2] = B; data[o + 3] = 255; continue; }
+        const m = t[i];
+        const li = lum(pal[i * 3], pal[i * 3 + 1], pal[i * 3 + 2]);
+        const f = Math.min(4, (lum(R, G, B) + 2) / (li + 2));
+        for (let c = 0; c < 3; c++) data[o + c] = Math.max(0, Math.min(255, Math.round(pal[m * 3 + c] * f)));
+        data[o + 3] = 255;
+      }
+    }
+    this.flush();
+    if (!this.playerTex) this.playerTex = gl.createTexture()!;
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_3D, this.playerTex);
+    gl.texImage3D(gl.TEXTURE_3D, 0, gl.RGBA8, 32, 32, 32 * rows, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    for (const w of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T, gl.TEXTURE_WRAP_R]) gl.texParameteri(gl.TEXTURE_3D, w, gl.CLAMP_TO_EDGE);
+    gl.activeTexture(gl.TEXTURE0);
+    this.playerRows = rows;
+  }
+
+  private playerRows = 1;
 
   get remapCount(): number {
     return this.remapRows;
@@ -363,6 +570,41 @@ export class Renderer {
     return { tex, w, h, layers: layers.length };
   }
 
+/**
+   * An RGBA texture array of `layers` layers (true colour: setHdScale's `tc`), each filled by `fill(layer)` (a w * h * 4
+   * array or a picture, closed once on the GPU), one at a time so that only one is held at once. Null when the GPU has
+   * no room for it.
+   */
+  async createRgbaTexture(w: number, h: number, layers: number, fill: (layer: number) => Promise<Uint8Array | ImageBitmap>): Promise<TextureHandle | null> {
+    const gl = this.gl;
+    this.flush();
+    while (gl.getError() !== gl.NO_ERROR) { /* earlier errors are not this one's */ }
+    const tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, w, h, layers);
+    this.setNearest(gl.TEXTURE_2D_ARRAY);
+    if (gl.getError() === gl.OUT_OF_MEMORY) {
+      gl.deleteTexture(tex);
+      return null;
+    }
+    for (let i = 0; i < layers; i++) {
+      const data = await fill(i);
+      this.flush();
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
+      if (data instanceof Uint8Array) gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, w, h, 1, gl.RGBA, gl.UNSIGNED_BYTE, data);
+      else {
+        gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, w, h, 1, gl.RGBA, gl.UNSIGNED_BYTE, data);
+        data.close();
+      }
+      if (gl.getError() === gl.OUT_OF_MEMORY) {
+        gl.deleteTexture(tex);
+        return null;
+      }
+    }
+    if (this.curTex) gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.curTex.tex);
+    return { tex, w, h, layers, tc: true };
+  }
+
   updateIndexedLayer(handle: TextureHandle, layer: number, data: Uint8Array): void {
     const gl = this.gl;
     this.flush();
@@ -374,6 +616,7 @@ export class Renderer {
     this.flush();
     if (this.curTex === handle) this.curTex = null;
     this.gl.deleteTexture(handle.tex);
+    if (handle.rgba) this.gl.deleteTexture(handle.rgba);
   }
 
   /** Set palette from 256*3 8-bit RGB values. */
@@ -409,7 +652,17 @@ export class Renderer {
     gl.disable(gl.BLEND);
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.SCISSOR_TEST);
-    if (this.S > 1) {
+    if (this.tc) {
+      gl.useProgram(this.spriteTcProg);
+      gl.uniform2f(this.tcLocs.uTarget, SCREEN_W * this.S, SCREEN_H * this.S);
+      gl.uniform1f(this.tcLocs.uPlayerRows, this.playerRows);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+      this.div = -1;
+      this.kindSet = -1;
+      this.blendKind = -1;
+      gl.activeTexture(gl.TEXTURE3);
+      gl.bindTexture(gl.TEXTURE_3D, this.playerTex);
+    } else if (this.S > 1) {
       gl.useProgram(this.spriteHdProg);
       gl.uniform2f(this.uTargetHdLoc, SCREEN_W * this.S, SCREEN_H * this.S);
       this.div = -1;
@@ -451,6 +704,15 @@ export class Renderer {
     if (tex !== this.curTex && tex !== null) {
       this.flush();
       this.curTex = tex;
+    }
+    if (this.tc) {
+      const cur = this.curTex;
+      const mode = modeParam >> 12;
+      const kind = !cur ? 0 : cur.tc ? (mode === DrawMode.Mask || mode === DrawMode.Fill ? 3 : 2) : cur.rgba ? 1 : 0;
+      if (kind !== this.kind) {
+        this.flush();
+        this.kind = kind;
+      }
     }
     if (this.count >= MAX_INSTANCES) this.flush();
     const o = this.count * INSTANCE_INTS;
@@ -504,6 +766,10 @@ export class Renderer {
   flush(): void {
     if (this.count === 0) return;
     const gl = this.gl;
+    if (this.tc) {
+      this.flushTc();
+      return;
+    }
     if (this.curTex) {
       gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.curTex.tex);
       if (this.S > 1) {
@@ -511,6 +777,66 @@ export class Renderer {
         if (div !== this.div) {
           gl.uniform1i(this.uDivLoc, div);
           this.div = div;
+        }
+      }
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.instBuf);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this.inst, 0, this.count * INSTANCE_INTS);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.count);
+    this.drawCalls++;
+    this.count = 0;
+  }
+
+  private blendKind = -1;
+  private divC = -1;
+  private cScale = -1;
+
+  /** flush() in true colour: the textures, targets and blending of the draws' kind (SPRITE_TC_FS uKind) */
+  private flushTc(): void {
+    const gl = this.gl;
+    const t = this.curTex;
+    const kind = this.kind;
+    const L = this.tcLocs;
+    if (kind !== this.kindSet) {
+      gl.uniform1i(L.uKind, kind);
+      this.kindSet = kind;
+    }
+    const blend = kind === 2 ? 1 : 0;
+    if (blend !== this.blendKind) {
+      if (blend) {
+        gl.drawBuffers([gl.NONE, gl.COLOR_ATTACHMENT1]);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      } else {
+        gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+        gl.disable(gl.BLEND);
+      }
+      this.blendKind = blend;
+    }
+    if (t) {
+      const ts = t.scale ?? 1;
+      const div = Math.max(1, Math.round(this.S / ts));
+      if (div !== this.div) {
+        gl.uniform1i(L.uDiv, div);
+        this.div = div;
+      }
+      if (t.tc) {
+        gl.activeTexture(gl.TEXTURE2);
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, t.tex);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.dummy.tex);
+      } else {
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, t.tex);
+        if (t.rgba) {
+          const rs = t.rgbaScale ?? ts;
+          const divC = Math.max(1, Math.round(this.S / rs));
+          const cScale = Math.max(1, Math.round(rs / ts));
+          if (divC !== this.divC) gl.uniform1i(L.uDivC, (this.divC = divC));
+          if (cScale !== this.cScale) gl.uniform1i(L.uCScale, (this.cScale = cScale));
+          gl.activeTexture(gl.TEXTURE2);
+          gl.bindTexture(gl.TEXTURE_2D_ARRAY, t.rgba);
+          gl.activeTexture(gl.TEXTURE0);
         }
       }
     }
@@ -566,9 +892,16 @@ export class Renderer {
       this.paletteDirty = false;
     }
     // the picture in colour, at the game's size
+    gl.disable(gl.BLEND);
+    this.blendKind = -1;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.colorFbo);
     gl.viewport(0, 0, SCREEN_W * this.S, SCREEN_H * this.S);
-    gl.useProgram(this.colorProg);
+    if (this.tc) {
+      gl.useProgram(this.colorTcProg);
+      gl.uniform1f(this.tcLocs.uFade, this.fade);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, this.tcTex);
+    } else gl.useProgram(this.colorProg);
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, this.indexTex);
     gl.activeTexture(gl.TEXTURE1);
@@ -620,6 +953,24 @@ export class Renderer {
     gl.disable(gl.SCISSOR_TEST);
     // the index target is stored bottom-up: flip while copying
     gl.blitFramebuffer(0, 0, SCREEN_W * S, SCREEN_H * S, 0, SCREEN_H * S, SCREEN_W * S, 0, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    // in true colour, the colours too
+    if (this.tc) {
+      if (!handle.rgba) {
+        handle.rgba = gl.createTexture()!;
+        gl.bindTexture(gl.TEXTURE_2D_ARRAY, handle.rgba);
+        gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, SCREEN_W * S, SCREEN_H * S, 1);
+        this.setNearest(gl.TEXTURE_2D_ARRAY);
+        if (this.curTex) gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.curTex.tex);
+      }
+      handle.rgbaScale = S;
+      gl.framebufferTextureLayer(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, handle.rgba, 0, 0);
+      gl.readBuffer(gl.COLOR_ATTACHMENT1);
+      gl.blitFramebuffer(0, 0, SCREEN_W * S, SCREEN_H * S, 0, SCREEN_H * S, SCREEN_W * S, 0, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    } else if (handle.rgba) {
+      gl.deleteTexture(handle.rgba);
+      handle.rgba = undefined;
+    }
     if (scissor) gl.enable(gl.SCISSOR_TEST);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
@@ -640,6 +991,66 @@ export class Renderer {
     const rgba = new Uint8Array(SCREEN_W * SCREEN_H * S * S * 4);
     gl.readPixels(0, 0, SCREEN_W * S, SCREEN_H * S, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
     return flipIndices(rgba, S, full);
+  }
+
+  /** The HD picture is in true colour (setHdScale's `tc`). */
+  get trueColour(): boolean {
+    return this.tc;
+  }
+
+  /** readColoursAsync, waiting for the GPU (as readIndices does). */
+  readColours(): Uint8Array | null {
+    if (!this.tc) return null;
+    this.flush();
+    const gl = this.gl;
+    const S = this.S, w = SCREEN_W * S, h = SCREEN_H * S;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+    gl.readBuffer(gl.COLOR_ATTACHMENT1);
+    const rgba = new Uint8Array(w * h * 4);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    const out = new Uint8Array(w * h * 4);
+    for (let y = 0; y < h; y++) out.set(rgba.subarray(y * w * 4, (y + 1) * w * 4), (h - 1 - y) * w * 4);
+    return out;
+  }
+
+  /**
+   * In true colour, the colours drawn so far (readIndicesAsync's way), premultiplied RGBA, top row first, at the
+   * picture's own size; null when the picture is in indices only.
+   */
+  async readColoursAsync(): Promise<Uint8Array | null> {
+    if (!this.tc) return null;
+    this.flush();
+    const gl = this.gl;
+    const S = this.S, w = SCREEN_W * S, h = SCREEN_H * S;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+    gl.readBuffer(gl.COLOR_ATTACHMENT1);
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
+    gl.bufferData(gl.PIXEL_PACK_BUFFER, w * h * 4, gl.STREAM_READ);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+    gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+    gl.flush();
+    try {
+      for (let i = 0; sync && i < 300; i++) {
+        const st = gl.clientWaitSync(sync, 0, 0);
+        if (st === gl.ALREADY_SIGNALED || st === gl.CONDITION_SATISFIED || st === gl.WAIT_FAILED) break;
+        await new Promise((done) => setTimeout(done, 8));
+      }
+      const rgba = new Uint8Array(w * h * 4);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
+      gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, rgba);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      // bottom-up to top-down
+      const out = new Uint8Array(w * h * 4);
+      for (let y = 0; y < h; y++) out.set(rgba.subarray(y * w * 4, (y + 1) * w * 4), (h - 1 - y) * w * 4);
+      return out;
+    } finally {
+      if (sync) gl.deleteSync(sync);
+      gl.deleteBuffer(buf);
+    }
   }
 
   /**
