@@ -23,7 +23,7 @@ export function Item(props: { label: ComponentChildren; hint?: ComponentChildren
       <label class="text">
         <span class="name">{props.label}</span>
         {props.asked && <span class="asked-tag">asked</span>}
-        {props.hint && <span class="support">{props.hint}</span>}
+        {props.hint && <span class="support wrap-balance">{props.hint}</span>}
       </label>
       {props.children}
     </div>

@@ -69,6 +69,10 @@ export class Menus {
       else if (this.screen !== 'home') this.back();
     };
     render(<App menus={this} />, this.root);
+    // even lines of wrapped text (.wrap-balance) where the browser cannot do it itself; tests force the stand-in with
+    // ?forceBalanceShim to compare the two
+    const balances = typeof CSS !== 'undefined' && !!CSS.supports && CSS.supports('text-wrap', 'balance');
+    if (!balances || /[?&]forceBalanceShim\b/.test(location.search)) void import('./balance.ts').then((b) => b.startBalancing(this.root));
     onUpdateReady(() => this.redraw());
   }
 

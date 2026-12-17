@@ -289,3 +289,89 @@ test('arena pictures are drawn one at a time and encoded off the main thread (no
   expect(r.madeBlob).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test.describe('menus at a phone\'s size (844x390)', () => {
+  test.use({ viewport: { width: 844, height: 390 }, hasTouch: true });
+  test('a setting\'s text runs up to its own control; steppers line up; the home crates are plain cards', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: /^Local Game/ }).waitFor({ timeout: 30000 });
+    // solid crates: their paint only, no boards or nails drawn over it
+    const images = await page.locator('.tile').evaluateAll((ts) => ts.map((t) => getComputedStyle(t).backgroundImage));
+    expect(images.length).toBeGreaterThanOrEqual(2);
+    for (const im of images) expect(im).not.toContain('url(');
+    await page.getByRole('button', { name: /^Options/ }).click();
+    await expect(page.getByText('Music during rounds')).toBeVisible();
+    const row = (name: string) =>
+      page.locator('.setting.item', { has: page.locator('.name', { hasText: new RegExp(`^${name}$`) }) }).first().evaluate((r) => {
+        const t = r.querySelector('.text')!.getBoundingClientRect();
+        const c = (r.lastElementChild as HTMLElement).getBoundingClientRect();
+        const p = r.getBoundingClientRect();
+        return { textRight: t.right, textWidth: t.width, ctlLeft: c.left, ctlRight: c.right, rowRight: p.right };
+      });
+    const music = await row('Music');
+    const effects = await row('Sound effects');
+    const fast = await row('Fast-forward');
+    const sounds = await row('Sounds & Voices');
+    // the text column ends 16 px before the row's own control, whatever its width
+    for (const r of [music, fast, sounds]) {
+      expect(Math.abs(r.ctlLeft - r.textRight - 16)).toBeLessThanOrEqual(1);
+      expect(r.ctlRight).toBeLessThanOrEqual(r.rowRight + 0.5);
+    }
+    // a switch leaves its text more room than a stepper does
+    expect(fast.textWidth).toBeGreaterThan(music.textWidth + 60);
+    // steppers of one section, one above the other, in line
+    expect(Math.abs(music.ctlLeft - effects.ctlLeft)).toBeLessThanOrEqual(1);
+  });
+
+  test('balanced supporting text: the stand-in (balance.ts) breaks the lines where the browser itself does', async ({ page }) => {
+    test.setTimeout(240000);
+    /** each balanced text's lines, from where its letters sit */
+    const lines = () =>
+      page.locator('.wrap-balance').evaluateAll((els) =>
+        els.map((el) => {
+          const out: string[] = [];
+          let cur = '';
+          let top: number | null = null;
+          const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          const r = document.createRange();
+          for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+            const t = n.textContent ?? '';
+            for (let i = 0; i < t.length; i++) {
+              r.setStart(n, i);
+              r.setEnd(n, i + 1);
+              const box = r.getClientRects()[0];
+              if (box && box.width > 0 && top !== null && box.top > top + 2) {
+                out.push(cur.trim());
+                cur = '';
+              }
+              if (box && box.width > 0) top = box.top;
+              cur += t[i];
+            }
+          }
+          out.push(cur.trim());
+          return out.join(' | ');
+        }),
+      );
+    const screens = async (url: string): Promise<string[]> => {
+      await page.goto(url);
+      await page.getByRole('button', { name: /^Options/ }).click({ timeout: 30000 });
+      await expect(page.getByText('Music during rounds')).toBeVisible();
+      await page.waitForTimeout(300);
+      const options = await lines();
+      await page.keyboard.press('Escape');
+      await page.getByRole('button', { name: /^Local Game/ }).click();
+      await page.locator('details.more summary').first().click({ timeout: 5000 });
+      await page.waitForTimeout(300);
+      return [...options, ...(await lines())];
+    };
+    for (const size of [{ width: 844, height: 390 }, { width: 1024, height: 640 }, { width: 1440, height: 900 }]) {
+      await page.setViewportSize(size);
+      const own = await screens('/');
+      expect(await page.evaluate(() => document.documentElement.classList.contains('balance-shim'))).toBe(false);
+      const shim = await screens('/?forceBalanceShim');
+      expect(await page.evaluate(() => document.documentElement.classList.contains('balance-shim'))).toBe(true);
+      expect(own.some((l) => l.includes(' | ')), `some text wraps at ${size.width}x${size.height}`).toBe(true);
+      expect(shim, `${size.width}x${size.height}`).toEqual(own);
+    }
+  });
+});
