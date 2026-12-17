@@ -154,7 +154,7 @@ export function LocalGame(): JSX.Element {
       </div>
       <div class="body cols-2">
         <div class="panel scroll">
-          <h2>Players <span class="hint">on this device</span></h2>
+          <h2>Players</h2>
           {!!rules.teamPlay && (
             <TeamBalance
               white={Array.from({ length: total }, (_, k) => teamAt(k)).filter((t) => t === 0).length}
@@ -180,9 +180,9 @@ export function LocalGame(): JSX.Element {
               </button>
             )}
           </div>
-          {canAdd && <div class="small muted">{joinHint(g)}</div>}
+          {canAdd && <p class="note">{joinHint(g)}</p>}
           {!!waiting.length && (
-            <div class="small muted">
+            <div class="note">
               Back with their device: {waiting.map((p) => setName(st.controls, p.ctl)).join(', ')}
             </div>
           )}

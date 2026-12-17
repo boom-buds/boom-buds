@@ -67,11 +67,11 @@ export function MySchemes(props: { onClose: () => void; onPlay: (file: string) =
 
   return (
     <Modal title="My schemes" onClose={props.onClose} wide>
-      <div class="small muted">
+      <p class="note">
         Schemes you save in the Scheme editor are kept in this browser. They come first, with a ★, in the scheme list of
         Local Game and network games (the host's scheme is sent to the other players). Export them to keep a copy or to
         play them on another device.
-      </div>
+      </p>
       {files.length === 0 ? (
         <div class="empty">No scheme of yours yet. Make one with the Scheme editor, or import .SCH files.</div>
       ) : (
@@ -80,7 +80,7 @@ export function MySchemes(props: { onClose: () => void; onPlay: (file: string) =
             <div class="game-item">
               <div class="grow">
                 <b>★ {schemeLabel(names.get(file) ?? file).title}</b>
-                <div class="small muted">{file}</div>
+                <div class="support">{file}</div>
               </div>
               <button class="btn primary small" onClick={() => props.onPlay(file)}>Play</button>
               <button class="btn small" onClick={() => download(file, custom[file])}>Export</button>

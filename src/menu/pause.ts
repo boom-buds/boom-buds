@@ -45,7 +45,7 @@ export function openPauseMenu<T>(
   panel.appendChild(h);
   if (note) {
     const p = document.createElement('div');
-    p.className = 'small muted';
+    p.className = 'note';
     p.textContent = note;
     panel.appendChild(p);
   }

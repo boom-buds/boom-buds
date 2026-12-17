@@ -12,6 +12,24 @@ export function changing(e: Event): boolean {
   return (e.currentTarget as HTMLElement).dataset.editing !== undefined;
 }
 
+/**
+ * A list item of the menus (Material Design 3 list items, Apple's grouped lists): the label, a line of supporting
+ * text under it, and the control (children) in a column of its own, so that every row's text has the same width
+ * (menu.css .item). Supporting text: sentence case, no full stop after a single phrase.
+ */
+export function Item(props: { label: ComponentChildren; hint?: ComponentChildren; asked?: boolean; children?: ComponentChildren }): JSX.Element {
+  return (
+    <div class={`setting item ${props.asked ? 'asked' : ''}`}>
+      <label class="text">
+        <span class="name">{props.label}</span>
+        {props.asked && <span class="asked-tag">asked</span>}
+        {props.hint && <span class="support">{props.hint}</span>}
+      </label>
+      {props.children}
+    </div>
+  );
+}
+
 /** A setting with Left / Right steps (keyboard, gamepad, or the arrow buttons); `asked`: a request to the host. */
 export function Stepper<T>(props: {
   label: string;
@@ -34,12 +52,7 @@ export function Stepper<T>(props: {
     if (n !== i) onChange(options[n].value);
   };
   return (
-    <div class={`setting ${props.asked ? 'asked' : ''}`}>
-      <label>
-        {props.label}
-        {props.asked && <span class="asked-tag">asked</span>}
-        {props.hint && <div class="small muted">{props.hint}</div>}
-      </label>
+    <Item label={props.label} hint={props.hint} asked={props.asked}>
       <div
         class="stepper"
         tabIndex={disabled || !onChange ? -1 : 0}
@@ -55,19 +68,14 @@ export function Stepper<T>(props: {
         <span class="val">{options[i]?.label ?? '?'}</span>
         {onChange && !disabled && <button tabIndex={-1} onClick={() => step(1)} aria-label="next">▶</button>}
       </div>
-    </div>
+    </Item>
   );
 }
 
 export function Toggle(props: { label: string; value: boolean; onChange?: (v: boolean) => void; disabled?: boolean; hint?: string; asked?: boolean }): JSX.Element {
   const off = props.disabled || !props.onChange;
   return (
-    <div class={`setting ${props.asked ? 'asked' : ''}`}>
-      <label>
-        {props.label}
-        {props.asked && <span class="asked-tag">asked</span>}
-        {props.hint && <div class="small muted">{props.hint}</div>}
-      </label>
+    <Item label={props.label} hint={props.hint} asked={props.asked}>
       <button
         class={`toggle ${props.value ? 'on' : ''}`}
         role="switch"
@@ -76,7 +84,7 @@ export function Toggle(props: { label: string; value: boolean; onChange?: (v: bo
         disabled={off}
         onClick={() => props.onChange?.(!props.value)}
       />
-    </div>
+    </Item>
   );
 }
 
@@ -166,7 +174,7 @@ export function Picker<T>(props: {
             onClick={() => props.onPick(it.value)}
           >
             <span>{it.label}</span>
-            {it.sub && <span class="small muted" style={{ marginLeft: 'auto' }}>{it.sub}</span>}
+            {it.sub && <span class="support" style={{ marginLeft: 'auto' }}>{it.sub}</span>}
           </button>
         ))}
         {props.extra}

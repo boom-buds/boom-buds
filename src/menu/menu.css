@@ -39,7 +39,15 @@
   --gap: clamp(6px, 1.2vmin, 14px);
   --pad: clamp(8px, 1.8vmin, 20px);
   --fs: clamp(13px, 1.9vmin, 17px);
-  --fs-small: clamp(11px, 1.55vmin, 14px);
+  --fs-small: clamp(12px, 1.9vmin, 15px);
+  /* the menus' text in two levels (a setting's label and its supporting text) and running text; never below
+     13 px for supporting text nor 14 px for paragraphs, whatever the screen */
+  --fs-label: clamp(15px, 2.3vmin, 19px);
+  --fs-support: clamp(13px, 1.95vmin, 16px);
+  --fs-note: clamp(14px, 2.15vmin, 17px);
+  --support: #d3c2ee;
+  /* the column of a setting's control: as wide as a stepper, so that every row's text has the same width */
+  --trail: calc(var(--tap) * 1.7 + var(--fs) * 8.1 + 4px);
   --fs-h: clamp(18px, 3.6vmin, 34px);
   --tap: clamp(34px, 6.2vmin, 50px);
 }
@@ -149,7 +157,7 @@
     repeating-linear-gradient(90deg, #e9c48a 0, #e9c48a 6px, #9c7447 6px, #9c7447 9px) left center / calc(100% - 9px) 3px no-repeat;
   opacity: 0.85;
 }
-.panel h2 .hint { font: 500 var(--fs-small) system-ui; color: var(--muted); letter-spacing: 0; text-shadow: none; }
+.panel h2 .hint { font: 400 var(--fs-support) system-ui; color: var(--support); letter-spacing: 0; text-shadow: none; }
 .muted { color: var(--muted); }
 .small { font-size: var(--fs-small); }
 .row { display: flex; align-items: center; gap: var(--gap); flex-wrap: wrap; }
@@ -383,7 +391,7 @@
   outline: none;
 }
 .tile b { display: block; font: 400 clamp(19px, 3.6vh, 32px)/1.05 'Lilita One', system-ui; letter-spacing: 0.02em; text-shadow: 0 2px 0 rgba(18, 6, 29, 0.55); }
-.tile small { display: block; margin-top: 3px; font: 600 var(--fs-small)/1.25 system-ui; color: rgba(255, 244, 220, 0.9); }
+.tile small { display: block; margin-top: 4px; font: 500 var(--fs-support)/1.35 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: rgba(255, 244, 220, 0.94); }
 .tile .ico { width: clamp(28px, 5.6vh, 46px); height: clamp(28px, 5.6vh, 46px); flex: none; }
 /* the main way to play: the logo's yellow, plum letters */
 .tile.primary {
@@ -395,7 +403,7 @@
 .tile.primary b { text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5); }
 .tile.primary small { color: rgba(43, 15, 69, 0.85); }
 /* words of a lighter colour on a yellow button: the button's plum, a little lighter */
-.btn.primary .muted { color: rgba(43, 15, 69, 0.78); }
+.btn.primary .muted, .btn.primary .support { color: rgba(43, 15, 69, 0.82); }
 .tile.quick { background: var(--crate-boards) right center / auto 100% no-repeat, var(--crate-red); }
 .tile.quick {
   width: auto;
@@ -527,7 +535,7 @@
 .pcard {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  grid-template-areas: 'head who x' 'head acts acts';
+  grid-template-areas: 'head name x' 'head desc desc' 'head acts acts';
   align-items: center;
   column-gap: 10px;
   row-gap: 4px;
@@ -541,6 +549,7 @@
 }
 .pcard .head {
   grid-area: head;
+  align-self: center;
   width: calc(var(--tap) * 0.95);
   height: calc(var(--tap) * 1.1);
   background-size: contain;
@@ -563,9 +572,22 @@
 .pcard .acts { grid-area: acts; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
 .pcard .acts:empty { display: none; }
 .pcard .x { grid-area: x; align-self: start; }
-.pcard .who { grid-area: who; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.pcard .who b { font: 400 calc(var(--fs) * 1.08)/1.1 'Lilita One', system-ui; letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pcard .who span { font-size: var(--fs-small); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* (the remove button beside the name takes no more height than the name: the description follows it closely) */
+.pcard > .x { margin: -4px -2px -14px 0; }
+/* (the name and the description are items of the card's grid of their own: the description has the width of the
+   name and the remove button together, and two lines) */
+.pcard .who { display: contents; }
+.pcard .who b { grid-area: name; min-width: 0; font: 400 var(--fs-label)/1.2 'Lilita One', system-ui; letter-spacing: 0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pcard .who span {
+  grid-area: desc;
+  min-width: 0;
+  font: 400 var(--fs-support)/1.35 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--support);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
 .pcard .stripe { position: absolute; left: 0; top: 0; bottom: 0; width: 7px; border-radius: 12px 0 0 12px; box-shadow: 1px 0 0 var(--ink); }
 /* a place still free: an empty outline to fill */
 .pcard.add {
@@ -672,6 +694,39 @@
   min-height: calc(var(--tap) * 0.9);
 }
 .setting label { flex: 1; color: var(--muted); min-width: 0; }
+
+/* ---------------------------------------------------------------- list items (ui.tsx Item) */
+/* Material Design 3 list items, Apple's grouped lists: the label over its supporting text, the control in a column
+   of its own (as wide in every row: the text column keeps one width); 48 px high at least, 10 px above and below,
+   rows touching but for a hairline. (A grid and its column gap: a car's Chromium 83 has no flex gap.) */
+.setting.item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(var(--trail), auto);
+  column-gap: 16px;
+  align-items: center;
+  min-height: 48px;
+  padding: 10px 0;
+}
+.setting.item > :last-child { justify-self: end; }
+.setting.item > .text:last-child { grid-column: 1 / -1; justify-self: stretch; }
+.item > .text { display: block; min-width: 0; flex: none; }
+.item .name { font: 600 var(--fs-label)/1.3 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: var(--cream); }
+.item .support { display: block; margin-top: 3px; max-width: 60ch; }
+.item + .item { border-top: 1px solid rgba(255, 231, 163, 0.09); }
+/* (one row after the other: no gap of the panel between them, the hairline is enough) */
+.panel > .item + .item { margin-top: calc(-1 * var(--gap)); }
+/* supporting text: under a label, after a name, in a card */
+.support { font: 400 var(--fs-support)/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: var(--support); }
+/* running text (explanations, About, hints): a size to read, lines short enough to follow */
+.note {
+  margin: 0;
+  max-width: 65ch;
+  font: 400 var(--fs-note)/1.5 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--support);
+}
+/* a section heading: clearly apart from the rows above it (grouping by proximity), close to its own note */
+.panel > h2:not(:first-child) { margin-top: 12px; }
+.panel > h2 + .note { margin-top: calc(4px - var(--gap)); }
 /* a value in a dark well cut into the clay, yellow arrows either side */
 .stepper {
   display: inline-flex;
@@ -722,9 +777,26 @@
 }
 .toggle.on { background: linear-gradient(180deg, #fff59a, var(--accent-2) 50%, #ffb020); box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.4); }
 .toggle.on::after { transform: translateX(calc(var(--tap) * 0.58)); }
-details.more summary { cursor: pointer; color: var(--muted); padding: 4px 0; list-style: none; }
-details.more summary::before { content: '▸ '; }
-details.more[open] summary::before { content: '▾ '; }
+/* a fold of more settings: a row of its own, in the labels' type */
+details.more > summary,
+details.ways > summary {
+  display: block;
+  min-height: 48px;
+  padding: 13px 0;
+  cursor: pointer;
+  list-style: none;
+  font: 600 var(--fs-label)/1.4 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--accent-2);
+  border-top: 1px solid rgba(255, 231, 163, 0.09);
+}
+details.more > summary::-webkit-details-marker,
+details.ways > summary::-webkit-details-marker { display: none; }
+details.more > summary::before,
+details.ways > summary::before { content: '▸ '; }
+details.more[open] > summary::before,
+details.ways[open] > summary::before { content: '▾ '; }
+details.more > .item:first-of-type,
+details.ways > .item:first-of-type { border-top: 1px solid rgba(255, 231, 163, 0.09); }
 
 /* arena picker */
 .arena {
@@ -1027,7 +1099,7 @@ details.more[open] summary::before { content: '▾ '; }
 .cart-face.on { fill: #1b1030; font-weight: 800; }
 .cart-label { font: 800 10px system-ui; fill: #1b1030; }
 .cart-label.off { fill: var(--muted); font-weight: 600; }
-.cart-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; justify-content: center; font-size: var(--fs-small); color: var(--muted); }
+.cart-legend { display: flex; flex-wrap: wrap; gap: 2px 14px; justify-content: center; font-size: var(--fs-support); color: var(--support); }
 .cart-key { display: inline-flex; align-items: center; gap: 6px; }
 .cart-key i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
 .cart-key b { color: var(--text); }
@@ -1128,7 +1200,8 @@ details.more[open] summary::before { content: '▾ '; }
 .powers { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 8px; }
 .power { display: flex; gap: 10px; align-items: center; }
 .power img { width: 36px; height: 36px; image-rendering: pixelated; object-fit: contain; flex: none; }
-.prose p { margin: 0 0 0.6em; }
+.prose p { margin: 0 0 0.75em; max-width: 65ch; font-size: var(--fs-note); font-weight: 400; line-height: 1.5; }
+.prose p.muted { color: var(--support); }
 .prose h3 { margin: 0.4em 0; font: 400 calc(var(--fs) * 1.1) 'Lilita One', system-ui; color: var(--cyan); }
 
 /* pause overlay during a round */
@@ -1203,9 +1276,7 @@ details.more[open] summary::before { content: '▾ '; }
 .splash-bar { width: 4%; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #ffd84a, #ff9a24, #ff5a7e); transition: width 160ms ease; }
 
 /* Options: the 1997 ways, folded away */
-details.ways { margin-top: 4px; }
-details.ways > summary { cursor: pointer; color: var(--muted); font-size: var(--fs-small); padding: 4px 0; }
-details.ways[open] > summary { color: var(--text); }
+
 a.btn { text-decoration: none; }
 a.btn .ico { width: 16px; height: 16px; }
 
