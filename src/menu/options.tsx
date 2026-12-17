@@ -66,7 +66,7 @@ export function Options(): JSX.Element {
           <h2>Display</h2>
           <Toggle
             label="HD artwork"
-            hint={mode1997() ? 'Not in 1997 mode' : hdNote || 'Remastered bombers, bombs and arenas (18 MB more)'}
+            hint={mode1997() ? 'Not in 1997 mode' : hdNote || 'Remastered bombers, arenas and screens (11 MB, more as you play)'}
             value={!!st.hd}
             onChange={(v) => change(() => {
               st.hd = v ? 1 : 0;

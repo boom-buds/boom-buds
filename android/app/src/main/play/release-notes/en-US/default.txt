@@ -1,1 +1,1 @@
-A new look for the menus. On a tablet, keyboard-sized keys in your corner of the screen, left or right, with the picture beside them; or drag anywhere on your side to move (Options). HD artwork for everything in a round now: the bombers' idles, deaths and heads, the aliens and the effects too, sharper than before (Options > Display).
+HD artwork for the screens between rounds too (results, draw, bonus wheel, victory), the original menus and their backdrops; and the menus' bombers, power-ups and arena pictures drawn from it (Options > Display).

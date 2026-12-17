@@ -148,10 +148,14 @@ None of these is in 1997 mode, whose rounds stay the original's to the last rand
   line at random each time it starts; that stays.
 * **HD artwork** (Options > Display, off by default; not in 1997 mode): the game is drawn at three times its size
   (1920 x 1440) with the original's pictures remastered: the bomber in its animations, idles, deaths and heads, bombs,
-  flames, power-ups, extras, the aliens, the effects, every arena's tiles and fields. Each was redrawn by an image model from the original enlarged, then
+  flames, power-ups, extras, the aliens, the effects, every arena's tiles and fields, and the full-screen pictures:
+  the original menus' title and main menu, the backdrops of their screens (and of the campaign and the editor), the
+  results, a draw, the bonus wheel and the winners. Each was redrawn by an image model from the original enlarged, then
   checked against it: its outline must cover the original's, its colours are pulled back to the original's and it
-  is turned into the game's palette, so the player colours, fades and everything else work as before; a frame that
-  fails the check is the original smoothly enlarged, as are pictures not done yet (`tools/hd/`).
+  is turned into the game's palette (a picture into its own), so the player colours, fades and everything else work
+  as before; a frame that fails the check is the original smoothly enlarged, as are pictures not done yet
+  (`tools/hd/`). The modern menus' bombers, power-ups and arena pictures are made from it too. The sprites load
+  when it is turned on (11 MB), an arena or a picture when it is first shown.
   Boom Buds' own pictures (the Toy Box, its car, the cart) are drawn at 3x from their sources. Off, nothing of it is
   loaded and the picture is made exactly as before.
 * **The intro movie of the CD** (`INTRO/BMINTRO`, re-encoded to `public/data/intro/intro.mp4`) plays before the

@@ -28,6 +28,7 @@ import { takes } from './takes.ts';
 const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : undefined;
 const m = manifest();
 const pal = gamePalette();
+const gamePal = pal;
 const players = playerIndices();
 const GEN = join(CACHE, 'gen');
 const CELS = ensureDir(join(CACHE, 'cels'));
@@ -63,7 +64,7 @@ const STRAY = 48;
 // ---------------------------------------------------------------------------------------------- palette
 
 /** RGB555 -> nearest index among `allowed` (weighted distance, as the eye sees). */
-function lutFor(allowed: number[]): Uint8Array {
+function lutFor(allowed: number[], pal: Uint8Array = gamePal): Uint8Array {
   const lut = new Uint8Array(32768);
   for (let c = 0; c < 32768; c++) {
     const r = ((c >> 10) & 31) * 8 + 4, g = ((c >> 5) & 31) * 8 + 4, b = (c & 31) * 8 + 4;
@@ -112,12 +113,12 @@ function smoothFrame(f: { w: number; h: number; px: Uint8Array }): Rgba {
  * a drift of hue (a grey slab turned lavender, a white ring turned pink).
  */
 const PULL = 0.75;
-function correct(hd: Uint8Array, fw: number, fh: number, f: { w: number; h: number; px: Uint8Array }, p: Uint8Array = pal): void {
+function correct(hd: Uint8Array, fw: number, fh: number, f: { w: number; h: number; px: Uint8Array }, p: Uint8Array = pal, all = false): void {
   const d = new Float32Array(f.w * f.h * 3);
   const ok = new Uint8Array(f.w * f.h);
   for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) {
     const v = f.px[y * f.w + x];
-    if (!v) continue;
+    if (!v && !all) continue;
     const sum = [0, 0, 0];
     let cnt = 0;
     for (let b = 0; b < S; b++) for (let a = 0; a < S; a++) {
@@ -349,17 +350,69 @@ function sheet(j: Job, take: string | null): void {
 
 // ---------------------------------------------------------------------------------------------- screens
 
+/**
+ * RGBA to palette indices by error diffusion (Floyd-Steinberg, serpentine), for the pictures of the menus and between
+ * rounds: their palettes often lack the colour of a large area (the main menu's navy sky, a neutral black in a
+ * picture whose palette is all reds), and the nearest colour with an ordered dithering tints or darkens it, where
+ * diffusion keeps each area's average colour, as the original's own dithering does.
+ */
+function diffuse(rgba: Uint8Array, W: number, H: number, p: Uint8Array, out: Uint8Array): void {
+  // the nearest colour exactly (a 15-bit table rounds the darks: a black sky came out dark green), remembered
+  const near = new Map<number, number>();
+  const nearest = (r: number, g: number, b: number): number => {
+    const key = (r << 16) | (g << 8) | b;
+    let best = near.get(key);
+    if (best !== undefined) return best;
+    let bd = Infinity;
+    best = 0;
+    for (let i = 0; i < 256; i++) {
+      const dr = r - p[i * 3], dg = g - p[i * 3 + 1], db = b - p[i * 3 + 2];
+      const rm = (r + p[i * 3]) / 2;
+      const d = (2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db;
+      if (d < bd) { bd = d; best = i; }
+    }
+    near.set(key, best);
+    return best;
+  };
+  let cur = new Float32Array((W + 2) * 3), next = new Float32Array((W + 2) * 3);
+  for (let y = 0; y < H; y++) {
+    const ltr = (y & 1) === 0;
+    for (let k = 0; k < W; k++) {
+      const x = ltr ? k : W - 1 - k;
+      const o = y * W + x;
+      const e = (x + 1) * 3;
+      const c = [0, 1, 2].map((ch) => Math.max(0, Math.min(255, rgba[o * 4 + ch] + cur[e + ch])));
+      const v = nearest(Math.round(c[0]), Math.round(c[1]), Math.round(c[2]));
+      out[o] = v;
+      const dir = ltr ? 3 : -3;
+      for (let ch = 0; ch < 3; ch++) {
+        const err = c[ch] - p[v * 3 + ch];
+        cur[e + dir + ch] += (err * 7) / 16;
+        next[e - dir + ch] += (err * 3) / 16;
+        next[e + ch] += (err * 5) / 16;
+        next[e + dir + ch] += err / 16;
+      }
+    }
+    [cur, next] = [next, cur];
+    next.fill(0);
+  }
+}
+
+/** A whole screen: an arena's field, or a picture of the menus or between rounds (`picture`: every pixel of it is
+ *  the picture's, index 0 too, in the picture's own palette when it has one). */
 function field(j: Job, take: string): void {
   const sc = screen(j.screen!);
+  const picture = j.subject !== 'field';
   const W = sc.w * S, H = sc.h * S;
   const img = resized(take, W, H);
-  // the score box is left out of the colour correction (it is not taken from the picture)
-  for (let o = 0; o < W * H; o++) img.rgba[o * 4 + 3] = sc.px[((((o / W) | 0) / S) | 0) * sc.w + (((o % W) / S) | 0)] ? 255 : 0;
+  // a field's score box is left out of the colour correction (it is not taken from the picture)
+  for (let o = 0; o < W * H; o++) img.rgba[o * 4 + 3] = picture || sc.px[((((o / W) | 0) / S) | 0) * sc.w + (((o % W) / S) | 0)] ? 255 : 0;
   const before = measure();
-  correct(img.rgba, W, H, sc, sc.pal);
+  correct(img.rgba, W, H, sc, sc.pal, picture);
   const idx = new Uint8Array(W * H);
-  const lutAll = lutFor(Array.from({ length: 256 }, (_, i) => i));
-  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+  const lutAll = lutFor(Array.from({ length: 256 }, (_, i) => i), sc.pal);
+  if (picture) diffuse(img.rgba, W, H, sc.pal, idx);
+  else for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const o = y * W + x;
     // the score box (index 0) stays as it is: the scores are printed over it
     if (!sc.px[((y / S) | 0) * sc.w + ((x / S) | 0)]) continue;
@@ -374,7 +427,7 @@ function field(j: Job, take: string): void {
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const o = y * W + x;
       const v = sc.px[((y / S) | 0) * sc.w + ((x / S) | 0)];
-      if (v) t += (Math.abs(img.rgba[o * 4] - sc.pal[v * 3]) + Math.abs(img.rgba[o * 4 + 1] - sc.pal[v * 3 + 1]) + Math.abs(img.rgba[o * 4 + 2] - sc.pal[v * 3 + 2])) / 3;
+      if (v || picture) t += (Math.abs(img.rgba[o * 4] - sc.pal[v * 3]) + Math.abs(img.rgba[o * 4 + 1] - sc.pal[v * 3 + 1]) + Math.abs(img.rgba[o * 4 + 2] - sc.pal[v * 3 + 2])) / 3;
     }
     return t / (W * H);
   }

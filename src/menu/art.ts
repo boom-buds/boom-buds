@@ -1,5 +1,6 @@
 // Pictures for the menus, drawn with the game's own renderer from the original sprites: the power-ups,
-// the bomber in each of the ten player colours, and a snapshot of every arena (its first frame).
+// the bomber in each of the ten player colours, and a snapshot of every arena (its first frame). With the HD
+// artwork on, they are read back at its size (refresh() makes them again when it is turned on or off).
 
 import type { Game } from '../app/Game.ts';
 import { createGame, roundStart, step, flattenValues, type MatchConfig } from '../game/sim/sim.ts';
@@ -31,8 +32,13 @@ function nextFrame(): Promise<void> {
   });
 }
 
-/** Copy the index buffer region into an image (index 0 transparent when `alpha`). */
-function toImage(idx: Uint8Array, pal: Uint8Array, x0: number, y0: number, w: number, h: number, alpha: boolean): HTMLCanvasElement {
+/** An index buffer read back: the game's 640 x 480 pixels, each `s` x `s` of them (s > 1 with the HD artwork). */
+type Shot = { idx: Uint8Array; s: number };
+
+/** Copy a region of the read-back (in its own pixels) into an image (index 0 transparent when `alpha`). */
+function toImage(shot: Shot, pal: Uint8Array, x0: number, y0: number, w: number, h: number, alpha: boolean): HTMLCanvasElement {
+  const { idx, s } = shot;
+  const pitch = 640 * s;
   const c = document.createElement('canvas');
   c.width = w;
   c.height = h;
@@ -40,7 +46,7 @@ function toImage(idx: Uint8Array, pal: Uint8Array, x0: number, y0: number, w: nu
   const img = ctx.createImageData(w, h);
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      const i = idx[(y0 + y) * 640 + x0 + x];
+      const i = idx[(y0 + y) * pitch + x0 + x];
       const o = (y * w + x) * 4;
       if (alpha && i === 0) continue;
       img.data[o] = pal[i * 3];
@@ -53,12 +59,15 @@ function toImage(idx: Uint8Array, pal: Uint8Array, x0: number, y0: number, w: nu
   return c;
 }
 
-/** Bounding box of the non-transparent pixels inside a region. */
-function bounds(idx: Uint8Array, x0: number, y0: number, w: number, h: number): [number, number, number, number] {
+/** Bounding box of the non-transparent pixels inside a region given in the game's pixels; the box in the read-back's. */
+function bounds(shot: Shot, gx: number, gy: number, gw: number, gh: number): [number, number, number, number] {
+  const { idx, s } = shot;
+  const pitch = 640 * s;
+  const x0 = gx * s, y0 = gy * s, w = gw * s, h = gh * s;
   let minX = 1e9, minY = 1e9, maxX = -1, maxY = -1;
   for (let y = y0; y < y0 + h; y++) {
     for (let x = x0; x < x0 + w; x++) {
-      if (!idx[y * 640 + x]) continue;
+      if (!idx[y * pitch + x]) continue;
       if (x < minX) minX = x;
       if (x > maxX) maxX = x;
       if (y < minY) minY = y;
@@ -74,9 +83,47 @@ export class MenuArt {
   private arenas = new Map<number, Promise<string>>();
   private queue: Promise<unknown> = Promise.resolve();
   private g: Game;
+  /** the scale the pictures were made at: 1, or the HD artwork's */
+  scale = 1;
 
   constructor(g: Game) {
     this.g = g;
+  }
+
+  /** Read back what was drawn, at the HD artwork's size while it is on. */
+  private read(): Shot {
+    const r = this.g.app.gfx.r;
+    return { idx: r.readIndices(r.hdScale > 1), s: r.hdScale };
+  }
+
+  private readAsync(): Promise<Shot> {
+    const r = this.g.app.gfx.r;
+    const s = r.hdScale;
+    return r.readIndicesAsync(s > 1).then((idx) => ({ idx, s }));
+  }
+
+  /**
+   * Make the pictures again when the HD artwork was turned on or off since they were made (true: they were). Only
+   * while nothing else draws (the menus are open, the canvas hidden): it draws into the game's picture.
+   */
+  async refresh(): Promise<boolean> {
+    const s = this.g.app.gfx.r.hdScale;
+    if (s === this.scale) return false;
+    const walks = [...this.walks.keys()].map((k) => k.split(':')).map(([c, d]) => [+c, d as 'east' | 'west'] as const);
+    const old = this.walks;
+    this.walks = new Map();
+    this.oldWalks = old;
+    this.arenas.clear();
+    const bombers = this.bombers.length;
+    try {
+      await this.prepare(walks);
+    } finally {
+      // (prepare added the new bombers after the old ones)
+      this.bombers.splice(0, bombers);
+      for (const [k, v] of old) if (!this.walks.has(k)) this.walks.set(k, v);
+      this.oldWalks = null;
+    }
+    return true;
   }
 
   /**
@@ -86,15 +133,17 @@ export class MenuArt {
    */
   async prepare(walks: readonly (readonly [number, 'east' | 'west'])[] = []): Promise<void> {
     const r = this.g.app.gfx.r;
+    // (the scale is set once they are all made: until then, the menus keep showing the earlier ones)
+    const scale = r.hdScale;
     // every frame drawn and its read-back queued first, then one wait for the GPU and the encodes side by side
     this.drawSprites();
-    const sprites = r.readIndicesAsync();
+    const sprites = this.readAsync();
     r.fillRect(0, 0, 640, 480, 0);
     const todo = walks.map(([colour, dir]) => `${colour}:${dir}`).filter((k, i, all) => !this.walks.has(k) && all.indexOf(k) === i);
     const strips = todo.map((key) => {
       const [colour, dir] = key.split(':');
       this.drawWalk(+colour, dir as 'east' | 'west');
-      const read = r.readIndicesAsync();
+      const read = this.readAsync();
       r.fillRect(0, 0, 640, 480, 0);
       return read;
     });
@@ -107,6 +156,7 @@ export class MenuArt {
     todo.forEach((key, i) => {
       if (!this.walks.has(key)) this.walks.set(key, stripUrls[i]);
     });
+    this.scale = scale;
   }
 
   /** Power-up icons and the ten bombers, drawn in one frame (read back once by the caller). */
@@ -122,7 +172,7 @@ export class MenuArt {
   }
 
   /** The icons (in POWER_NAMES order), then the ten bombers, cut out of the frame drawSprites() drew. */
-  private cutSprites(idx: Uint8Array): HTMLCanvasElement[] {
+  private cutSprites(idx: Shot): HTMLCanvasElement[] {
     const pal = this.g.app.gfx.gamePalette;
     const out = POWER_NAMES.map((_, k) => {
       const cx = 30 + (k % 7) * 60, cy = 40 + Math.floor(k / 7) * 60;
@@ -141,6 +191,8 @@ export class MenuArt {
   static readonly WALK_H = 90;
   static readonly WALK_FRAMES = 15;
   private walks = new Map<string, string>();
+  /** while refresh() makes them again: the strips made before, shown meanwhile */
+  private oldWalks: Map<string, string> | null = null;
 
   /**
    * The walk cycle of the bomber in colour `colour` facing east or west, as a strip of WALK_FRAMES cells
@@ -148,11 +200,11 @@ export class MenuArt {
    */
   walkStrip(colour: number, dir: 'east' | 'west'): string {
     const key = `${colour}:${dir}`;
-    const have = this.walks.get(key);
+    const have = this.walks.get(key) ?? this.oldWalks?.get(key);
     if (have) return have;
     const r = this.g.app.gfx.r;
     this.drawWalk(colour, dir);
-    const idx = r.readIndices();
+    const idx = this.read();
     r.fillRect(0, 0, 640, 480, 0);
     const url = this.walkImage(idx).toDataURL('image/png');
     this.walks.set(key, url);
@@ -175,19 +227,22 @@ export class MenuArt {
     for (let k = 0; k < MenuArt.WALK_FRAMES; k++) gfx.drawSeq(seq, k, cell(k)[0] + W / 2, cell(k)[1] + H - 20, remapOf(colour));
   }
 
-  private walkImage(idx: Uint8Array): HTMLCanvasElement {
+  private walkImage(idx: Shot): HTMLCanvasElement {
     const gfx = this.g.app.gfx;
-    const n = MenuArt.WALK_FRAMES, W = MenuArt.WALK_W, H = MenuArt.WALK_H, cell = MenuArt.walkCell;
+    // (in the read-back's pixels: the cells' sizes times its scale)
+    const s = idx.s;
+    const n = MenuArt.WALK_FRAMES, W = MenuArt.WALK_W * s, H = MenuArt.WALK_H * s;
+    const cell = (k: number): [number, number] => MenuArt.walkCell(k).map((v) => v * s) as [number, number];
     // the west frames hang lower below their anchor than the east ones: put the feet 5 px above the bottom
     // in both directions, over a soft shadow
     let bottom = 0, left = W, right = 0;
     for (let k = 0; k < n; k++) {
-      const [x, y, w, h] = bounds(idx, ...cell(k), W, H);
+      const [x, y, w, h] = bounds(idx, ...MenuArt.walkCell(k), MenuArt.WALK_W, MenuArt.WALK_H);
       bottom = Math.max(bottom, y + h - 1 - cell(k)[1]);
       left = Math.min(left, x - cell(k)[0]);
       right = Math.max(right, x + w - 1 - cell(k)[0]);
     }
-    const dy = H - 5 - bottom;
+    const dy = H - 5 * s - bottom;
     const out = document.createElement('canvas');
     out.width = W * n;
     out.height = H;
@@ -196,7 +251,7 @@ export class MenuArt {
     shadow.addColorStop(0, 'rgba(0, 0, 0, 0.5)');
     shadow.addColorStop(1, 'rgba(0, 0, 0, 0)');
     for (let k = 0; k < n; k++) {
-      ctx.setTransform(16, 0, 0, 5, k * W + (left + right + 1) / 2, H - 6);
+      ctx.setTransform(16 * s, 0, 0, 5 * s, k * W + (left + right + 1) / 2, H - 6 * s);
       ctx.fillStyle = shadow;
       ctx.fillRect(-1, -1, 2, 2);
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -212,10 +267,11 @@ export class MenuArt {
     const r = gfx.r;
     r.beginFrame();
     gfx.drawScreen(img);
-    const idx = r.readIndices();
+    const idx = this.read();
     r.fillRect(0, 0, 640, 480, 0);
     const pal = img.ownPalette ? ownPalette(img.palette) : gfx.gamePalette;
-    return toImage(idx, pal, 190, 6, 310, 172, false).toDataURL('image/png');
+    const k = idx.s;
+    return toImage(idx, pal, 190 * k, 6 * k, 310 * k, 172 * k, false).toDataURL('image/png');
   }
 
   /**
@@ -270,14 +326,16 @@ export class MenuArt {
     const r = gfx.r;
     r.beginFrame();
     gr.render(s, ctx);
-    const read = r.readIndicesAsync();
+    const read = this.readAsync();
     r.fillRect(0, 0, 640, 480, 0);
     const idx = await read;
     await nextFrame();
-    const full = toImage(idx, gfx.gamePalette, 0, 52, 640, 428, false);
+    const k = idx.s;
+    const full = toImage(idx, gfx.gamePalette, 0, 52 * k, 640 * k, 428 * k, false);
+    // (twice as large from the HD artwork, for screens with more than one pixel per CSS pixel)
     const out = document.createElement('canvas');
-    out.width = 384;
-    out.height = 257;
+    out.width = k > 1 ? 768 : 384;
+    out.height = k > 1 ? 514 : 257;
     const c2 = out.getContext('2d')!;
     c2.imageSmoothingQuality = 'high';
     c2.drawImage(full, 0, 0, out.width, out.height);

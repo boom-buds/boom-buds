@@ -141,8 +141,12 @@ export class Gfx {
    * HD artwork on or off (Options > Display). On: loads public/data/hd the first time (false when it cannot), then the
    * picture is drawn at its scale. The screen must be drawn again afterwards.
    */
+  /** called when the HD artwork has just been turned on or off (the menus make their pictures again) */
+  onHdChange: (() => void) | null = null;
+
   async setHd(on: boolean): Promise<boolean> {
     if (!on) {
+      const was = !!this.hd;
       if (this.hd) {
         this.r.deleteTexture(this.hd.atlas);
         this.hd = null;
@@ -153,6 +157,7 @@ export class Gfx {
         }
       }
       this.r.setHdScale(1);
+      if (was) this.onHdChange?.();
       return true;
     }
     if (this.hd) return true;
@@ -167,6 +172,7 @@ export class Gfx {
         if (this.ownBase >= 0) for (const [k, v] of Object.entries(m.own ?? {})) frames[this.ownBase + Number(k)] = v;
         this.hd = { m, atlas, frames };
         this.r.setHdScale(m.scale);
+        this.onHdChange?.();
         return true;
       } catch {
         return false;

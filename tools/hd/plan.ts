@@ -94,6 +94,23 @@ const SCREENS = ['FIELD0', 'FIELD1', 'FIELD2', 'FIELD3', 'FIELD4', 'FIELD5', 'FI
 for (const s of SCREENS) {
   jobs.push({ id: `screen-${s}`, kind: 'screen', subject: 'field', screen: s, w: 640, h: 480, aspect: '4:3', cels: [{ frame: -1, crop: [0, 0, 640, 480], x: 0, y: 0 }] });
 }
+/** The pictures of the menus (the original menus' title and main menu, which Options can start with, and the
+ *  backgrounds of their screens and of those the modern menus open: campaign, editor) and between rounds (results,
+ *  a draw, the wheel, the winners). */
+const PICTURES: [string, string][] = [
+  ['TITLE', 'title'],
+  ['MAINMENU', 'mainmenu'],
+  ...[0, 1, 2, 3, 4, 5, 6].map((n): [string, string] => [`GLUE${n}`, 'backdrop']),
+  ['RESULTS', 'results'],
+  ['DRAW', 'draw'],
+  ['ROULETTE', 'roulette'],
+  ...[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((n): [string, string] => [`VICTORY${n}`, 'victory']),
+  ['TEAM0', 'victory'],
+  ['TEAM1', 'victory'],
+];
+for (const [s, subject] of PICTURES) {
+  jobs.push({ id: `screen-${s}`, kind: 'screen', subject, screen: s, w: 640, h: 480, aspect: '4:3', cels: [{ frame: -1, crop: [0, 0, 640, 480], x: 0, y: 0 }] });
+}
 
 ensureDir(join(CACHE, 'ref'));
 const tmp = join(tmpdir(), `boombuds-hd-${process.pid}-p.png`);
