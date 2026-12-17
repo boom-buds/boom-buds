@@ -4,7 +4,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { useMenu } from './ctx.ts';
-import { Modal, Stepper, Toggle } from './ui.tsx';
+import { Item, Modal, Stepper, Toggle } from './ui.tsx';
 import { enter1997, mode1997 } from '../app/modes.ts';
 import { resetSettings } from '../app/settings.ts';
 import { showDiag } from '../app/diag.ts';
@@ -19,10 +19,10 @@ import { isTouchDevice, TOUCH_LAYOUT_AUTO, TOUCH_LAYOUT_BUTTONS, TOUCH_LAYOUT_KE
 
 /** the hint under each choice of On-screen controls (Settings.touchLayout) */
 const TOUCH_HINTS = [
-  'keys on a tablet-sized screen, a stick and buttons on a phone',
-  'a stick and two buttons at the sides',
-  'in a round, a finger anywhere on your side is the stick; tap to drop a bomb',
-  'arrow keys, bomb and special, at the bottom of your side',
+  'Keys on a tablet, a stick and buttons on a phone',
+  'A stick and two buttons at the sides',
+  'In a round, drag anywhere on your side; tap to bomb',
+  'Arrow keys, bomb and special at the bottom of your side',
 ];
 
 const VOLUMES = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1];
@@ -57,39 +57,30 @@ export function Options(): JSX.Element {
           <Stepper label="Music" value={st.musicVolume} wrap={false} options={VOLUMES.map(pct)} onChange={(v) => change(() => { st.musicVolume = v; app.audio.setMusicVolume(v); })} />
           <Stepper label="Sound effects" value={st.sfxVolume} wrap={false} options={VOLUMES.map(pct)} onChange={(v) => change(() => { st.sfxVolume = v; app.audio.setSfxVolume?.(v); app.audio.playGroup(20); })} />
           <Toggle label="Music during rounds" value={!st.disable_game_music} onChange={(v) => change(() => (st.disable_game_music = v ? 0 : 1))} />
-          <div class="setting">
-            <label>
-              Round music
-              <div class="small muted">{trackSummary(tickedTracks(st).length, !!st.trackShuffle)}</div>
-            </label>
+          <Item label="Round music" hint={trackSummary(tickedTracks(st).length, !!st.trackShuffle)}>
             <button class="btn small" disabled={!!st.disable_game_music} onClick={() => setTracks(true)}>Choose…</button>
-          </div>
-          <div class="setting">
-            <label>
-              Sounds &amp; Voices
-              <div class="small muted">every recording of the CD, 1,056 of them never used by the game: listen, and choose what plays</div>
-            </label>
+          </Item>
+          <Item label="Sounds & Voices" hint="Hear every recording of the CD and choose what plays">
             <button class="btn small" onClick={() => setVoices(true)}>Open…</button>
-          </div>
+          </Item>
           <h2>Display</h2>
           <Toggle
             label="HD artwork"
-            hint={mode1997() ? 'not in 1997 mode' : hdNote || 'the bombers, bombs, flames, power-ups and arenas remastered with three times the detail (a few MB more to load)'}
+            hint={mode1997() ? 'Not in 1997 mode' : hdNote || 'Remastered bombers, bombs and arenas (a few MB more)'}
             value={!!st.hd}
             onChange={(v) => change(() => {
               st.hd = v ? 1 : 0;
-              void app.applyHd().then((ok) => setHdNote(ok ? '' : 'could not be loaded: check the connection'));
+              void app.applyHd().then((ok) => setHdNote(ok ? '' : 'Could not be loaded: check the connection'));
             })}
           />
-          <Toggle label="Sharp pixels only (whole-number scaling)" hint="smaller picture, no blending between pixels" value={!!st.integerScale} onChange={(v) => change(() => { st.integerScale = v ? 1 : 0; app.layout(); })} />
+          <Toggle label="Sharp pixels" hint="Whole-number scaling: a smaller picture, no blending" value={!!st.integerScale} onChange={(v) => change(() => { st.integerScale = v ? 1 : 0; app.layout(); })} />
           <Toggle
             label="Frame rate and input delay"
-            hint="how long a press takes to reach a drawn frame here: compare one screen with another"
+            hint="Shows how long a press takes to reach the screen"
             value={!!st.diagnostics}
             onChange={(v) => change(() => { st.diagnostics = v ? 1 : 0; showDiag(v); })}
           />
-          <div class="setting">
-            <label>Full screen</label>
+          <Item label="Full screen" hint="Or press Alt+Enter">
             <button
               class="btn small"
               onClick={() => {
@@ -97,27 +88,27 @@ export function Options(): JSX.Element {
                 else void document.documentElement.requestFullscreen?.().catch(() => {});
               }}
             >
-              Toggle (Alt+Enter)
+              Toggle
             </button>
-          </div>
+          </Item>
         </div>
         <div class="panel scroll">
           <h2>Game</h2>
           <Toggle
-            label="Fast-forward when only computer players are left"
-            hint="rounds run four times as fast once every player of this device is out"
+            label="Fast-forward"
+            hint="4× speed once all players of this device are out"
             value={!!st.fastForward}
             onChange={(v) => change(() => (st.fastForward = v ? 1 : 0))}
           />
           <Toggle
             label="Poop bombs"
-            hint="a bomb laid during a Poops disease looks like a poop (only on this device; it is still a bomb)"
+            hint="With the Poops disease, bombs look like poops here"
             value={!!st.poopBombs}
             onChange={(v) => change(() => (st.poopBombs = v ? 1 : 0))}
           />
           <Toggle
             label="Vibration"
-            hint="gamepads that can rumble, and phones played on their touch screen, feel what happens to their bomber"
+            hint="Gamepads and phones rumble with the action"
             value={!!st.rumble}
             onChange={(v) => change(() => (st.rumble = v ? 1 : 0))}
           />
@@ -135,13 +126,12 @@ export function Options(): JSX.Element {
               onChange={(v) => change(() => { st.touchLayout = v; app.layout(); })}
             />
           )}
-          <Toggle label="Computer players take over lost network players" value={!!st.lost_net_revert_ai} onChange={(v) => change(() => (st.lost_net_revert_ai = v ? 1 : 0))} />
+          <Toggle label="Computer takes over lost players" hint="In network games, when a player's connection is lost" value={!!st.lost_net_revert_ai} onChange={(v) => change(() => (st.lost_net_revert_ai = v ? 1 : 0))} />
           <h2>1997 mode</h2>
-          <div class="small muted">
-            Play exactly like the original game: its menus, pixel for pixel, its hidden mouse, its waits between
-            rounds and its slippery ice. Just for this visit: your settings stay as they are, and the Back to today button brings you
-            back.
-          </div>
+          <p class="note">
+            Play exactly like the original game: its menus pixel for pixel, its hidden mouse, its waits between rounds
+            and its slippery ice. Only for this visit: your settings stay, and Back to today brings you back.
+          </p>
           <button
             class="btn"
             onClick={() => {
@@ -155,31 +145,31 @@ export function Options(): JSX.Element {
             <summary>Keep some of the original's ways</summary>
             <Toggle
               label="Start with the original menus"
-              hint="with its level editor and campaign mode"
+              hint="With its level editor and campaign mode"
               value={!!st.classicMenus}
               onChange={(v) => change(() => (st.classicMenus = v ? 1 : 0))}
             />
             <Toggle
               label="Original mouse in those menus"
-              hint="no cursor outside dialogs, clicks ignored"
+              hint="No cursor outside dialogs, clicks ignored"
               value={!!st.classicMouse}
               onChange={(v) => change(() => (st.classicMouse = v ? 1 : 0))}
             />
             <Toggle
               label="Original waits between rounds"
-              hint="the next screen can only be reached after a moment"
+              hint="The next screen comes only after a moment"
               value={!!st.classicWaits}
               onChange={(v) => change(() => (st.classicWaits = v ? 1 : 0))}
             />
             <Toggle
               label="Original ice on the Hockey Rink"
-              hint="your bomber starts, stops and turns a quarter of a second after you do (in network games, the host's choice)"
+              hint="Your bomber reacts ¼ s late; online, the host decides"
               value={!!st.classicIce}
               onChange={(v) => change(() => (st.classicIce = v ? 1 : 0))}
             />
             <Toggle
               label="Intro movie of the 1997 CD"
-              hint="when the original menus start, once per visit; any key skips it"
+              hint="Once per visit with the original menus; any key skips"
               value={!!st.introMovie}
               onChange={(v) => change(() => (st.introMovie = v ? 1 : 0))}
             />
@@ -191,11 +181,11 @@ export function Options(): JSX.Element {
             <button class="btn small" onClick={() => exit({ kind: 'campaign' })}>Campaign mode</button>
           </div>
           <h2>About</h2>
-          <div class="small muted">
-            Boom Buds is a fan remake of Atomic Bomberman (Interplay / Hudson Soft, 1997), running the original game data
-            through a re-implementation of its rules. Network games meet through public relays and then play directly
+          <p class="note">
+            Boom Buds is a fan remake of Atomic Bomberman (Interplay / Hudson Soft, 1997). It runs the original game data
+            through a re-implementation of its rules. Network games meet through public relays, then play directly
             between the players' browsers.
-          </div>
+          </p>
           <div class="row">
             {/* (the TV app has no browser: it shows the policy itself) */}
             {isTvApp() ? (
@@ -215,16 +205,12 @@ export function Options(): JSX.Element {
           {hasUsageStats() && (
             <Toggle
               label="Usage statistics"
-              hint="basic usage of the website, to make the game better"
+              hint="Basic website usage, to make the game better"
               value={usageStatsOn()}
               onChange={(v) => change(() => setUsageStats(v))}
             />
           )}
-          <div class="setting">
-            <label>
-              Reset all settings
-              <div class="small muted">controls, rules, line-ups and options back to how they came; your schemes{hasUsageStats() ? ' and your usage statistics choice' : ''} stay</div>
-            </label>
+          <Item label="Reset all settings" hint={hasUsageStats() ? 'All as it came, except schemes and statistics choice' : 'All as it came, except your schemes'}>
             <button
               class="btn small ghost"
               onClick={() => {
@@ -235,7 +221,7 @@ export function Options(): JSX.Element {
             >
               {resetting ? 'Sure? Reset' : 'Reset'}
             </button>
-          </div>
+          </Item>
         </div>
       </div>
       {schemes && (
@@ -284,9 +270,9 @@ function PrivacyPolicy(props: { onClose: () => void }): JSX.Element {
 }
 
 function trackSummary(n: number, shuffle: boolean): string {
-  if (!n) return 'no music: every track is unticked';
+  if (!n) return 'No music: every track is unticked';
   const which = n === ROUND_TRACKS.length ? 'all the tracks' : n === 1 ? '1 track' : `${n} tracks`;
-  return shuffle ? `${which}, in random order` : `each arena its own (${which})`;
+  return shuffle ? `${which[0].toUpperCase()}${which.slice(1)}, in random order` : `Each arena its own track (${which})`;
 }
 
 /**
@@ -338,7 +324,7 @@ function RoundMusic(props: { onClose: () => void }): JSX.Element {
           redraw((x) => x + 1);
         }}
       />
-      <div class="small muted">
+      <div class="note">
         {st.trackShuffle ? 'Every round plays one of the ticked tracks at random.' : 'An arena whose track is unticked plays one of the ticked tracks instead.'}
       </div>
       <div class="track-list">

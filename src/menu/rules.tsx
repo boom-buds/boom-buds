@@ -5,7 +5,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { useMenu } from './ctx.ts';
-import { Modal, Stepper, Toggle, Picker, changing } from './ui.tsx';
+import { Item, Modal, Stepper, Toggle, Picker, changing } from './ui.tsx';
 import { ARENA_COUNT } from './art.ts';
 import { cleanLevels, type Settings } from '../app/settings.ts';
 import type { Game } from '../app/Game.ts';
@@ -313,7 +313,7 @@ export function ArenaListPicker(props: {
   };
   return (
     <Modal title="Pick the arenas" onClose={props.onClose} wide>
-      <div class="small muted">Each round is played on one of the ticked arenas, at random.</div>
+      <p class="note">Each round is played on one of the ticked arenas, at random.</p>
       <div class="row">
         <button class="btn small" onClick={() => setOn(new Set(Array.from({ length: ARENA_COUNT }, (_, n) => n)))}>All</button>
         <button class="btn small" onClick={() => setOn(new Set(special))}>Special ones</button>
@@ -328,7 +328,7 @@ export function ArenaListPicker(props: {
                 <span class="tick">{on.has(n) ? '✓' : ''}</span>
               </span>
               <b>{arenaTitle(g, n)}</b>
-              <small>{feats.length ? feats.join(', ') : 'classic'}</small>
+              <small>{feats.length ? `${feats[0][0].toUpperCase()}${feats.join(', ').slice(1)}` : 'Classic'}</small>
             </button>
           );
         })}
@@ -375,7 +375,8 @@ export function RulesPanel(props: { rules: Rules; onChange?: (r: Rules) => void;
   const tag = (...keys: (keyof Rules)[]) => is(...keys) && <span class="asked-tag">asked</span>;
   return (
     <div class="panel scroll">
-      <h2>Arena &amp; rules {props.note ? <span class="hint">{props.note}</span> : ro && <span class="hint">set by the host</span>}</h2>
+      <h2>Arena &amp; rules</h2>
+      {(props.note || ro) && <p class="note">{props.note ?? 'Set by the host'}</p>}
       <ArenaPicker rules={rules} asked={is('level', 'levels', 'listName')} onChange={onChange ? (c) => set(c) : undefined} />
       <Stepper
         label={rules.winByKills ? 'Kills to win' : 'Wins to take the match'}
@@ -385,10 +386,9 @@ export function RulesPanel(props: { rules: Rules; onChange?: (r: Rules) => void;
         onChange={onChange ? (v) => set({ wins: v }) : undefined}
       />
       <Stepper label="Round time" value={rules.playtime} asked={is('playtime')} options={PLAYTIMES.map((t) => ({ value: t, label: timeLabel(t) }))} onChange={onChange ? (v) => set({ playtime: v }) : undefined} />
-      <div class={`setting ${is('scheme') ? 'asked' : ''}`}>
-        <label>Scheme {sl.max && <span class="small">· up to {sl.max} players</span>}{tag('scheme')}</label>
+      <Item label="Scheme" hint={sl.max ? `Up to ${sl.max} players` : undefined} asked={is('scheme')}>
         <button class="btn small" disabled={ro} onClick={() => setPickScheme(true)}>{sl.title}</button>
-      </div>
+      </Item>
       <Stepper
         label="Revenge Carts"
         value={rules.revengeCarts ?? 0}
@@ -397,10 +397,10 @@ export function RulesPanel(props: { rules: Rules; onChange?: (r: Rules) => void;
         onChange={onChange ? (v) => set({ revengeCarts: v }) : undefined}
         hint={
           rules.revengeCarts === 2
-            ? 'Out of a round? Throw bombs from a hover cart round the edge; take out an enemy with one and you are back in.'
+            ? 'Players who are out bomb from carts; a kill brings them back'
             : rules.revengeCarts
-              ? 'Out of a round? Come back in a hover cart round the edge and throw bombs in. Not in 1997 mode.'
-              : 'Players who are out of a round could throw bombs in from hover carts round the edge.'
+              ? 'Players who are out throw bombs from hover carts'
+              : 'Players who are out could throw bombs from hover carts'
         }
       />
       <Toggle label="Teams (white against red)" value={!!rules.teamPlay} asked={is('teamPlay')} onChange={onChange ? (v) => set({ teamPlay: v ? 1 : 0, winByKills: v ? 0 : rules.winByKills }) : undefined} />
@@ -412,7 +412,7 @@ export function RulesPanel(props: { rules: Rules; onChange?: (r: Rules) => void;
         <Toggle label="Stomped bombs explode" value={!!rules.stomped} asked={is('stomped')} onChange={onChange ? (v) => set({ stomped: v ? 1 : 0 }) : undefined} />
         <Toggle label="Diseases can be destroyed" value={!!rules.diseases} asked={is('diseases')} onChange={onChange ? (v) => set({ diseases: v ? 1 : 0 }) : undefined} />
         <Toggle label="Win the match by kills" disabled={!!rules.teamPlay} value={!!rules.winByKills} asked={is('winByKills')} onChange={onChange ? (v) => set({ winByKills: v ? 1 : 0 }) : undefined} />
-        <Toggle label="Gold Bud bonus game" hint="the match winner spins the wheel for a power-up" value={!!rules.goldman} asked={is('goldman')} onChange={onChange ? (v) => set({ goldman: v ? 1 : 0 }) : undefined} />
+        <Toggle label="Gold Bud bonus game" hint="The match winner spins the wheel for a power-up" value={!!rules.goldman} asked={is('goldman')} onChange={onChange ? (v) => set({ goldman: v ? 1 : 0 }) : undefined} />
       </details>
       {pickScheme && (
         <Picker
@@ -424,7 +424,7 @@ export function RulesPanel(props: { rules: Rules; onChange?: (r: Rules) => void;
             const items = schemes.map((s) => {
               const l = schemeLabel(s.name);
               const own = mine[s.file.toUpperCase()] !== undefined;
-              return { value: s.file.toUpperCase(), label: own ? `★ ${l.title}` : l.title, sub: l.max ? `${l.max} players` : '', own };
+              return { value: s.file.toUpperCase(), label: own ? `★ ${l.title}` : l.title, sub: l.max ? `Up to ${l.max} players` : '', own };
             });
             return [...items.filter((i) => i.own), ...items.filter((i) => !i.own)];
           })()}

@@ -46,7 +46,7 @@ export function setDescription(s: ControlSet | null): string {
       return 'Point to walk · left bomb · right special';
     case 'touch':
       // (the layout this screen plays with: Options > Game > On-screen controls)
-      if (touchModeInRounds() === 'keys') return s.side === 'both' ? 'Keys in the bottom left corner; a second player takes the right' : s.side === 'middle' ? 'Keys in the middle of the bottom edge' : `Keys in the bottom ${s.side} corner`;
+      if (touchModeInRounds() === 'keys') return s.side === 'both' || s.side === 'left' ? 'Keys at the bottom left' : s.side === 'middle' ? 'Keys at the bottom middle' : 'Keys at the bottom right';
       return s.side === 'both' ? 'On-screen stick and buttons' : `Stick and buttons on the ${s.side} side`;
   }
 }
@@ -237,7 +237,7 @@ export function ControlPicker(props: {
               onClick={() => props.onPick(s.id)}
             >
               <span>{s.name}</span>
-              <span class="small muted" style={{ marginLeft: 'auto', fontFamily: 'system-ui' }}>{clash ? 'in use' : setDescription(s)}</span>
+              <span class="support" style={{ marginLeft: 'auto' }}>{clash ? 'In use' : setDescription(s)}</span>
             </button>
           );
         })}
@@ -246,7 +246,7 @@ export function ControlPicker(props: {
             ＋ New keyboard controls…
           </button>
         ) : null}
-        <div class="small muted">
+        <div class="note">
           {isTvApp() ? 'Two players can share a gamepad: one takes its left half, the other its right half.' : 'Gamepads appear here once you press one of their buttons; two players can share one, a half each.'}
         </div>
       </div>

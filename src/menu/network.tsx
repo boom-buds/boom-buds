@@ -205,7 +205,7 @@ export function NetworkGame(props: { enterLobby: (net: NetSession) => void }): J
                   <div class="thumb" style={{ backgroundImage: gm.level >= 0 && pics[gm.level] ? `url(${pics[gm.level]})` : undefined }}>{gm.level < 0 ? '🎲' : ''}</div>
                   <div class="grow">
                     <b>{gm.host}</b>
-                    <div class="small muted">
+                    <div class="support">
                       {gm.players} player{gm.players === 1 ? '' : 's'} · {gm.level < 0 ? 'random arena' : g.app.text.messages[150 + gm.level]}
                     </div>
                   </div>
@@ -224,11 +224,11 @@ export function NetworkGame(props: { enterLobby: (net: NetSession) => void }): J
           <button class="btn primary" data-autofocus="" disabled={status === 'offline' || !!busy} onClick={() => void create()}>
             {busy === 'create' ? 'Creating…' : 'Create a game'}
           </button>
-          <div class="small muted">Players on this network see it in their list; friends elsewhere join with its code.</div>
+          <p class="note">Players on this network see it in their list; friends elsewhere join with its code.</p>
           <h2>Join with a code</h2>
           <CodeInput onSubmit={(c) => void join(c)} />
           <div class="status">{busy.startsWith('join') ? 'Joining…' : ''}</div>
-          {RELAY_NOTES[relay] && <div class="small muted relay-note">⚠ {RELAY_NOTES[relay]}</div>}
+          {RELAY_NOTES[relay] && <p class="note relay-note">⚠ {RELAY_NOTES[relay]}</p>}
         </div>
       </div>
     </div>
@@ -412,7 +412,7 @@ export function Lobby(props: { model: LobbyModel; onLeave: () => void }): JSX.El
                   slot={i}
                   name={net.memberName(s.owner)}
                   set={own ? findSet(g.settings.controls, s.ctl ?? '') : null}
-                  note={own ? undefined : view.labels[i] || 'remote player'}
+                  note={own ? undefined : view.labels[i] || 'Remote player'}
                   team={team}
                   onTeam={me ? () => model.setMyLook(me.ctl, withTeam({ color: me.color, team: me.team }, s.team ^ 1)) : undefined}
                   onColor={me ? () => setColorFor({ ctl: me.ctl, slot: i }) : undefined}
@@ -423,9 +423,9 @@ export function Lobby(props: { model: LobbyModel; onLeave: () => void }): JSX.El
             })}
             {canAdd && <button class="pcard add" onClick={() => setPicker(-1)}>＋ Add a player on this device</button>}
           </div>
-          {!mine.length && <div class="small muted">You are watching. Add a player to play from this device.</div>}
-          {canAdd && <div class="small muted">{joinHint(g)}</div>}
-          {!!model.waiting.length && <div class="small muted">Back with their device: {model.waiting.map((p) => p.label).join(', ')}</div>}
+          {!mine.length && <p class="note">You are watching. Add a player to play from this device.</p>}
+          {canAdd && <p class="note">{joinHint(g)}</p>}
+          {!!model.waiting.length && <p class="note">Back with their device: {model.waiting.map((p) => p.label).join(', ')}</p>}
           <h2>Computer players</h2>
           <div class="players">
             {view.slots.map((s, i) => {
@@ -461,7 +461,7 @@ export function Lobby(props: { model: LobbyModel; onLeave: () => void }): JSX.El
         <RulesPanel
           rules={view.rules}
           asked={model.isHost ? undefined : asked}
-          note={model.isHost ? undefined : `${hostName} decides: your changes are sent as requests`}
+          note={model.isHost ? undefined : `${hostName} decides; your changes are sent as requests`}
           onChange={model.isHost ? (r) => model.setRules(r) : askRules}
         />
       </div>

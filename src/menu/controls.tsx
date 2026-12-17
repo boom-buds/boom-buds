@@ -49,25 +49,21 @@ export function Controls(): JSX.Element {
 
   const devices = (
     <div class="panel">
-      <h2>
-        Gamepads, remote and more <span class="hint">two players can share a gamepad, a half each</span>
-      </h2>
+      <h2>Gamepads, remote and more</h2>
+      <p class="note">Two players can share a gamepad, a half each</p>
       <div class="sets">
         {/* each card is a stop of the navigation: nothing in them to press, and they must still be reachable */}
         {others.map((s) => (
           <div class="set-card" tabIndex={0} role="group" aria-label={`${s.name}: ${setDescription(s)}`}>
             <b>{s.name}</b>
             <ControllerArt set={s} />
-            <span class="small muted">{setDescription(s)}</span>
+            <span class="support">{setDescription(s)}</span>
           </div>
         ))}
         {!pads.length && (
           <div class="set-card" tabIndex={0}>
             <b>Gamepads</b>
-            <span class="small muted">
-              Connect a gamepad (USB or Bluetooth) and press one of its buttons: it appears here and in the player
-              lists.
-            </span>
+            <span class="support">Connect a gamepad (USB or Bluetooth) and press a button: it appears here and in the player lists.</span>
           </div>
         )}
       </div>
@@ -76,15 +72,13 @@ export function Controls(): JSX.Element {
 
   const keyboard = (
     <div class="panel">
-      <h2>
-        Keyboard sets <span class="hint">{keyboards ? 'keys light up when you press them' : 'a keyboard is not in use here'}</span>
-      </h2>
+      <h2>Keyboard sets</h2>
       {keyboards ? (
         <>
-          <div class="small muted">
-            Up to four players share a keyboard (some keyboards cannot tell many keys held at once apart). In the
-            original 1997 menus the sets are KEY 0, KEY 1 and so on, as marked.
-          </div>
+          <p class="note">
+            Keys light up when you press them. Up to four players share a keyboard (some keyboards cannot tell many
+            keys held at once apart). In the original 1997 menus the sets are KEY 0, KEY 1 and so on, as marked.
+          </p>
           <div class="sets">
             {keySets.map((s) => (
               <div class="set-card">
@@ -138,10 +132,10 @@ export function Controls(): JSX.Element {
           </div>
         </>
       ) : (
-        <div class="small muted">
+        <p class="note">
           A keyboard works here too: plug one in (or pair it over Bluetooth) and press a key. Its four sets —
           up to four players on one keyboard — then appear here and in the player lists.
-        </div>
+        </p>
       )}
     </div>
   );

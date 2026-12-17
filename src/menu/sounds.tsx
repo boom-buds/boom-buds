@@ -4,7 +4,7 @@
 import type { JSX } from 'preact';
 import { useState } from 'preact/hooks';
 import { useMenu } from './ctx.ts';
-import { Modal, Stepper } from './ui.tsx';
+import { Item, Modal, Stepper } from './ui.tsx';
 import { SOUND_EVENTS, SOUND_SETS, ticked, type SoundEvent } from '../app/voices.ts';
 
 interface Take {
@@ -70,7 +70,7 @@ export function SoundsVoices(props: { onClose: () => void }): JSX.Element {
       .sort((a, b) => a.name.localeCompare(b.name));
     return (
       <Modal title="Lines the game never used" onClose={() => setOpen(null)} wide>
-        <div class="small muted">
+        <div class="note">
           Recorded for the game but never in its list: lines left out, sound effects, and lines with words the game kept out. They are
           here to be heard only.
         </div>
@@ -83,7 +83,7 @@ export function SoundsVoices(props: { onClose: () => void }): JSX.Element {
     const takes = takesOf(e);
     return (
       <Modal title={e.name} onClose={() => setOpen(null)} wide>
-        <div class="small muted">
+        <div class="note">
           A ticked recording can play when this happens{e.series ? ' (the game picks a few of them at random for each half hour of play)' : ''}.
         </div>
         <div class="track-list">{takes.map((t) => row(t, e))}</div>
@@ -103,7 +103,7 @@ export function SoundsVoices(props: { onClose: () => void }): JSX.Element {
           apply();
         }}
       />
-      <div class="small muted">
+      <div class="note">
         The CD has 2,027 recordings and the game plays 971 of them. Most of the others are the actors' other takes of the same lines: the
         Extended set plays those too. Your own ticks stay on top of the set; choosing a set again clears them. 1997 mode always plays the
         original set.
@@ -113,29 +113,18 @@ export function SoundsVoices(props: { onClose: () => void }): JSX.Element {
           const takes = takesOf(e);
           const on = takes.filter((t) => ticked(st, e, t.name, t.original, false)).length;
           return (
-            <div class="setting" key={e.base}>
-              <label>
-                {e.name}
-                <span class="small muted">
-                  {' '}
-                  {on} of {takes.length}
-                </span>
-              </label>
+            <Item key={e.base} label={e.name} hint={`${on} of ${takes.length} ticked`}>
               <button class="btn small" onClick={() => setOpen(e)}>
                 Open
               </button>
-            </div>
+            </Item>
           );
         })}
-        <div class="setting">
-          <label>
-            Lines the game never used
-            <span class="small muted"> {unused}</span>
-          </label>
+        <Item label="Lines the game never used" hint={`${unused} recordings, to hear only`}>
           <button class="btn small" onClick={() => setOpen('unused')}>
             Open
           </button>
-        </div>
+        </Item>
       </div>
     </Modal>
   );
