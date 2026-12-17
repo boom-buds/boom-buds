@@ -26,17 +26,34 @@ generated pictures; it is in the project folder, so it is backed up with it).
 2. `node tools/hd/generate.ts [--only <prefix>] [--again <job>,<job>...] [--api]`: asks Antigravity (`tools/dev/agy-image.mjs`, Nano
    Banana 3, free but about 50 pictures a week) or, with `--api`, the paid Gemini API (`tools/dev/gemini-image.mjs`, the same
    model at 2K, about $0.05 a picture; needs `GEMINI_API_KEY`, `GEMINI_IMAGE_SIZE` changes the size) for each job, with one fixed prompt per subject (`prompts.ts`: same pose, place, size, silhouette and
-   colours; remastered detail; flat magenta kept) and, for the bomber, a style anchor
+   colours; remastered detail; flat magenta kept; a sheet that is not what its subject says asked as another, such
+   as the deaths that are only flying bits, and a line of its own for a sheet where the model got something wrong)
+   and, for the bomber, a style anchor
    (`cache/anchor-bomber.png`: the first approved bomber sheet, so that every later sheet matches it). The most seen
    jobs go first. When the quota is used up it waits until the time the error gives, then goes on. Takes are written
    outside Dropbox first, then copied in (Dropbox may hold a new file for a moment). Every answer is
    kept (`cache/gen/<job>.<n>.png`) with a log line (`cache/gen/log.jsonl`: prompt, references, time, outcome).
-3. `node tools/hd/register.ts [--only <prefix>]`: each sheet's latest take (or the one `cache/pick.json` names; never one `cache/reject.json` turns down after a look, `{ "<job>": [<take n>] }`) is
+
+   Or, at half the API's price, `node tools/hd/batch.ts [--only <prefix>] [--again <job>,...] [--all] [--skip <job>,...]`:
+   every job still to do (or all of them) in one Gemini Batch API job, same prompts and references, 2K (about $0.03 a
+   picture with its tokens; 125 sheets came back in 4 minutes). `--resume batches/<id>` fetches one sent before.
+   The 2K takes are sharper and more faithful than Antigravity's (1K), so every sheet was remade with it (December
+   2026). The model's own filter refuses some pictures (`PROHIBITED_CONTENT`), and no setting turns it off (the batch
+   turns off the filters that can be): the words matter, so the prompts speak of a toy robot and cartoon gags, never
+   of a bomber that dies, of bones or a skull, and a head on its own is asked as a head, not a death. The
+   picture alone can set it off too, at random: `--prompts <file.json> [--no-anchor]` sends each job once per
+   prompt of the file's array ("" for the picture with no text). The two sheets refused or drawn wrong under the
+   long prompt (a body without its head: the model gave it one back; a head on its own) came out right with
+   "Make an HD version of this image." and no anchor, 2 of 4 tries each.
+3. `node tools/hd/register.ts [--only <prefix>]`: each sheet's latest take (or the one `cache/pick.json` names, `{ "<job>": n }`,
+   or `{ "<job>": { "take": n, "cels": { "<frame>": n } } }` for cels chosen by eye from another take; never one
+   `cache/reject.json` turns down after a look, `{ "<job>": [<take n>] }`) is
    brought to the sheet's HD size, its magenta keyed out (`tools/lib/cutout.ts`: the background is what joins the
    border, and only near it is the magenta's spill taken out, so a purple jelly stays purple), and every cel moved
-   (up to 8 pixels) to where its outline best covers the original's. A cel is kept when the outlines overlap enough (IoU 0.78
-   or more) and its colours, shrunk back to 1x, are close to the original's (48 or less, out of 255); otherwise the
-   cel is the original smoothly enlarged (xBR), so its animation stays HD throughout, and the job can be generated
+   (up to 16 pixels) to where its outline best covers the original's. A cel is kept when the outlines overlap enough (IoU 0.78
+   or more; a cel of specks, dust or flying bits, whose specks no redrawing puts back pixel for pixel: when 80% of its
+   specks and of the original's lie within one original pixel of the other's) and its colours, shrunk back to 1x, are close to the original's (48 or less, out of 255); otherwise the same cel of
+   another take of the sheet, the newest that passes, or else the original smoothly enlarged (xBR), so its animation stays HD throughout, and the job can be generated
    again (`generate.ts --again <job>`). A kept cel is cut
    to the original frame's box at 3x (so the hotspot is the original's), its outline the generated one inside the
    original's grown by 3 pixels, holes filled from the original. Its colours are pulled back towards the original's,

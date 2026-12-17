@@ -11,7 +11,7 @@ import { existsSync, appendFileSync, copyFileSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CACHE, ensureDir, jobs } from './lib.ts';
-import { promptFor } from './prompts.ts';
+import { promptFor, subjectOf } from './prompts.ts';
 import { takes as takesIn } from './takes.ts';
 
 const args = process.argv.slice(2);
@@ -75,9 +75,9 @@ async function worker(): Promise<void> {
     const j = all[next++];
     if (!j) return;
     const ref = join(CACHE, 'ref', `${j.id}.png`);
-    const anchor = join(CACHE, `anchor-${j.subject.startsWith('bomber') ? 'bomber' : j.subject}.png`);
+    const anchor = join(CACHE, `anchor-${subjectOf(j).startsWith('bomber') ? 'bomber' : subjectOf(j)}.png`);
     const refs = [ref, ...(existsSync(anchor) ? [anchor] : [])];
-    const prompt = promptFor(j.subject) + (refs.length > 1 ? ' The second picture shows the same subject already remastered: match its style, materials and lighting exactly, but take every shape, pose and position from the first picture only.' : '');
+    const prompt = promptFor(j, refs.length > 1);
     for (let attempt = 1; ; attempt++) {
       const n = takes(j.id).length;
       const tmp = join(tmpdir(), `boombuds-hd-${j.id}.png`); // out of Dropbox, which may hold a new file a while
