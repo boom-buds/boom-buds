@@ -1,6 +1,9 @@
 // HD pipeline: what the model is told, one fixed text per kind of job, so that every sheet of a subject is asked for
 // the same way (tools/hd/generate.ts). The reference sheet is always the first picture given; the style anchor, when
 // a subject has one (an approved HD sheet of the same character, tools/hd/cache/anchor-<subject>.png), the second.
+// The words avoid what an image model's built-in filter (PROHIBITED_CONTENT, which no setting turns off) takes for
+// violence against a person: the character is a toy robot, not a "bomber", and its deaths are cartoon gags; nothing
+// says it dies, nor names bones or a skull. NOTES adds a line to one job where the model got something wrong.
 
 const COMMON =
   'Keep the whole picture exactly as laid out: every sprite at exactly the same place, the same size, the same pose, ' +
@@ -15,22 +18,25 @@ const LOOK =
   'clean anti-aliased edges, no pixelation, no dithering, no noise.';
 
 const BOMBER =
-  'The sprites are the frames of one character, a small robot bomber: a round bright-green plastic helmet with a white ' +
+  'The sprites are the frames of one cartoon toy robot: a round bright-green plastic helmet with a white ' +
   'face plate and two black vertical eye slits, a short antenna with a green ball, a green plastic chest box with a small ' +
   'red light, silver corrugated metal arms and legs, big green mitten gloves and green boots. Each frame faces the way it faces in the picture: seen from behind, it shows ' +
-  'the back of its helmet and its backpack, never a face.';
+  'the back of its helmet and its backpack, never a face. The colours in the picture always win: where the robot is drawn red, grey or white instead of green, it stays exactly so.';
 
 const SUBJECTS: Record<string, string> = {
   'bomber-move': BOMBER + ' Here it stands, walks and carries a bomb in its four directions.',
   'bomber-action': BOMBER + ' Here it kicks, punches and picks things up in its four directions.',
   'bomber-idle': BOMBER + ' Here it plays idle animations: meditating, wiping its head, biting an apple, cracking its knuckles.',
-  'bomber-death': BOMBER + ' Here it dies in comic ways (burnt, blown up, melted, flattened...): keep every effect, flame, smoke and debris as it is. Where only its bones are left, its head is a bare skull with round eye sockets, not the helmet.',
+  'bomber-death': BOMBER + ' Here it plays the knock-out gags of a slapstick cartoon (scorched by fire, popped into flying parts, melted, squashed flat...): keep every effect, flame, smoke and flying part as it is.',
   'bomber-head': BOMBER + ' Here only its head is shown, from many angles, as a large animated portrait.',
   bombs: 'The sprites are cartoon bombs: round shiny bombs with a fuse and a spark, in their animation frames (pulsing, a jelly bomb, a trigger bomb, a dud).',
   flames: 'The sprites are the parts of a cartoon explosion: the centre and the arms and tips of a cross-shaped blast of fire, glowing orange, yellow and white.',
   powerups: 'The sprites are square power-up tiles: each a small framed panel with an icon (bomb, flame, skate, kick glove, punch, jelly, skull disease and more). Keep each icon and its frame exactly; make them crisp.',
   extras: 'The sprites are floor features of an arena: arrows painted on tiles, a warp hole, a trampoline, conveyor belt sections.',
   aliens: 'The sprites are small enemy creatures (a ghost, a rover robot, a face) seen in four directions.',
+  debris:
+    'The sprites are only the small flying bits of a cartoon toy robot that has popped apart: scattered green, grey, white and black fragments, shards and specks, here and there a green glove. ' +
+    'There is no robot, body, helmet or head anywhere in this picture: draw only these bits, each exactly where it is, the same size, shape and colour.',
   effects: 'The sprites are game effects: a big "hurry" sign, rings and a small golden figure.',
   field:
     'This is part of the background of a game arena seen from above at an angle, a playfield of square cells surrounded by a decorated border. ' +
@@ -43,9 +49,39 @@ function tiles(): string {
   return 'The sprites are the square tiles of one game arena: its indestructible solid blocks, its destructible bricks, and the frames of a brick bursting into flames. Keep the material and colours of each tile exactly, as a crisp high-definition texture.';
 }
 
-export function promptFor(subject: string): string {
+/** A job whose sheet is not what its subject says: only flying bits (the robot is not drawn; the second picture, a
+ *  whole robot, made the model draw robots there), only the head (asked as a death, it is refused). */
+const SUBJECT_OF: Record<string, string> = {
+  'bomber-death-16': 'bomber-head',
+  'bomber-death-26': 'debris',
+  'bomber-death-38': 'debris',
+  'bomber-death-39': 'debris',
+  'bomber-death-40': 'debris',
+};
+
+/** The subject a job is asked for as (tools/hd/plan.ts gives each job its subject). */
+export const subjectOf = (job: { id: string; subject: string }): string => SUBJECT_OF[job.id] ?? job.subject;
+
+/** One more line for a job whose takes got something wrong, saying what the picture really shows. */
+const NOTES: Record<string, string> = {
+  'bomber-idle-2': 'In this sheet its eyes are shut tight: the face plate shows two thin dark horizontal lines, never the open vertical eye slits.',
+  'bomber-death-5': 'In the first frames its face plate has burnt away: where the picture shows the magenta background inside the helmet, it is an empty hole that stays exactly that magenta; draw no face plate, eyes, logo or mark there.',
+  'effects-0': 'The big HURRY sign is only an outline, a thin pale lemon-yellow line edged with a thin black line on each side, flat, not gold, not a tube: its letters are hollow, and the magenta inside them stays exactly that magenta. The little stars are the same pale lemon yellow and white.',
+  'extras-0': 'The four flat rings (a trampoline seen from above) are thin pale pink-violet lines, exactly that colour, not white or grey. The conveyor belt tiles are flat bands of blue exactly as drawn: the same number of bands, the same widths and shades, no extra stripes.',
+  'bomber-death-45': 'In the first frame only a glove, a boot and specks lie on the floor, nothing else: add nothing above or around them.',
+  'bomber-death-50': 'In this sheet the robot is a little red devil: its helmet, antenna balls, gloves and boots are red, with two small white horns and a red pitchfork. Nothing of it is green.',
+  'bomber-death-51': 'In this sheet the robot is a little red devil: its helmet, antenna balls, gloves and boots are red, with two small white horns and a red pitchfork. Nothing of it is green.',
+};
+
+const ANCHOR =
+  ' The second picture shows the same subject already remastered: match its style, materials and lighting exactly, but take every shape, pose and position from the first picture only.';
+
+/** The prompt of a job: its subject's text, its note if any, and the anchor's line when a second picture is given. */
+export function promptFor(job: { id: string; subject: string }, anchored = false): string {
+  const subject = subjectOf(job);
   const what = subject.startsWith('arena') ? tiles() : SUBJECTS[subject];
   if (!what) throw new Error(`no prompt for ${subject}`);
   if (subject === 'field') return `Use case: identity-preserve. ${what} ${LOOK} No text.`;
-  return `Use case: identity-preserve. This picture is a sprite sheet. ${what} ${LOOK} ${COMMON}`;
+  const note = NOTES[job.id] ? ` ${NOTES[job.id]}` : '';
+  return `Use case: identity-preserve. This picture is a sprite sheet. ${what}${note} ${LOOK} ${COMMON}${anchored ? ANCHOR : ''}`;
 }

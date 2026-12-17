@@ -34,14 +34,21 @@ const CELS = ensureDir(join(CACHE, 'cels'));
 const SCR = ensureDir(join(CACHE, 'screens'));
 const QA = ensureDir(join(CACHE, 'qa'));
 const json = (name: string) => (existsSync(join(CACHE, name)) ? JSON.parse(readFileSync(join(CACHE, name), 'utf8')) : {});
-const pick: Record<string, number> = json('pick.json');
+/** the take a job uses ({ "<job>": n }), or, for some of its cels, the take each one comes from, chosen by eye
+ *  ({ "<job>": { "take": n, "cels": { "<frame>": n } } }); a cel so chosen must still pass the checks */
+const pick: Record<string, number | { take?: number; cels?: Record<string, number> }> = json('pick.json');
+const pickedTake = (id: string): number | undefined => { const v = pick[id]; return typeof v === 'number' ? v : v?.take; };
+const pickedCel = (id: string, frame: number): number | undefined => { const v = pick[id]; return typeof v === 'object' ? v.cels?.[frame] : undefined; };
 /** takes turned down by eye though they pass the checks (a bomber seen from behind drawn with a face, say) */
 const reject: Record<string, number[]> = json('reject.json');
 const reportPath = join(QA, 'report.json');
-const report: Record<string, { cels: { frame: number; iou: number; diff: number; dx: number; dy: number; kept: boolean }[]; take: string }> = existsSync(reportPath) ? JSON.parse(readFileSync(reportPath, 'utf8')) : {};
+const report: Record<string, { cels: { frame: number; iou: number; tol?: number; from?: string; diff: number; dx: number; dy: number; kept: boolean }[]; take: string }> = existsSync(reportPath) ? JSON.parse(readFileSync(reportPath, 'utf8')) : {};
 
 /** keep a cel when its outline covers the original's this well, and its colours are this close (0..255) */
 const MIN_IOU = 0.78, MAX_DIFF = 48;
+/** a cel of specks (dust, sparks, flying bits: most of its pixels on an edge), which no redrawing puts back pixel for
+ *  pixel, is kept when its specks and the original's lie within one original pixel of each other, both ways, this well */
+const SPARSE = 0.6, MIN_TOL = 0.8;
 
 /** ordered dithering before the palette, as the original's smooth shading is (without it gradients turn to bands) */
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
@@ -156,10 +163,13 @@ function correct(hd: Uint8Array, fw: number, fh: number, f: { w: number; h: numb
   }
 }
 
+/** The takes of a job not turned down, oldest first, as paths. */
+const takesOf = (j: Job): string[] => takes(GEN, j.id).filter((f) => !(reject[j.id] ?? []).includes(Number(f.split('.').at(-2)))).map((f) => join(GEN, f));
+
 function takeOf(j: Job): string | null {
   const t = takes(GEN, j.id).filter((f) => !(reject[j.id] ?? []).includes(Number(f.split('.').at(-2))));
   if (!t.length) return null;
-  const n = pick[j.id];
+  const n = pickedTake(j.id);
   return join(GEN, n !== undefined && t.includes(`${j.id}.${n}.png`) ? `${j.id}.${n}.png` : t[t.length - 1]);
 }
 
@@ -173,6 +183,8 @@ function sheet(j: Job, take: string | null): void {
   const qa = new Uint8Array(qaW * H * 4);
   for (let i = 0; i < qaW * H; i++) qa.set([40, 40, 48, 255], i * 4);
   const cels: (typeof report)[string]['cels'] = [];
+  let decoded: { path: string; img: Rgba }[] | undefined;
+  const others = () => (decoded ??= takesOf(j).filter((t) => t !== take).reverse().map((path) => ({ path, img: keyOut(resized(path, W, H)) })));
   for (const c of j.cels) {
     const f = frame(m, c.frame);
     const [cx, cy, cw, ch] = c.crop;
@@ -180,82 +192,125 @@ function sheet(j: Job, take: string | null): void {
     // the original's outline at 3x, in the frame's box
     const om = new Uint8Array(fw * fh);
     for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) om[y * fw + x] = f.px[((y / S) | 0) * f.w + ((x / S) | 0)] ? 1 : 0;
-    // the generated cel's alpha at a shift (dx, dy): sheet pixel of frame pixel (x, y)
-    const at = (x: number, y: number, dx: number, dy: number) => {
-      const sx = c.x * S + (x - cx * S) + dx, sy = c.y * S + (y - cy * S) + dy;
-      return sx < 0 || sy < 0 || sx >= W || sy >= H ? -1 : sy * W + sx;
-    };
-    // where the outlines overlap best
-    let best = { iou: -1, dx: 0, dy: 0 };
-    const x0 = cx * S, y0 = cy * S, x1 = (cx + cw) * S, y1 = (cy + ch) * S;
-    for (let dy = -8; dy <= 8; dy += 2) for (let dx = -8; dx <= 8; dx += 2) {
-      let inter = 0, uni = 0;
-      for (let y = y0; y < y1; y += 2) for (let x = x0; x < x1; x += 2) {
-        const k = at(x, y, dx, dy);
-        const g = k >= 0 && img.rgba[k * 4 + 3] >= 128 ? 1 : 0;
-        const o = om[y * fw + x];
-        if (g & o) inter++;
-        if (g | o) uni++;
-      }
-      const iou = uni ? inter / uni : 0;
-      if (iou > best.iou) best = { iou, dx, dy };
-    }
-    // refine to the pixel
-    for (let dy = best.dy - 1; dy <= best.dy + 1; dy++) for (let dx = best.dx - 1; dx <= best.dx + 1; dx++) {
-      let inter = 0, uni = 0;
-      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
-        const k = at(x, y, dx, dy);
-        const g = k >= 0 && img.rgba[k * 4 + 3] >= 128 ? 1 : 0;
-        const o = om[y * fw + x];
-        if (g & o) inter++;
-        if (g | o) uni++;
-      }
-      const iou = uni ? inter / uni : 0;
-      if (iou > best.iou) best = { iou, dx, dy };
-    }
-    // the HD cel: generated colours inside the original's outline grown by S pixels, the original's where it is empty
-    const grown = new Uint8Array(fw * fh);
-    for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
-      if (!om[y * fw + x]) continue;
-      for (let v = Math.max(0, y - S); v <= Math.min(fh - 1, y + S); v++) for (let u = Math.max(0, x - S); u <= Math.min(fw - 1, x + S); u++) grown[v * fw + u] = 1;
-    }
     const smooth = smoothFrame(f);
-    const hd = new Uint8Array(fw * fh * 4);
-    for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
-      const o = y * fw + x;
-      const k = at(x, y, best.dx, best.dy);
-      const ga = k >= 0 ? img.rgba[k * 4 + 3] : 0;
-      // a speck of the key colour left between particles (dust, sparks) where the original has no such colour
-      const v1 = f.px[((y / S) | 0) * f.w + ((x / S) | 0)];
-      const stray = ga >= 128 && magenta(img.rgba[k * 4], img.rgba[k * 4 + 1], img.rgba[k * 4 + 2]) > STRAY &&
-        (!v1 || magenta(pal[v1 * 3], pal[v1 * 3 + 1], pal[v1 * 3 + 2]) < STRAY / 2);
-      if (grown[o] && ga >= 128 && !stray) hd.set(img.rgba.subarray(k * 4, k * 4 + 3), o * 4), (hd[o * 4 + 3] = 255);
-      else if (om[o]) hd.set(smooth.rgba.subarray(o * 4, o * 4 + 3), o * 4), (hd[o * 4 + 3] = 255);
-    }
-    // the colours, shrunk back to 1x, against the original's
-    let diff = 0, n = 0;
-    for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) {
-      const v = f.px[y * f.w + x];
-      if (!v) continue;
-      const sum = [0, 0, 0];
-      let cnt = 0;
-      for (let b = 0; b < S; b++) for (let a = 0; a < S; a++) {
-        const o = ((y * S + b) * fw + x * S + a) * 4;
-        if (hd[o + 3]) { sum[0] += hd[o]; sum[1] += hd[o + 1]; sum[2] += hd[o + 2]; cnt++; }
+    // a take's cel, checked against the original
+    const evaluate = (img: Rgba) => {
+      // the generated cel's alpha at a shift (dx, dy): sheet pixel of frame pixel (x, y)
+      const at = (x: number, y: number, dx: number, dy: number) => {
+        const sx = c.x * S + (x - cx * S) + dx, sy = c.y * S + (y - cy * S) + dy;
+        return sx < 0 || sy < 0 || sx >= W || sy >= H ? -1 : sy * W + sx;
+      };
+      // where the outlines overlap best
+      let best = { iou: -1, dx: 0, dy: 0 };
+      const x0 = cx * S, y0 = cy * S, x1 = (cx + cw) * S, y1 = (cy + ch) * S;
+      // up to 16 pixels (5 original ones) off, as a model may draw a row a little higher or lower: every 4, then every 2
+      const coarse = (dx: number, dy: number) => {
+        let inter = 0, uni = 0;
+        for (let y = y0; y < y1; y += 2) for (let x = x0; x < x1; x += 2) {
+          const k = at(x, y, dx, dy);
+          const g = k >= 0 && img.rgba[k * 4 + 3] >= 128 ? 1 : 0;
+          const o = om[y * fw + x];
+          if (g & o) inter++;
+          if (g | o) uni++;
+        }
+        const iou = uni ? inter / uni : 0;
+        if (iou > best.iou) best = { iou, dx, dy };
+      };
+      for (let dy = -16; dy <= 16; dy += 4) for (let dx = -16; dx <= 16; dx += 4) coarse(dx, dy);
+      const c4 = best;
+      for (let dy = c4.dy - 2; dy <= c4.dy + 2; dy += 2) for (let dx = c4.dx - 2; dx <= c4.dx + 2; dx += 2) coarse(dx, dy);
+      // refine to the pixel
+      for (let dy = best.dy - 1; dy <= best.dy + 1; dy++) for (let dx = best.dx - 1; dx <= best.dx + 1; dx++) {
+        let inter = 0, uni = 0;
+        for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+          const k = at(x, y, dx, dy);
+          const g = k >= 0 && img.rgba[k * 4 + 3] >= 128 ? 1 : 0;
+          const o = om[y * fw + x];
+          if (g & o) inter++;
+          if (g | o) uni++;
+        }
+        const iou = uni ? inter / uni : 0;
+        if (iou > best.iou) best = { iou, dx, dy };
       }
-      if (!cnt) continue;
-      diff += (Math.abs(sum[0] / cnt - pal[v * 3]) + Math.abs(sum[1] / cnt - pal[v * 3 + 1]) + Math.abs(sum[2] / cnt - pal[v * 3 + 2])) / 3;
-      n++;
+      // specks: how much of each outline lies within one original pixel (S) of the other's
+      let edge = 0, opaque = 0;
+      for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) {
+        if (!f.px[y * f.w + x]) continue;
+        opaque++;
+        if (x === 0 || y === 0 || x === f.w - 1 || y === f.h - 1 || !f.px[y * f.w + x - 1] || !f.px[y * f.w + x + 1] || !f.px[(y - 1) * f.w + x] || !f.px[(y + 1) * f.w + x]) edge++;
+      }
+      let tol: number | undefined;
+      if (opaque && edge / opaque > SPARSE) {
+        const gm = new Uint8Array(fw * fh);
+        for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+          const k = at(x, y, best.dx, best.dy);
+          gm[y * fw + x] = k >= 0 && img.rgba[k * 4 + 3] >= 128 ? 1 : 0;
+        }
+        const near = (m: Uint8Array, x: number, y: number) => {
+          for (let v = Math.max(0, y - S); v <= Math.min(fh - 1, y + S); v++) for (let u = Math.max(0, x - S); u <= Math.min(fw - 1, x + S); u++) if (m[v * fw + u]) return true;
+          return false;
+        };
+        let g = 0, gIn = 0, o = 0, oIn = 0;
+        for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+          if (gm[y * fw + x]) (g++, near(om, x, y) && gIn++);
+          if (om[y * fw + x]) (o++, near(gm, x, y) && oIn++);
+        }
+        tol = g && o ? Math.min(gIn / g, oIn / o) : 0;
+      }
+      // the HD cel: generated colours inside the original's outline grown by S pixels, the original's where it is empty
+      const grown = new Uint8Array(fw * fh);
+      for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
+        if (!om[y * fw + x]) continue;
+        for (let v = Math.max(0, y - S); v <= Math.min(fh - 1, y + S); v++) for (let u = Math.max(0, x - S); u <= Math.min(fw - 1, x + S); u++) grown[v * fw + u] = 1;
+      }
+      const hd = new Uint8Array(fw * fh * 4);
+      for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
+        const o = y * fw + x;
+        const k = at(x, y, best.dx, best.dy);
+        const ga = k >= 0 ? img.rgba[k * 4 + 3] : 0;
+        // a speck of the key colour left between particles (dust, sparks) where the original has no such colour
+        const v1 = f.px[((y / S) | 0) * f.w + ((x / S) | 0)];
+        const stray = ga >= 128 && magenta(img.rgba[k * 4], img.rgba[k * 4 + 1], img.rgba[k * 4 + 2]) > STRAY &&
+          (!v1 || magenta(pal[v1 * 3], pal[v1 * 3 + 1], pal[v1 * 3 + 2]) < STRAY / 2);
+        if (grown[o] && ga >= 128 && !stray) hd.set(img.rgba.subarray(k * 4, k * 4 + 3), o * 4), (hd[o * 4 + 3] = 255);
+        else if (om[o]) hd.set(smooth.rgba.subarray(o * 4, o * 4 + 3), o * 4), (hd[o * 4 + 3] = 255);
+      }
+      // the colours, shrunk back to 1x, against the original's
+      let diff = 0, n = 0;
+      for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) {
+        const v = f.px[y * f.w + x];
+        if (!v) continue;
+        const sum = [0, 0, 0];
+        let cnt = 0;
+        for (let b = 0; b < S; b++) for (let a = 0; a < S; a++) {
+          const o = ((y * S + b) * fw + x * S + a) * 4;
+          if (hd[o + 3]) { sum[0] += hd[o]; sum[1] += hd[o + 1]; sum[2] += hd[o + 2]; cnt++; }
+        }
+        if (!cnt) continue;
+        diff += (Math.abs(sum[0] / cnt - pal[v * 3]) + Math.abs(sum[1] / cnt - pal[v * 3 + 1]) + Math.abs(sum[2] / cnt - pal[v * 3 + 2])) / 3;
+        n++;
+      }
+      diff = n ? diff / n : 255;
+      const kept = (best.iou >= MIN_IOU || (tol ?? 0) >= MIN_TOL) && diff <= MAX_DIFF;
+      return { best, tol, diff, kept, hd };
+    };
+    // the chosen take's cel; where it misses, the same cel of another take of the sheet, newest first, if one passes
+    const chosen = pickedCel(j.id, c.frame), chosenPath = chosen === undefined ? undefined : join(GEN, `${j.id}.${chosen}.png`);
+    const chosenImg = chosenPath === undefined ? undefined : others().find((o) => o.path === chosenPath)?.img;
+    if (chosenPath !== undefined && !chosenImg && chosenPath !== take) throw new Error(`${j.id}: pick.json names take ${chosen} of cel ${c.frame}, which is not there or turned down`);
+    let r = evaluate(chosenImg ?? img), from = chosenImg ? chosenPath : take;
+    for (const other of r.kept ? [] : others()) {
+      const r2 = evaluate(other.img);
+      if (r2.kept) { r = r2; from = other.path; break; }
     }
-    diff = n ? diff / n : 255;
-    const kept = best.iou >= MIN_IOU && diff <= MAX_DIFF;
+    const { best, tol, diff, kept, hd } = r;
     if (kept) correct(hd, fw, fh, f);
     // a dropped cel: the original smoothly enlarged, so its animation stays HD throughout (and does not flicker)
     else for (let o = 0; o < fw * fh; o++) {
       if (om[o]) hd.set(smooth.rgba.subarray(o * 4, o * 4 + 3), o * 4), (hd[o * 4 + 3] = 255);
       else hd[o * 4 + 3] = 0;
     }
-    cels.push({ frame: c.frame, iou: Math.round(best.iou * 1000) / 1000, diff: Math.round(diff), dx: best.dx, dy: best.dy, kept });
+    cels.push({ frame: c.frame, iou: Math.round(best.iou * 1000) / 1000, ...(tol === undefined ? {} : { tol: Math.round(tol * 1000) / 1000 }), ...(from !== take && from ? { from: from.split(/[\\/]/).pop() } : {}), diff: Math.round(diff), dx: best.dx, dy: best.dy, kept });
     // indices
     const idx = new Uint8Array(fw * fh);
     for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
