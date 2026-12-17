@@ -628,15 +628,18 @@ export class Renderer {
 
   private snapFbo: WebGLFramebuffer | null = null;
 
-  /** Read back the current index buffer (for tests). Must be called after drawing, before endFrame. */
-  readIndices(): Uint8Array {
+  /**
+   * Read back the current index buffer (for tests). Must be called after drawing, before endFrame. `full`: at the
+   * buffer's own size (hdScale times the game's), not one pixel per pixel of the game.
+   */
+  readIndices(full = false): Uint8Array {
     this.flush();
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
     const S = this.S;
     const rgba = new Uint8Array(SCREEN_W * SCREEN_H * S * S * 4);
     gl.readPixels(0, 0, SCREEN_W * S, SCREEN_H * S, gl.RGBA, gl.UNSIGNED_BYTE, rgba);
-    return flipIndices(rgba, S);
+    return flipIndices(rgba, S, full);
   }
 
   /**
@@ -644,7 +647,7 @@ export class Renderer {
    * a fence says the copy is done (a synchronous readPixels held the main thread for up to 160 ms on a Google TV
    * Streamer while the GPU caught up). Call it after drawing; drawing over the buffer afterwards is safe.
    */
-  async readIndicesAsync(): Promise<Uint8Array> {
+  async readIndicesAsync(full = false): Promise<Uint8Array> {
     this.flush();
     const gl = this.gl;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
@@ -666,7 +669,7 @@ export class Renderer {
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf);
       gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, rgba);
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-      return flipIndices(rgba, S);
+      return flipIndices(rgba, S, full);
     } finally {
       if (sync) gl.deleteSync(sync);
       gl.deleteBuffer(buf);
@@ -680,8 +683,18 @@ export function identityTable(): Uint8Array {
   return t;
 }
 
-/** The index channel of a bottom-up RGBA read-back, top row first, at the game's size (an HD one: every S-th pixel). */
-function flipIndices(rgba: Uint8Array, S = 1): Uint8Array {
+/** The index channel of a bottom-up RGBA read-back, top row first, at the game's size (an HD one: every S-th pixel;
+ *  `full`: every pixel). */
+function flipIndices(rgba: Uint8Array, S = 1, full = false): Uint8Array {
+  if (full && S > 1) {
+    const w = SCREEN_W * S, h = SCREEN_H * S;
+    const out = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) {
+      const src = y * w * 4, dst = (h - 1 - y) * w;
+      for (let x = 0; x < w; x++) out[dst + x] = rgba[src + x * 4];
+    }
+    return out;
+  }
   const out = new Uint8Array(SCREEN_W * SCREEN_H);
   const rw = SCREEN_W * S;
   for (let y = 0; y < SCREEN_H; y++) {

@@ -1,8 +1,12 @@
 # HD artwork pipeline
 
 Options > Display > **HD artwork** draws the game at three times its size (1920 x 1440) with remastered pictures:
-the bomber in every animation, bombs, flames, power-ups, extras, each arena's tiles and fields. Not in 1997 mode.
-Off, nothing of it is loaded or compiled, and the picture is made exactly as before.
+the bomber in every animation, bombs, flames, power-ups, extras, each arena's tiles and fields, and the full-screen
+pictures of the menus and between rounds (the original menus' title, main menu and backdrops, the results, a draw,
+the bonus wheel, the winners). Not in 1997 mode. Off, nothing of it is loaded or compiled, and the picture is made
+exactly as before. On, the sprites load at once (`sprites.json`, `atlas<n>`: 11 MB), each screen when it is first
+shown. The modern menus draw their bombers, power-ups and arena pictures with the game's renderer
+(`src/menu/art.ts`): with HD on they are read back at its size, and made again when it is turned on or off.
 
 ## How the game draws it
 
@@ -22,7 +26,8 @@ generated pictures; it is in the project folder, so it is backed up with it).
    frame the game draws in a round is cut to its opaque part and laid out on a 341 x 341 sheet with gutters, the
    frames of one subject together and in animation order (the bomber walking, its actions, idles, deaths, its head;
    bombs; flames; power-ups; extras; each arena's tiles); the sheet is enlarged 3x with xBR (smooth shapes, not
-   blocks), on a flat magenta background. Each arena's field is one job.
+   blocks), on a flat magenta background. Each arena's field is one job, and each full-screen picture
+   (`PICTURES`; the publishers' logos and the pictures the game never shows are left out).
 2. `node tools/hd/generate.ts [--only <prefix>] [--again <job>,<job>...] [--api]`: asks Antigravity (`tools/dev/agy-image.mjs`, Nano
    Banana 3, free but about 50 pictures a week) or, with `--api`, the paid Gemini API (`tools/dev/gemini-image.mjs`, the same
    model at 2K, about $0.05 a picture; needs `GEMINI_API_KEY`, `GEMINI_IMAGE_SIZE` changes the size) for each job, with one fixed prompt per subject (`prompts.ts`: same pose, place, size, silhouette and
@@ -62,7 +67,10 @@ generated pictures; it is in the project folder, so it is backed up with it).
    dithering (as the original's shading is; without it gradients turn into bands): over the
    original's player-colour pixels one of the player-colour indices (the bomber still takes every player's colour),
    elsewhere any other one. Fields are enlarged to 3x, corrected and turned into indices the same way; the box of the scores
-   stays black. `cache/qa/<job>.png` shows the original and the HD version side by side (red lines: cels dropped),
+   stays black. A full-screen picture is turned into its own palette's indices (the title, a victory) or the game's,
+   every pixel of it, by error diffusion with the exact nearest colour: those palettes often lack an area's colour
+   (the main menu's navy sky, a neutral black among reds), which the ordered dithering's nearest colours darkened or
+   tinted, where diffusion keeps each area's average, as the original's own dithering does. `cache/qa/<job>.png` shows the original and the HD version side by side (red lines: cels dropped),
    `cache/qa/report.json` every cel's figures.
 4. `node tools/hd/pack.ts`: packs the HD frames into 2048 x 2048 pages of indices and writes `public/data/hd/`
    (`sprites.json`, `atlas<n>.bin.gz`, `screens/<name>.bin.gz`). An animation is HD whole or not at all: while

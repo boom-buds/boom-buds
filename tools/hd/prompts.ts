@@ -44,6 +44,33 @@ const SUBJECTS: Record<string, string> = {
     'with fine detail and texture. Add nothing that is not in the picture: no grid lines between the cells unless the picture has them, no new marks or objects. Any large black box at the top stays plain black.',
 };
 
+/** The full-screen pictures of the menus and between rounds (tools/hd/plan.ts PICTURES): what each one shows. */
+const PICTURE =
+  'This is a full-screen illustration from a 1997 computer game, pre-rendered 3D artwork. Remaster it in high definition: exactly the same picture, ' +
+  'every element at exactly the same place, the same size, pose and colours, the same composition and framing to the very edges; ' +
+  'fine crisp detail and texture where the original has blurry, grainy or dithered pixels. ' +
+  'Every word of lettering stays exactly as it is, letter for letter, in the same lettering style, colours and place. ' +
+  'Add nothing and remove nothing: no new text, objects, border or signature.';
+const PICTURES: Record<string, string> = {
+  title:
+    'A cartoon toy robot in green holds a lit match and a black bomb on a grassy hill under a starry night sky, more bombs at its feet, ' +
+    'beneath the glowing logo BOOM BUDS with a small TM (the two O of BOOM are black bombs with fuses).',
+  mainmenu:
+    'A cheerful cartoon toy robot in green floats in a starry night sky beside a black bomb with a lit fuse and a trail of stardust; ' +
+    'on the right, a menu in yellow letters: Start Game, Start Network Game, Join Network Game, Options, About Boom Buds, Online Manual, Exit Boom Buds.',
+  backdrop: 'It is a decorative backdrop behind a menu, often one motif repeated: keep the repeat exactly, every copy of the motif identical and in its place.',
+  results:
+    'It is the background of the results screen: a starry purple night sky with glittering stardust, the heading BOOM BUDS RESULTS along a wave at the top, ' +
+    'and small cartoon toy robots and bombs in the corners. The large middle stays as empty as it is (the scores are printed there).',
+  draw: 'Two cartoon toy robots, one blue and one green, give a thumbs up on a grassy hill under a starry sky, beside the heading DRAW GAME.',
+  roulette:
+    'Two cartoon toy robots, one purple and one green, play with a striped ball on a grassy hill under a starry sky, beneath the heading BONUS GAME. ' +
+    'The empty dark areas stay as empty as they are (a wheel is drawn there).',
+  victory:
+    'A cartoon toy robot stands on a grassy hill at night with a black bomb at its feet and raises its fist in triumph under the heading VICTORY, ' +
+    'in front of a burst of colourful sparks; behind it a second toy robot has been knocked over, a slapstick gag. Every robot keeps exactly its colours.',
+};
+
 /** Tiles of arena n: blocks and bricks of that arena's theme (the theme comes from the reference itself). */
 function tiles(): string {
   return 'The sprites are the square tiles of one game arena: its indestructible solid blocks, its destructible bricks, and the frames of a brick bursting into flames. Keep the material and colours of each tile exactly, as a crisp high-definition texture.';
@@ -79,6 +106,7 @@ const ANCHOR =
 /** The prompt of a job: its subject's text, its note if any, and the anchor's line when a second picture is given. */
 export function promptFor(job: { id: string; subject: string }, anchored = false): string {
   const subject = subjectOf(job);
+  if (PICTURES[subject]) return `Use case: identity-preserve. ${PICTURE} ${PICTURES[subject]}${NOTES[job.id] ? ` ${NOTES[job.id]}` : ''}`;
   const what = subject.startsWith('arena') ? tiles() : SUBJECTS[subject];
   if (!what) throw new Error(`no prompt for ${subject}`);
   if (subject === 'field') return `Use case: identity-preserve. ${what} ${LOOK} No text.`;

@@ -35,6 +35,8 @@ const GEN = ensureDir(join(CACHE, 'gen'));
 const LOG = join(GEN, 'log.jsonl');
 const takes = (id: string) => takesIn(GEN, id);
 const TMP = mkdtempSync(join(tmpdir(), 'boombuds-batch-'));
+// (it holds the key's header file: gone however the script ends, an error included)
+process.on('exit', () => rmSync(TMP, { recursive: true, force: true }));
 
 const proxy = await new Promise<boolean>((res) => {
   const s = net.connect({ host: '127.0.0.1', port: 10809 });

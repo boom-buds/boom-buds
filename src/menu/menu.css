@@ -1202,6 +1202,8 @@ details.ways > .item:first-of-type { border-top: 1px solid rgba(255, 231, 163, 0
 .powers { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 8px; }
 .power { display: flex; gap: 10px; align-items: center; }
 .power img { width: 36px; height: 36px; image-rendering: pixelated; object-fit: contain; flex: none; }
+/* the menus' pictures made from the HD artwork are larger than shown: smoothed, not cut down to pixels */
+#menu-root.hd-art .power img, #menu-root.hd-art .colour .bomber, #menu-root.hd-art .pcard .head, #menu-root.hd-art .stroller > div { image-rendering: auto; }
 .prose p { margin: 0 0 0.75em; max-width: 65ch; font-size: var(--fs-note); font-weight: 400; line-height: 1.5; }
 .prose p.muted { color: var(--support); }
 .prose h3 { margin: 0.4em 0; font: 400 calc(var(--fs) * 1.1) 'Lilita One', system-ui; color: var(--cyan); }

@@ -74,6 +74,24 @@ export class Menus {
     const balances = typeof CSS !== 'undefined' && !!CSS.supports && CSS.supports('text-wrap', 'balance');
     if (!balances || /[?&]forceBalanceShim\b/.test(location.search)) void import('./balance.ts').then((b) => b.startBalancing(this.root));
     onUpdateReady(() => this.redraw());
+    this.root.classList.toggle('hd-art', art.scale > 1);
+    g.app.gfx.onHdChange = () => this.refreshArt();
+  }
+
+  private artMaking: Promise<unknown> = Promise.resolve();
+
+  /**
+   * The menus' pictures made again at the HD artwork's size (or the game's) when it was turned on or off since they
+   * were made (it loads while they are first made, and may be ready before or after), then shown. Only while the
+   * menus are open: they are drawn in the game's picture, where a match draws otherwise.
+   */
+  private refreshArt(): void {
+    if (!this.isOpen) return;
+    this.artMaking = this.artMaking.then(() => this.art.refresh()).then((made) => {
+      if (!made) return;
+      this.root.classList.toggle('hd-art', this.art.scale > 1);
+      this.redraw();
+    }, () => {});
   }
 
   /** Show the menus on `screen` until the players start something. */
@@ -89,6 +107,7 @@ export class Menus {
     this.g.app.touch.show(false);
     this.g.app.canvas.style.visibility = 'hidden';
     this.root.classList.add('open');
+    this.refreshArt();
     this.show(screen, false);
     this.nav.start();
     return new Promise((res) => (this.resolve = res));
