@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { IN_ACT1, IN_ACT2, IN_DOWN, IN_LEFT, IN_RIGHT, IN_UP } from '../src/engine/input.ts';
 import {
   DEAD_ZONE, FOLLOW, TAP_MS, TAP_PULSE_MS, TOUCH_LAYOUT_AUTO, TOUCH_LAYOUT_BUTTONS, TOUCH_LAYOUT_KEYS, TOUCH_LAYOUT_ZONES,
-  KeyPad, ZoneStick, clusterKeys, clusterSize, escCorner, followBase, keyAt, keyPitch, keysLayout, pictureRect, stickBits, touchMode, zoneIndex, type KeyRect,
+  KeyPad, ZoneStick, clusterKeys, clusterLift, clusterSize, escCorner, followBase, keyAt, keyPitch, keysLayout, pictureRect, stickBits, touchMode, zoneIndex, type KeyRect,
 } from '../src/engine/touch.ts';
 
 describe('touch layout', () => {
@@ -75,7 +75,7 @@ describe('touch keys', () => {
   });
 
   it('leave the round\'s picture centred above the keys, the same for one, two or three players, with no key under it', () => {
-    for (const [vw, vh] of [[1024, 640], [1024, 768], [1280, 800], [844, 390]]) {
+    for (const [vw, vh] of [[1024, 640], [1024, 768], [1280, 800], [844, 390], [1920, 1080], [800, 1280]]) {
       const first = pictureRect(LEFT, vw, vh);
       for (const sides of [LEFT, RIGHT, BOTH, MIDDLE, THREE]) {
         const pic = pictureRect(sides, vw, vh);
@@ -89,6 +89,27 @@ describe('touch keys', () => {
     }
     // a car's screen: 696 x 522 at (164, 0)
     expect(pictureRect(LEFT, 1024, 640)).toEqual({ x: 164, y: 0, w: 696, h: 522 });
+  });
+
+  it('are raised about 1 cm (0.53 of a pitch) off the bottom edge where the round\'s picture leaves room, else not', () => {
+    const bottom = (keys: KeyRect[] | null) => Math.max(...keys!.map((r) => r.y + r.h));
+    // a car's 1024 x 640: the picture is right above every cluster (it reaches x 164 to 860): none is raised
+    for (const place of ['left', 'middle', 'right'] as const) expect(clusterLift(place, 1024, 640)).toBe(0);
+    for (const k of keysLayout(THREE, 1024, 640).keys) expect(bottom(k)).toBe(640 - 6);
+    // a 16:10 tablet: the same
+    for (const place of ['left', 'middle', 'right'] as const) expect(clusterLift(place, 1280, 800)).toBe(0);
+    // a 16:9 screen: the corners are beside the picture (31 px at a pitch of 58, 42 at 80): raised; the middle is not
+    expect(clusterLift('left', 1920, 1080)).toBe(42);
+    expect(clusterLift('right', 1920, 1080)).toBe(42);
+    expect(clusterLift('middle', 1920, 1080)).toBe(0);
+    const [l, r, m] = keysLayout(THREE, 1920, 1080).keys;
+    expect([bottom(l), bottom(r), bottom(m)]).toEqual([1080 - 6 - 42, 1080 - 6 - 42, 1080 - 6]);
+    // the rows stay aligned within a cluster
+    expect(l!.map((k) => k.y).sort()).toEqual(clusterKeys('left', 1920, 1080).map((k) => k.y - 42).sort());
+    // a tablet held upright: the picture is above all of them
+    for (const place of ['left', 'middle', 'right'] as const) expect(clusterLift(place, 800, 1280)).toBe(38);
+    // (31 px at a car's pitch of 58: about 1 cm)
+    expect(Math.round(0.53 * keyPitch(1024, 640).p)).toBe(31);
   });
 
   it('find the key under a finger, and the nearer key in the gap between two', () => {

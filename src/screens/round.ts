@@ -24,7 +24,7 @@ import { AudioPresenter } from '../game/audioPresenter.ts';
 import { Rumble } from '../app/rumble.ts';
 import { IN_UP, IN_RIGHT, IN_DOWN, IN_LEFT, IN_ACT1, IN_ACT2, HeldButtons, connectedPads, padBits, padButtonMask } from '../engine/input.ts';
 import { AI_DEFAULT, INPUT_AI, INPUT_JOY, INPUT_KEY, INPUT_OFF, cleanSlots } from '../app/session.ts';
-import { gnwCode, K, PadKeys } from '../ui/menuInput.ts';
+import { BitKeys, gnwCode, K, PadKeys } from '../ui/menuInput.ts';
 import { helpScreen } from '../ui/helpViewer.ts';
 import { createAi, type AiOptions, type AiPlayer } from '../game/ai/index.ts';
 import { CLASSIC_SET_IDS, classicLayouts, findSet, keyBits, mouseBits, padOfSet, RemoteButton, TV_REMOTE, type ControlSet } from '../app/controls.ts';
@@ -90,6 +90,8 @@ export class MatchRunner {
   private touchKey0 = true;
   /** the gamepads' keys for the 1997 pause box and the fast-forward (the modern pause menu reads them itself) */
   private padKeys = new PadKeys();
+  /** the on-screen controls' arrows for the fast-forward, once every person is out (none of them plays then) */
+  private touchKeys = new BitKeys();
   /** gamepad buttons held when the round started: no press until let go (the one that started it, say) */
   private heldPads = new HeldButtons();
   /** network: the machine each rollback player's inputs come from (-1: nobody's, an empty slot everybody knows) */
@@ -395,6 +397,13 @@ export class MatchRunner {
           await this.roundKey(k);
         }
       }
+      // the on-screen controls: once every person here is out, their arrows set the fast-forward as the keyboard's
+      // and a gamepad's do (← → speed, ↑ ↓ pause; ESC is its own key), whoever's keys they are
+      if (!this.menu && !session.attract && g.app.touch.visible && this.ffActive() && this.ffControl()) {
+        for (const k of this.touchKeys.poll(g.app.touch.allBits(), f.now)) {
+          if (k === K.LEFT || k === K.RIGHT || k === K.UP || k === K.DOWN) await this.roundKey(k);
+        }
+      } else this.touchKeys.reset();
       if (this.menu?.box) this.boxPointer(f.pointer, f.now);
       if (session.net) await this.checkNet();
       const end = session.matchEnd ? 'abort' : (this.s.roundOver && (!this.rb || this.netRoundSettled())) || (this.s.pl.campaign && this.s.camp.status) ? 'over' : null;
@@ -1094,11 +1103,17 @@ export class MatchRunner {
       const el = document.createElement('div');
       el.setAttribute('role', 'status');
       el.style.cssText =
-        'position:fixed;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:20;padding:4px 12px;border-radius:999px;background:rgba(20,15,44,0.75);color:#ffd23f;font:700 14px system-ui,sans-serif;pointer-events:none;';
+        'position:fixed;left:50%;transform:translateX(-50%);z-index:20;padding:4px 12px;border-radius:999px;background:rgba(20,15,44,0.75);color:#ffd23f;font:700 14px system-ui,sans-serif;pointer-events:none;';
       document.body.appendChild(el);
       this.badge = el;
     }
     if (this.badge.textContent !== text) this.badge.textContent = text;
+    // at the screen's foot; with the keys on the screen, at the foot of the round's picture above them (not over
+    // the keys, which set the fast-forward too)
+    const touch = this.g.app.touch;
+    const pic = this.g.app.renderer.viewport;
+    const bottom = touch.visible && touch.mode === 'keys' ? `${Math.round(window.innerHeight - (pic.y + pic.h)) + 12}px` : 'max(12px,env(safe-area-inset-bottom))';
+    if (this.badge.style.bottom !== bottom) this.badge.style.bottom = bottom;
   }
 
   /** Who everybody waits for: the machines of the match that fell silent, or left the game window (their page is hidden). */
