@@ -8,7 +8,8 @@
 //   ... --prompts <file.json> [--no-anchor]   (to try other wordings: each job sent once per prompt of the file's array,
 //       in place of prompts.ts's, or of its entry for the job when it is an object { "<job>": [...] }; "" sends the
 //       reference alone, with no text)
-//   ... --refs ref-nn   (the references from another folder of cache/: ref-nn, the original's pixels only repeated)
+//   ... --refs ref   (the references from another folder of cache/: by default ref-nn, the original's pixels only
+//       repeated, which the model draws again; ref, smoothly enlarged with xBR, it copies, grain and all)
 //
 // Goes through curl; the house proxy (for Google's location gate), when it runs, only to create the batch.
 // --all: every job again (the Antigravity takes were 1K; the API's 2K takes are sharper and more faithful).
@@ -21,7 +22,7 @@ import { join } from 'node:path';
 import net from 'node:net';
 import { CACHE, ensureDir, jobs } from './lib.ts';
 import { promptFor, subjectOf } from './prompts.ts';
-import { takes as takesIn } from './takes.ts';
+import { takes as takesIn, nextTake } from './takes.ts';
 
 const args = process.argv.slice(2);
 const opt = (name: string) => {
@@ -73,7 +74,7 @@ function curl(method: string, url: string, opts: { body?: string; headers?: stri
 
 const PROMPTS_FILE: string[] | Record<string, string[]> | undefined = opt('--prompts') ? JSON.parse(readFileSync(opt('--prompts')!, 'utf8')) : undefined;
 const promptsOf = (id: string): string[] | undefined => (Array.isArray(PROMPTS_FILE) ? PROMPTS_FILE : PROMPTS_FILE?.[id]);
-const REFS = opt('--refs') ?? 'ref';
+const REFS = opt('--refs') ?? 'ref-nn';
 const refsOf = (j: { id: string; subject: string }) => {
   if (args.includes('--no-anchor')) return [join(CACHE, REFS, `${j.id}.png`)];
   const anchor = join(CACHE, `anchor-${subjectOf(j).startsWith('bomber') ? 'bomber' : subjectOf(j)}.png`);
@@ -173,7 +174,7 @@ for (const r of results) {
   const img = [...parts].reverse().find((p: any) => p.inlineData?.data)?.inlineData;
   const usage = r.response?.usageMetadata;
   if (j && img) {
-    const n = takes(j.id).length;
+    const n = nextTake(GEN, j.id);
     writeFileSync(join(GEN, `${j.id}.${n}.png`), Buffer.from(img.data, 'base64'));
     if (k !== undefined) console.log(`${key}: take ${n}`);
     ok++;

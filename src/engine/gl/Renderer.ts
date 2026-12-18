@@ -36,6 +36,11 @@ export interface TextureHandle {
   /** a true-colour picture beside the indices (an HD screen, a snapshot): RGBA, premultiplied, `rgbaScale` texels per pixel of the game */
   rgba?: WebGLTexture;
   rgbaScale?: number;
+  /**
+   * With `tc`: a picture of coverage only (its alpha), drawn as a mask in a palette colour, blended at its soft edge
+   * (the HD text: uKind 4).
+   */
+  tint?: boolean;
 }
 
 const INSTANCE_INTS = 8; // dstX, dstY, w, h, srcX, srcY, layer, (mode << 12 | param)
@@ -104,7 +109,8 @@ const SPRITE_HD_FS = SPRITE_FS.replace('uniform sampler2D uRemap;', 'uniform sam
  * premultiplied by their coverage, over the indices' colours. An HD frame in true colour (uKind 2) is blended onto it
  * alone (the indices under its soft edge stay, and show through); anything drawn in indices (uKind 0) sets the colour
  * to nothing there, so it covers what was under it; an HD screen or a snapshot (uKind 1) writes both. A silhouette
- * of a true-colour frame (uKind 3) is drawn in indices where it is at least half covered. The player's colour: a
+ * of a true-colour frame (uKind 3) is drawn in indices where it is at least half covered; a mask of coverage (uKind 4:
+ * the HD text) is blended onto the colours in a palette colour, unfaded (uBasePal), as they all are. The player's colour: a
  * pixel so marked goes through a colour table of the draw's remap row (uPlayer: for each colour, the colour of the
  * nearest player-colour index in that row's colour, as light as the pixel is: setRemapTables).
  */
@@ -118,6 +124,7 @@ uniform sampler2DArray uAtlas;
 uniform sampler2D uRemap;
 uniform sampler2DArray uRgba;
 uniform sampler3D uPlayer;
+uniform sampler2D uBasePal;
 uniform float uPlayerRows;
 uniform int uDiv;
 uniform int uDivC;
@@ -132,6 +139,13 @@ void main() {
   int param = vSrc.w & 4095;
   if (mode == 2) { outIndex = vec4(float(param) / 255.0, 0.0, 0.0, 1.0); outColor = vec4(0.0); return; }
   ivec2 lp = ivec2(floor(vLocal));
+  if (uKind == 4) {
+    float cov = texelFetch(uRgba, ivec3(vSrc.x + lp.x / uDiv, vSrc.y + lp.y / uDiv, vSrc.z), 0).a;
+    if (cov <= 0.0) discard;
+    outIndex = vec4(0.0);
+    outColor = vec4(texelFetch(uBasePal, ivec2(param, 0), 0).rgb * cov, cov);
+    return;
+  }
   if (uKind >= 2) {
     vec4 t = texelFetch(uRgba, ivec3(vSrc.x + lp.x / uDiv, vSrc.y + lp.y / uDiv, vSrc.z), 0);
     int a8 = int(t.a * 255.0 + 0.5);
@@ -278,12 +292,15 @@ export class Renderer {
   private tcLocs: Record<string, WebGLUniformLocation | null> = {};
   private tcTex: WebGLTexture | null = null;
   private playerTex: WebGLTexture | null = null;
-  /** the draws queued: 0 indices, 1 indices and colours, 2 true colour, 3 silhouette of true colour (SPRITE_TC_FS uKind) */
+  /** the draws queued: 0 indices, 1 indices and colours, 2 true colour, 3 silhouette of true colour, 4 coverage in a
+   *  palette colour (SPRITE_TC_FS uKind) */
   private kind = 0;
   private kindSet = -1;
   private remapCopy: Uint8Array[] = [];
   /** the game palette without its fade (the player's colours of true-colour frames), and the fade (0..1) */
   private basePalette = new Uint8Array(768);
+  /** basePalette as a 256 x 1 texture, on texture unit 4 (uBasePal) */
+  private basePalTex: WebGLTexture | null = null;
   private fade = 1;
   private presentProg: WebGLProgram;
   /** the picture in colour (COLOR_FS): its program, its texture and framebuffer */
@@ -436,7 +453,7 @@ export class Renderer {
     if (tc && !this.spriteTcProg) {
       const p = (this.spriteTcProg = link(gl, SPRITE_VS, SPRITE_TC_FS));
       gl.useProgram(p);
-      const units: Record<string, number> = { uAtlas: 0, uRemap: 1, uRgba: 2, uPlayer: 3 };
+      const units: Record<string, number> = { uAtlas: 0, uRemap: 1, uRgba: 2, uPlayer: 3, uBasePal: 4 };
       for (const [n, u] of Object.entries(units)) gl.uniform1i(gl.getUniformLocation(p, n), u);
       for (const n of ['uTarget', 'uDiv', 'uDivC', 'uCScale', 'uKind', 'uPlayerRows']) this.tcLocs[n] = gl.getUniformLocation(p, n);
       const c = (this.colorTcProg = link(gl, PRESENT_VS, COLOR_TC_FS));
@@ -446,7 +463,7 @@ export class Renderer {
       gl.uniform1i(gl.getUniformLocation(c, 'uTc'), 2);
       this.tcLocs.uFade = gl.getUniformLocation(c, 'uFade');
     }
-    if (tc) this.buildPlayerColours();
+    if (tc) this.buildPlayerColours(), this.uploadBasePalette();
     if (s > 1 && !this.spriteHdProg) {
       this.spriteHdProg = link(gl, SPRITE_VS, SPRITE_HD_FS);
       gl.useProgram(this.spriteHdProg);
@@ -494,9 +511,26 @@ export class Renderer {
     for (let i = 0; i < 768; i++) if (this.basePalette[i] !== rgb[i]) { changed = true; break; }
     if (changed) {
       this.basePalette.set(rgb.subarray(0, 768));
-      if (this.tc) this.buildPlayerColours();
+      if (this.tc) this.buildPlayerColours(), this.uploadBasePalette();
     }
     this.needsPresent = true;
+  }
+
+  /** basePalette onto its texture (uBasePal, texture unit 4) */
+  private uploadBasePalette(): void {
+    const gl = this.gl;
+    this.flush();
+    const data = new Uint8Array(256 * 4);
+    for (let i = 0; i < 256; i++) data.set([this.basePalette[i * 3], this.basePalette[i * 3 + 1], this.basePalette[i * 3 + 2], 255], i * 4);
+    gl.activeTexture(gl.TEXTURE4);
+    if (!this.basePalTex) {
+      this.basePalTex = gl.createTexture()!;
+      gl.bindTexture(gl.TEXTURE_2D, this.basePalTex);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 256, 1);
+      this.setNearest(gl.TEXTURE_2D);
+    } else gl.bindTexture(gl.TEXTURE_2D, this.basePalTex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 1, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    gl.activeTexture(gl.TEXTURE0);
   }
 
   /**
@@ -708,7 +742,7 @@ export class Renderer {
     if (this.tc) {
       const cur = this.curTex;
       const mode = modeParam >> 12;
-      const kind = !cur ? 0 : cur.tc ? (mode === DrawMode.Mask || mode === DrawMode.Fill ? 3 : 2) : cur.rgba ? 1 : 0;
+      const kind = !cur ? 0 : cur.tc ? (mode === DrawMode.Fill ? 3 : cur.tint ? 4 : mode === DrawMode.Mask ? 3 : 2) : cur.rgba ? 1 : 0;
       if (kind !== this.kind) {
         this.flush();
         this.kind = kind;
@@ -801,7 +835,7 @@ export class Renderer {
       gl.uniform1i(L.uKind, kind);
       this.kindSet = kind;
     }
-    const blend = kind === 2 ? 1 : 0;
+    const blend = kind === 2 || kind === 4 ? 1 : 0;
     if (blend !== this.blendKind) {
       if (blend) {
         gl.drawBuffers([gl.NONE, gl.COLOR_ATTACHMENT1]);

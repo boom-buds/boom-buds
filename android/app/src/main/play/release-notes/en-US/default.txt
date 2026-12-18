@@ -1,1 +1,1 @@
-HD artwork in true colour: smooth shading and soft edges instead of the 256-colour palette's grain (Options > Display > HD colours; 256 colours stays for devices with little memory, and looks cleaner too). Options shows how far the HD artwork has loaded.
+Definitive-edition HD artwork: the bombers, bombs, power-ups, arenas and full-screen pictures redrawn crisp at full resolution rather than upscaled, plus HD clock digits and score letters, a soft shadow under the bombers and glowing flames. Fixed: HD artwork could stay in 256 colours after reloading the game.

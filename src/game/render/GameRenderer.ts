@@ -11,48 +11,16 @@ import { DrawKind } from '../sim/ctx.ts';
 import { DrawMode } from '../../engine/gl/Renderer.ts';
 import { textColours, type TextColours } from './textColours.ts';
 import { clipText, grafPrint, grafPrintCentered, textWidth } from '../../ui/text.ts';
+import { HUD_ICONS, iconRuns, type HudIcon, type Runs } from './hudIcons.ts';
 
-/** Small pictures for the modern score lines and the "you" marker, as rows of pixels; drawn with a black outline. */
-const TROPHY = iconRuns(['X.XXX.X', 'XXXXXXX', '.XXXXX.', '..XXX..', '...X...', '..XXX..', '.XXXXX.']);
-const SKULL = iconRuns(['.XXXXX.', 'XXXXXXX', 'X..X..X', 'XXXXXXX', '.XX.XX.', '..XXX..', '..X.X..']);
-/** the font has no "…": three dots, drawn after a cut name */
-const ELLIPSIS = iconRuns(['X.X.X']);
+/** Small pictures for the modern score lines and the "you" marker (hudIcons.ts), as runs of pixels. */
+const ICONS = Object.fromEntries(Object.entries(HUD_ICONS).map(([k, rows]) => [k, iconRuns(rows)])) as Record<HudIcon, { fill: Runs; outline: Runs }>;
 const ELLIPSIS_W = 8;
-const ARROW = iconRuns(['XXXXXXXXXXX', '.XXXXXXXXX.', '..XXXXXXX..', '...XXXXX...', '....XXX....', '.....X.....']);
 /** the score lines' area: left of the timer, above the field */
 const HUD_X0 = 8;
 const HUD_X1 = 514;
 /** the glow around this machine's bomber */
 const AROUND = [[-2, 0], [2, 0], [0, -2], [0, 2], [-1, -1], [1, -1], [-1, 1], [1, 1]];
-
-type Runs = [number, number, number][];
-
-/** A picture's rows of pixels as runs (x, y, width), and those of its outline (the picture grown by a pixel). */
-function iconRuns(rows: string[]): { fill: Runs; outline: Runs } {
-  const h = rows.length;
-  const w = rows[0].length;
-  const on = (x: number, y: number) => y >= 0 && y < h && x >= 0 && x < w && rows[y][x] === 'X';
-  const near = (x: number, y: number) => {
-    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (on(x + dx, y + dy)) return true;
-    return false;
-  };
-  const runs = (test: (x: number, y: number) => boolean, from: number, to: number): Runs => {
-    const out: Runs = [];
-    for (let y = from; y < h + (to - w); y++) {
-      let start = -1000;
-      for (let x = from; x <= to; x++) {
-        const v = x < to && test(x, y);
-        if (v && start === -1000) start = x;
-        else if (!v && start !== -1000) {
-          out.push([start, y, x - start]);
-          start = -1000;
-        }
-      }
-    }
-    return out;
-  };
-  return { fill: runs(on, 0, w), outline: runs(near, -1, w + 1) };
-}
 
 export class GameRenderer {
   private gfx: Gfx;
@@ -236,7 +204,9 @@ export class GameRenderer {
     return x + textWidth(this.gfx, t) + 2;
   }
 
-  private icon(ic: { fill: Runs; outline: Runs }, x: number, y: number, colour: number): void {
+  private icon(name: HudIcon, x: number, y: number, colour: number): void {
+    if (this.gfx.drawHudIcon(name, x, y, colour, this.colours.black)) return;
+    const ic = ICONS[name];
     const r = this.gfx.r;
     for (const [rx, ry, w] of ic.outline) r.fillRect(x + rx, y + ry, w, 1, this.colours.black);
     for (const [rx, ry, w] of ic.fill) r.fillRect(x + rx, y + ry, w, 1, colour);
@@ -331,7 +301,7 @@ export class GameRenderer {
     }
     this.print(shown, 400, x, y, fg, c.black);
     const used = textWidth(this.gfx, shown) + (cut ? ELLIPSIS_W : 0);
-    if (cut) this.icon(ELLIPSIS, x + textWidth(this.gfx, shown) + 2, y + 13, fg);
+    if (cut) this.icon('ellipsis', x + textWidth(this.gfx, shown) + 2, y + 13, fg);
     // out of the round: the name struck through
     if (!p.alive) {
       r.fillRect(x, y + 8, used + 3, 3, c.black);
@@ -339,10 +309,10 @@ export class GameRenderer {
     }
     let nx = this.say(':', x + nameW, y, fg) + 2;
     if (wins) {
-      this.icon(TROPHY, nx, y + 6, c.yellow);
+      this.icon('trophy', nx, y + 6, c.yellow);
       nx = this.say(String(p.score), nx + 9, y, fg) + 8;
     }
-    this.icon(SKULL, nx, y + 6, c.rgb(27, 27, 27));
+    this.icon('skull', nx, y + 6, c.rgb(27, 27, 27));
     this.say(String(p.kills), nx + 9, y, fg);
   }
 
@@ -350,7 +320,7 @@ export class GameRenderer {
   private drawYou(x: number, y: number, now: number): void {
     const bob = Math.round(Math.sin(now / 110) * 3);
     grafPrintCentered(this.gfx, 'YOU', x, y - 78 + bob, this.colours.yellow, this.colours.black);
-    this.icon(ARROW, x - 5, y - 58 + bob, this.colours.yellow);
+    this.icon('arrow', x - 5, y - 58 + bob, this.colours.yellow);
   }
 
   private drawTimer(s: GameState): void {
