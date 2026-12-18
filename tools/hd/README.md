@@ -5,7 +5,7 @@ the bomber in every animation and its shadow, bombs, flames, power-ups, extras, 
 clock's digits, the letters and icons of the scores, and the full-screen
 pictures of the menus and between rounds (the original menus' title, main menu and backdrops, the results, a draw,
 the bonus wheel, the winners), in **true colour** or in the game's **256 colours** (Options > Display > HD colours;
-`src/app/hdColours.ts`: true colour unless the device says it has under 4 GB of memory, or true colour stopped the
+`src/app/hdColours.ts`: true colour unless the device says it has under 1 GB of memory, or true colour stopped the
 game while it loaded the last time). Not in 1997 mode. Off, nothing of it is loaded or compiled, and the picture is
 made exactly as before. On, the sprites load at once (`sprites.json` and `tc/atlas<n>`: 16 MB; in 256
 colours `atlas<n>`: 12 MB), then the screens one after the other in the background (`tc/screens/`: 19 MB;
