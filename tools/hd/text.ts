@@ -1,8 +1,11 @@
-// HD pipeline: the game's text in HD. FONT6 (the only font the game writes with, src/ui/text.ts) and the small
-// pictures of the score lines (src/game/render/hudIcons.ts: a trophy, a skull, an arrow, three dots, and their
-// outlines) are 1-bit pixel art: each is drawn again at the HD size with smooth outlines, its straight strokes kept
-// straight and its stair steps turned into the diagonals and curves they stand for (xBR to 12 times the size, then
-// averaged down to 3: 16 samples a pixel), the same letters and widths, so that every line of text keeps its place.
+// HD pipeline: the game's text in HD. FONT6 (the only font the game writes with, src/ui/text.ts) is 1-bit pixel
+// art: in HD each letter is the same letter of a real typeface, Saira Bold (tools/hd/fonts, SIL Open Font License),
+// drawn by the browser (Playwright) and fitted to the original letter's own pixels (its height, and its width
+// unless that would stretch it over a quarter), so that every
+// line of text keeps its place and widths. The small pictures of the score lines (src/game/render/hudIcons.ts: a
+// trophy, a skull, an arrow, three dots, and their outlines) are drawn again with smooth outlines, their straight
+// strokes kept straight and their stair steps turned into the diagonals and curves they stand for (xBR to 12 times
+// the size, then averaged down to 3: 16 samples a pixel).
 // The coverage of every pixel (0..255) goes into one picture: public/data/hd/text/font6.bin.gz, its layout into
 // public/data/hd/text/font6.json (src/engine/gfx.ts loads them with the HD artwork; Gfx.drawText and drawHudIcon):
 // each letter's place by its code, each picture's and its outline's places and its size (its outline is a pixel larger
@@ -17,6 +20,7 @@ import { gzipSync } from 'node:zlib';
 import { SCALE as S, OUT, ensureDir } from './lib.ts';
 import { readPng, writeRgbaPng } from '../lib/png.ts';
 import { HUD_ICONS, iconOn, iconNear } from '../../src/game/render/hudIcons.ts';
+import { chromium } from '@playwright/test';
 
 interface Item { key: string; w: number; h: number; on: (x: number, y: number) => boolean; x?: number; y?: number }
 
@@ -54,6 +58,75 @@ unlinkSync(b);
 if (hd.w !== W1 * S || hd.h !== H1 * S) throw new Error(`smoothed to ${hd.w}x${hd.h}, not ${W1 * S}x${H1 * S}`);
 const cov = new Uint8Array(hd.w * hd.h);
 for (let i = 0; i < cov.length; i++) cov[i] = hd.rgba[i * 4 + 1];
+
+// the letters from the typeface: each glyph's ink box (its lit pixels' bounds) at the HD size, and the letter drawn
+// stretched to fill it
+const letters = items.flatMap((it) => {
+  // (codes under 33: the font's own small pictures, not letters: smoothed pixels)
+  if (!it.key.startsWith('g') || Number(it.key.slice(1)) < 33) return [];
+  let x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1;
+  for (let v = 0; v < it.h; v++) for (let u = 0; u < it.w; u++) if (it.on(u, v)) (x0 = Math.min(x0, u)), (y0 = Math.min(y0, v)), (x1 = Math.max(x1, u + 1)), (y1 = Math.max(y1, v + 1));
+  if (x1 < 0) return [];
+  const ch = String.fromCharCode(Number(it.key.slice(1)));
+  return [{ ch, cell: [it.x! * S, it.y! * S, it.w * S, it.h * S], box: [(it.x! + x0) * S, (it.y! + y0) * S, (x1 - x0) * S, (y1 - y0) * S] }];
+});
+const browser = await chromium.launch();
+const page = await browser.newPage();
+const typeface = readFileSync('tools/hd/fonts/Saira.ttf').toString('base64');
+const drawn: number[] = await page.evaluate(
+  async ({ typeface, letters, w, h }) => {
+    const face = new FontFace('Saira', `url(data:font/ttf;base64,${typeface})`, { weight: '700' });
+    await face.load();
+    document.fonts.add(face);
+    const FONT = '700 200px Saira';
+    // a letter's ink box at 200 px, from its drawn pixels
+    const inkOf = (ch: string): number[] | null => {
+      const c = new OffscreenCanvas(400, 400), g = c.getContext('2d')!;
+      g.font = FONT;
+      g.fillStyle = '#fff';
+      g.fillText(ch, 100, 300);
+      const d = g.getImageData(0, 0, 400, 400).data;
+      let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+      for (let y = 0; y < 400; y++) for (let x = 0; x < 400; x++) if (d[(y * 400 + x) * 4 + 3] > 127) (x0 = Math.min(x0, x)), (y0 = Math.min(y0, y)), (x1 = Math.max(x1, x + 1)), (y1 = Math.max(y1, y + 1));
+      return x1 < 0 ? null : [x0 - 100, y0 - 300, x1 - 100, y1 - 300];
+    };
+    const c = new OffscreenCanvas(w, h), g = c.getContext('2d')!;
+    g.fillStyle = '#fff';
+    const done: number[] = [];
+    letters.forEach((l, i) => {
+      const v = inkOf(l.ch);
+      if (!v) return;
+      const [bx, by, bw, bh] = l.box;
+      // the height of the original letter; its width too, unless that would stretch the letter over a quarter wider
+      // (the dots of a colon): then centred in it
+      const sy = bh / (v[3] - v[1]), sx = Math.min(bw / (v[2] - v[0]), sy * 1.25);
+      const ox = (bw - (v[2] - v[0]) * sx) / 2;
+      g.save();
+      g.beginPath();
+      g.rect(l.cell[0], l.cell[1], l.cell[2], l.cell[3]);
+      g.clip();
+      g.translate(bx + ox - v[0] * sx, by - v[1] * sy);
+      g.scale(sx, sy);
+      g.font = FONT;
+      g.fillText(l.ch, 0, 0);
+      g.restore();
+      done.push(i);
+    });
+    const d = g.getImageData(0, 0, w, h).data;
+    const a: number[] = new Array(w * h);
+    for (let i = 0; i < w * h; i++) a[i] = d[i * 4 + 3];
+    return [done.length, ...done, ...a];
+  },
+  { typeface, letters, w: hd.w, h: hd.h },
+);
+await browser.close();
+const nDone = drawn[0];
+const alpha = drawn.slice(1 + nDone);
+for (const i of drawn.slice(1, 1 + nDone)) {
+  const [cx, cy, cw, ch] = letters[i].cell;
+  for (let v = cy; v < cy + ch; v++) for (let u = cx; u < cx + cw; u++) cov[v * hd.w + u] = alpha[v * hd.w + u];
+}
+if (nDone !== letters.length) console.log(`${letters.length - nDone} letters not in the typeface: smoothed pixels`);
 
 const glyphs: Record<string, [number, number]> = {};
 const icons: Record<string, { fill: [number, number]; outline: [number, number]; w: number; h: number }> = {};

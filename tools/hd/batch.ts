@@ -8,8 +8,12 @@
 //   ... --prompts <file.json> [--no-anchor]   (to try other wordings: each job sent once per prompt of the file's array,
 //       in place of prompts.ts's, or of its entry for the job when it is an object { "<job>": [...] }; "" sends the
 //       reference alone, with no text)
-//   ... --refs ref   (the references from another folder of cache/: by default ref-nn, the original's pixels only
-//       repeated, which the model draws again; ref, smoothly enlarged with xBR, it copies, grain and all)
+//   ... --out <dir>   (the takes and their log there, not in cache/gen: to try a prompt or reference on a few jobs first)
+//   ... --refs ref-blur   (the references from another folder of cache/: by default ref-soft, the original's colours
+//       blurred within a less blurred outline (soft.ts), from which the model draws every edge and detail itself;
+//       ref-blur, all blurred a little, whose dithered shading it traces as facets; ref-nn, its pixels only repeated,
+//       it copies block for block, dust and dithering included; ref, smoothly enlarged with xBR, it copies, grain and all)
+//   ... --anchor   (every job with its subject's style anchor, not only those of prompts.ts ANCHORED)
 //
 // Goes through curl; the house proxy (for Google's location gate), when it runs, only to create the batch.
 // --all: every job again (the Antigravity takes were 1K; the API's 2K takes are sharper and more faithful).
@@ -21,7 +25,7 @@ import { createInterface } from 'node:readline';
 import { join } from 'node:path';
 import net from 'node:net';
 import { CACHE, ensureDir, jobs } from './lib.ts';
-import { promptFor, subjectOf } from './prompts.ts';
+import { promptFor, subjectOf, ANCHORED } from './prompts.ts';
 import { takes as takesIn, nextTake } from './takes.ts';
 
 const args = process.argv.slice(2);
@@ -34,7 +38,7 @@ if (!KEY) throw new Error('GEMINI_API_KEY is not set');
 const MODEL = process.env.GEMINI_IMAGE_MODEL || 'gemini-nano-banana-3';
 const SIZE = process.env.GEMINI_IMAGE_SIZE || '2K';
 const API = 'https://generativelanguage.googleapis.com';
-const GEN = ensureDir(join(CACHE, 'gen'));
+const GEN = ensureDir(opt('--out') ?? join(CACHE, 'gen'));
 const LOG = join(GEN, 'log.jsonl');
 const takes = (id: string) => takesIn(GEN, id);
 const TMP = mkdtempSync(join(tmpdir(), 'boombuds-batch-'));
@@ -64,6 +68,8 @@ function curl(method: string, url: string, opts: { body?: string; headers?: stri
     try {
       const status = Number(execFileSync('curl', a, { encoding: 'utf8', windowsHide: true }).trim());
       if (status >= 500 && i < 5) throw new Error(`HTTP ${status}`);
+      // Google's location gate, which comes and goes: the same call again through the house proxy
+      if (status === 400 && proxy && !opts.viaProxy && /location is not supported/.test(readFileSync(out, 'utf8').slice(0, 2000))) return curl(method, url, { ...opts, viaProxy: true });
       return { status, body: opts.out ? '' : readFileSync(out, 'utf8'), headers: readFileSync(hout, 'utf8') };
     } catch (e) {
       if (i >= 5) throw e;
@@ -74,13 +80,14 @@ function curl(method: string, url: string, opts: { body?: string; headers?: stri
 
 const PROMPTS_FILE: string[] | Record<string, string[]> | undefined = opt('--prompts') ? JSON.parse(readFileSync(opt('--prompts')!, 'utf8')) : undefined;
 const promptsOf = (id: string): string[] | undefined => (Array.isArray(PROMPTS_FILE) ? PROMPTS_FILE : PROMPTS_FILE?.[id]);
-const REFS = opt('--refs') ?? 'ref-nn';
+const REFS = opt('--refs') ?? 'ref-soft';
 const refsOf = (j: { id: string; subject: string }) => {
-  if (args.includes('--no-anchor')) return [join(CACHE, REFS, `${j.id}.png`)];
+  // the style anchor only where prompts.ts asks for it (given one, the model took poses and layout from it too)
+  if (args.includes('--no-anchor') || (!ANCHORED.has(j.id) && !args.includes('--anchor'))) return [join(CACHE, REFS, `${j.id}.png`)];
   const anchor = join(CACHE, `anchor-${subjectOf(j).startsWith('bomber') ? 'bomber' : subjectOf(j)}.png`);
   return [join(CACHE, REFS, `${j.id}.png`), ...(existsSync(anchor) ? [anchor] : [])];
 };
-const promptOf = (j: { id: string; subject: string }, refs: string[], k?: number) => (k !== undefined ? promptsOf(j.id)![k] : promptFor(j, refs.length > 1));
+const promptOf = (j: { id: string; subject: string }, refs: string[], k?: number) => (k !== undefined ? promptsOf(j.id)![k] : promptFor(j, refs.length > 1, /^ref-(blur|soft|dust)/.test(REFS)));
 // a request's key is its job's id, with #<n> when --prompts sends the job several times
 const keyOf = (id: string, k?: number) => (k === undefined ? id : `${id}#${k}`);
 const parseKey = (key: string) => {
@@ -96,7 +103,7 @@ if (!name) {
   const skip = new Set((opt('--skip') ?? '').split(',').filter(Boolean));
   const max = Number(opt('--max') ?? Infinity);
   const todo = jobs()
-    .filter((j) => (!only || j.id.startsWith(only)) && !skip.has(j.id) && (all || again.has(j.id) || !takes(j.id).length))
+    .filter((j) => (!only || only.split(',').some((o) => j.id === o || (!only.includes(',') && j.id.startsWith(o)))) && !skip.has(j.id) && (all || again.has(j.id) || !takes(j.id).length))
     .slice(0, max);
   if (!todo.length) throw new Error('nothing to do');
   console.log(`${todo.length} jobs: ${todo.map((j) => j.id).join(' ')}`);

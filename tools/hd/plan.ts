@@ -5,13 +5,21 @@
 // picture at the HD size (the 1x sheet enlarged 3x with xBR, so the model starts from smooth shapes, not blocks):
 // tools/hd/cache/ref/<job>.png.
 //
-//   node tools/hd/plan.ts
+//   node tools/hd/plan.ts [--only <job id prefix, or ids with commas>]
+// --only: the references of those jobs only (jobs.json is written whole all the same)
 import { writeFileSync, existsSync, unlinkSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { SCALE, CACHE, ensureDir, manifest, frame, toRgba, gamePalette, screen, type Job, type Cel } from './lib.ts';
 import { writeRgbaPng } from '../lib/png.ts';
+import { softRef, fillGaps, FIRE, FIRE_BLUR, INNER, EDGE } from './soft.ts';
+import { DUST, dustOf } from './dust.ts';
+import { GRADIENTS, deband } from './deband.ts';
+
+const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : undefined;
+const onlyIds = only?.includes(',') ? new Set(only.split(',')) : undefined;
+const wanted = (id: string) => !only || (onlyIds ? onlyIds.has(id) : id.startsWith(only));
 
 const m = manifest();
 const pal = gamePalette();
@@ -116,18 +124,31 @@ for (const [s, subject] of PICTURES) {
 ensureDir(join(CACHE, 'ref'));
 // the same, its pixels only repeated (cache/ref-nn): the original as it is, for batch.ts --refs ref-nn
 ensureDir(join(CACHE, 'ref-nn'));
+// blurred over half an original pixel (cache/ref-blur, batch.ts --refs ref-blur): the model traces the original's
+// dithered shading as facets, its grain as a maze; the flames, whose edges are all specks, over nearly two
+ensureDir(join(CACHE, 'ref-blur'));
+const blurOf = (j: Job) => (j.subject === 'flames' ? 5 : 1.6);
+// and the reference batch.ts gives by default (cache/ref-soft, soft.ts): the colours blurred over more than an
+// original pixel within the outline, the outline over half of one; the flames as in ref-blur; a job with dust, its
+// dust as grains (dust.ts)
+ensureDir(join(CACHE, 'ref-soft'));
 const tmp = join(tmpdir(), `boombuds-hd-${process.pid}-p.png`);
 for (const j of jobs) {
+  if (!wanted(j.id)) continue;
   const out = join(CACHE, 'ref', `${j.id}.png`);
   const rgba = new Uint8Array(j.w * j.h * 4);
+  // a job with dust: its dust pixels (dust.ts), drawn into ref-soft as grains
+  const dust = DUST[j.id] ? new Uint8Array(j.w * j.h) : undefined;
   if (j.kind === 'sheet') {
     for (let i = 0; i < j.w * j.h; i++) rgba.set([...KEY, 255], i * 4);
     for (const c of j.cels) {
       const f = frame(m, c.frame);
       const [cx, cy, cw, ch] = c.crop;
+      const d = dust && dustOf(f, DUST[j.id], pal);
       for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
         const v = f.px[(cy + y) * f.w + cx + x];
         if (v) rgba.set([pal[v * 3], pal[v * 3 + 1], pal[v * 3 + 2], 255], ((c.y + y) * j.w + c.x + x) * 4);
+        if (d) dust![(c.y + y) * j.w + c.x + x] = d[(cy + y) * f.w + cx + x];
       }
     }
   } else {
@@ -135,10 +156,18 @@ for (const j of jobs) {
     const all = toRgba(sc.px, sc.pal, -1);
     const [cx, cy] = j.cels[0].crop;
     for (let y = 0; y < j.h; y++) rgba.set(all.subarray(((cy + y) * sc.w + cx) * 4, ((cy + y) * sc.w + cx + j.w) * 4), y * j.w * 4);
+    // a heading striped in 256 colours: its gradient smoothed (deband.ts)
+    if (GRADIENTS[j.id]) deband(rgba, j.w, j.h, GRADIENTS[j.id]);
   }
   writeRgbaPng(tmp, j.w, j.h, rgba);
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', tmp, '-vf', `xbr=${SCALE}`, out]);
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', tmp, '-vf', `scale=iw*${SCALE}:ih*${SCALE}:flags=neighbor`, join(CACHE, 'ref-nn', `${j.id}.png`)]);
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', tmp, '-vf', `scale=iw*${SCALE}:ih*${SCALE}:flags=bicubic,gblur=sigma=${blurOf(j)}`, join(CACHE, 'ref-blur', `${j.id}.png`)]);
+  if (j.subject === 'flames') execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', join(CACHE, 'ref-blur', `${j.id}.png`), join(CACHE, 'ref-soft', `${j.id}.png`)]);
+  else {
+    const [inner, edge] = FIRE.has(j.id) ? FIRE_BLUR : [INNER, EDGE];
+    writeRgbaPng(join(CACHE, 'ref-soft', `${j.id}.png`), j.w * SCALE, j.h * SCALE, softRef(FIRE.has(j.id) ? fillGaps(rgba, j.w, j.h, KEY) : rgba, j.w, j.h, j.kind === 'sheet' ? KEY : undefined, inner, edge, dust));
+  }
 }
 if (existsSync(tmp)) unlinkSync(tmp);
 writeFileSync(join(CACHE, 'jobs.json'), JSON.stringify(jobs, null, 1));
