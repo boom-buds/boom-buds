@@ -59,9 +59,9 @@ gamepads and touch controls, online play without a server, and computer players 
   disease; *Revenge Carts*, where the players out of a round ride carts round the arena and throw bombs in (with
   *Throw & return*, a kill brings them back); a twelfth arena, the Toy Box, where a wind-up toy car races across
   now and then, shoving bombs and knocking bombers dizzy; gamepads that vibrate with what happens; HD artwork, the
-  original's pictures remastered at three times the detail, in true colour (Options → Display); the music looping
-  seamlessly, with a choice of round tracks; and *Sounds & Voices*, to hear every recording of the CD, 1,056 of
-  them never used by the original, and choose which play.
+  original's pictures redrawn at three times the detail as a definitive edition would, in true colour (Options →
+  Display); the music looping seamlessly, with a choice of round tracks; and *Sounds & Voices*, to hear every
+  recording of the CD, 1,056 of them never used by the original, and choose which play.
 - **1997 mode** brings back the original menus pixel for pixel, its hidden mouse, its waits between
   rounds, the Hockey Rink's slippery ice, the CD's intro movie and the original's rules only (no Angel and none of the additions above; fast-forward stays), for one visit: the *1997 mode* link on the main screen, or [`?1997`](https://boom-buds.github.io/?1997)
   in the address (handy to share). Options can keep any of those habits for good.

@@ -1,7 +1,8 @@
 // The HD artwork's colours (Options > Display > HD colours): true colour, or the game's 256 colours. True colour needs
 // about four times the graphics memory (some 250 MB for the sprites), which a TV box with 2 GB may not have: there
 // the automatic choice is 256 colours, and when true colour stopped the game while loading (the app was closed under
-// it), the next start takes 256 colours until true colour is chosen again by hand.
+// it), the next start takes 256 colours until true colour is chosen again by hand. Leaving the page while it loads
+// (a reload, a newer build loading itself, the tab closed) is no such stop.
 
 import type { Settings } from './settings.ts';
 
@@ -9,8 +10,9 @@ export const HD_COLOURS_AUTO = 0;
 export const HD_COLOURS_TRUE = 1;
 export const HD_COLOURS_256 = 2;
 
-const LOADING = 'boombuds.hdTcLoading';
-const FAILED = 'boombuds.hdTcFailed';
+// (v2: the first guard also took a reload while loading for a stop; its verdicts are dropped)
+const LOADING = 'boombuds.hdTcLoading2';
+const FAILED = 'boombuds.hdTcFailed2';
 
 function get(k: string): string | null {
   try {
@@ -29,8 +31,13 @@ function set(k: string, v: string | null): void {
   }
 }
 
+for (const old of ['boombuds.hdTcLoading', 'boombuds.hdTcFailed']) set(old, null);
+
 /** this visit started a true-colour load (so that a second call while it loads is not taken for a stop) */
 let startedHere = false;
+
+// the page left on purpose: not a stop
+if (typeof addEventListener === 'function') addEventListener('pagehide', () => set(LOADING, null));
 
 /** The device has room for true colour: 4 GB of memory or more (or it does not say: computers' browsers). */
 export function roomForTrueColour(): boolean {
@@ -65,7 +72,7 @@ export function markTcLoading(): void {
   set(LOADING, String(Date.now()));
 }
 
-/** It has loaded, and the game kept going for a while after. */
+/** It has loaded, and the game kept going for a few seconds after (its textures in use). */
 export function tcLoaded(): void {
-  setTimeout(() => set(LOADING, null), 15000);
+  setTimeout(() => set(LOADING, null), 5000);
 }

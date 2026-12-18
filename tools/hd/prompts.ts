@@ -12,10 +12,18 @@ const COMMON =
   'colour everywhere outside the sprites, with clean sharp edges (no glow, no shadow, no outline, no magenta fringe). ' +
   'No text, no grid, no frames, no labels, no signature.';
 
+/**
+ * How it is to look: a definitive edition's remake, not an upscale. The reference is the original's pixels only
+ * repeated (cache/ref-nn): seen as blocks, it is taken for what it is, low-resolution artwork to draw again, where a
+ * smoothly enlarged one (cache/ref) was copied, its grain and dithering with it.
+ */
 const LOOK =
-  'Render it as a faithful high-definition remaster of a 1997 pre-rendered 3D game: smooth glossy plastic and metal, ' +
-  'soft studio lighting from the top left as in the original, fine crisp detail where the original has blurry pixels, ' +
-  'clean anti-aliased edges, no pixelation, no dithering, no noise.';
+  'Remaster it the way a definitive edition remakes a classic game: what you are given is tiny low-resolution 1997 artwork blown up, ' +
+  'so recreate it from scratch at full high resolution, as an artist re-rendering the very same 3D models today with far more detail: ' +
+  'crisp clean silhouettes, real material texture and surface detail (glossy plastic, brushed metal, stone grain, sand, wood), smooth accurate shading and highlights, ' +
+  'sharp small details that the original only hints at. It must not look like an upscale: no blur, no smeared or rounded-off pixels, no pixel grid, no dithering, no noise. ' +
+  'Stay faithful to the design: the same objects, shapes, proportions, poses and colours, so that each reads as the very same sprite, only in high definition; ' +
+  'add nothing the original does not show (no spark, flame, glow, smoke or part that is not already there).';
 
 const BOMBER =
   'The sprites are the frames of one cartoon toy robot: a round bright-green plastic helmet with a white ' +
@@ -29,8 +37,11 @@ const SUBJECTS: Record<string, string> = {
   'bomber-idle': BOMBER + ' Here it plays idle animations: meditating, wiping its head, biting an apple, cracking its knuckles.',
   'bomber-death': BOMBER + ' Here it plays the knock-out gags of a slapstick cartoon (scorched by fire, popped into flying parts, melted, squashed flat...): keep every effect, flame, smoke and flying part as it is.',
   'bomber-head': BOMBER + ' Here only its head is shown, from many angles, as a large animated portrait.',
-  bombs: 'The sprites are cartoon bombs: round shiny bombs with a fuse and a spark, in their animation frames (pulsing, a jelly bomb, a trigger bomb, a dud).',
-  flames: 'The sprites are the parts of a cartoon explosion: the centre and the arms and tips of a cross-shaped blast of fire, glowing orange, yellow and white.',
+  bombs: 'The sprites are cartoon bombs: round shiny bombs with a short capped fuse stub (a small red tip, not lit: no spark), in their animation frames (pulsing, a jelly bomb, a trigger bomb, a dud).',
+  flames:
+    'The sprites are the parts of a cross-shaped cartoon blast in their animation frames: its centre, its arms and their tips. They are drawn in green, which the game recolours: ' +
+    'each is a beam of glowing energy, a white-hot core fading through bright green into a dark green edge, with soft flickering tongues of flame along its sides. ' +
+    'Draw them as smooth glowing fire and plasma with soft gradients and wispy edges, never as blocks or speckles of pixels; keep each part\'s shape, length, width and place.',
   powerups: 'The sprites are square power-up tiles: each a small framed panel with an icon (bomb, flame, skate, kick glove, punch, jelly, skull disease and more). Keep each icon and its frame exactly; make them crisp.',
   extras: 'The sprites are floor features of an arena: arrows painted on tiles, a warp hole, a trampoline, conveyor belt sections.',
   aliens: 'The sprites are small enemy creatures (a ghost, a rover robot, a face) seen in four directions.',
@@ -39,16 +50,22 @@ const SUBJECTS: Record<string, string> = {
     'There is no robot, body, helmet or head anywhere in this picture: draw only these bits, each exactly where it is, the same size, shape and colour.',
   effects: 'The sprites are game effects: a big "hurry" sign, rings and a small golden figure.',
   field:
-    'This is part of the background of a game arena seen from above at an angle, a playfield of square cells surrounded by a decorated border. ' +
-    'Remaster it in high definition: the same scene, the same objects at the same places, the same colours and the same perspective, ' +
-    'with fine detail and texture. Add nothing that is not in the picture: no grid lines between the cells unless the picture has them, no new marks or objects. Any large black box at the top stays plain black.',
+    'This is the background of a game arena seen from above at an angle, a playfield of square cells surrounded by a decorated border. ' +
+    'Keep the same scene, the same objects at the same places, the same colours and the same perspective, and give every material its real texture: ' +
+    'the grainy, dithered, wormy pixel patterns of the original are the limits of a 256-colour picture, not a texture to copy: ' +
+    'draw the sand, stone, metal, wood, grass, ice or water they stand for, as it really looks. ' +
+    'Add nothing that is not in the picture: no grid lines between the cells unless the picture has them, no new marks or objects. Any large black box at the top stays plain black.',
+  hud: 'The sprites are the numerals of a game\'s countdown clock (the digits 0 to 9 and a colon), an infinity sign and a row of X marks: ' +
+    'each glyph keeps exactly its shape, width, thickness and colours (teal metal digits with a copper outline), made of clean bevelled metal with crisp straight edges.',
 };
 
 /** The full-screen pictures of the menus and between rounds (tools/hd/plan.ts PICTURES): what each one shows. */
 const PICTURE =
   'This is a full-screen illustration from a 1997 computer game, pre-rendered 3D artwork. Remaster it in high definition: exactly the same picture, ' +
   'every element at exactly the same place, the same size, pose and colours, the same composition and framing to the very edges; ' +
-  'fine crisp detail and texture where the original has blurry, grainy or dithered pixels. ' +
+  'remade the way a definitive edition remakes a classic game: what you are given is a low-resolution 1997 picture blown up, so draw it again at full resolution, ' +
+  'as an artist re-rendering the same scene today: crisp clean shapes, real material texture, smooth accurate shading and sharp small details; ' +
+  'no pixel grid, stair steps, dithering, grain, noise or blur, never an upscale. ' +
   'Every word of lettering stays exactly as it is, letter for letter, in the same lettering style, colours and place. ' +
   'Add nothing and remove nothing: no new text, objects, border or signature.';
 const PICTURES: Record<string, string> = {
@@ -96,6 +113,10 @@ const NOTES: Record<string, string> = {
   'effects-0': 'The big HURRY sign is only an outline, a thin pale lemon-yellow line edged with a thin black line on each side, flat, not gold, not a tube: its letters are hollow, and the magenta inside them stays exactly that magenta. The little stars are the same pale lemon yellow and white.',
   'extras-0': 'The four flat rings (a trampoline seen from above) are thin pale pink-violet lines, exactly that colour, not white or grey. The conveyor belt tiles are flat bands of blue exactly as drawn: the same number of bands, the same widths and shades, no extra stripes.',
   'bomber-death-45': 'In the first frame only a glove, a boot and specks lie on the floor, nothing else: add nothing above or around them.',
+  'screen-FIELD4': 'The floor is the hard-packed earth of a mine gallery lit by lamps: a smooth, firm, dusty ground with a few scattered pebbles and soft pools of warm yellow lamplight; the speckled pixels of the original are only its 256 colours, not gravel. Its border is rough rock and timber.',
+  'screen-FIELD9': 'The border\'s vines, leaves, flowers, roots, logs and stones are blocky in this low-resolution picture: draw each of them again as real, smooth, finely detailed plants, wood and stone, at the same places and sizes and in the same colours, with no stair steps; the floor inside is smooth pale packed earth with fine grains.',
+  'bomber-idle-19': 'Every frame shows the robot turned three quarters to the left, its face plate seen at an angle, exactly as in the picture, the last two rows too: none of them faces the front.',
+  'bomber-head-0': 'This sheet shows the whole robot, not only its head: standing, waving and holding a white knife, then turning away. Keep the layout exactly: six figures in the first row, six in the second, eight in the third and five in the fourth, each at exactly its place and size.',
   'bomber-death-50': 'In this sheet the robot is a little red devil: its helmet, antenna balls, gloves and boots are red, with two small white horns and a red pitchfork. Nothing of it is green.',
   'bomber-death-51': 'In this sheet the robot is a little red devil: its helmet, antenna balls, gloves and boots are red, with two small white horns and a red pitchfork. Nothing of it is green.',
 };
@@ -109,7 +130,7 @@ export function promptFor(job: { id: string; subject: string }, anchored = false
   if (PICTURES[subject]) return `Use case: identity-preserve. ${PICTURE} ${PICTURES[subject]}${NOTES[job.id] ? ` ${NOTES[job.id]}` : ''}`;
   const what = subject.startsWith('arena') ? tiles() : SUBJECTS[subject];
   if (!what) throw new Error(`no prompt for ${subject}`);
-  if (subject === 'field') return `Use case: identity-preserve. ${what} ${LOOK} No text.`;
   const note = NOTES[job.id] ? ` ${NOTES[job.id]}` : '';
+  if (subject === 'field') return `Use case: identity-preserve. ${what}${note} ${LOOK} No text.`;
   return `Use case: identity-preserve. This picture is a sprite sheet. ${what}${note} ${LOOK} ${COMMON}${anchored ? ANCHOR : ''}`;
 }

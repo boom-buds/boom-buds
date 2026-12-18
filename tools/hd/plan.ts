@@ -35,6 +35,7 @@ const GROUPS: [string, string[]][] = [
   ['extras', ['extra *']],
   ['aliens', ['ghost *', 'rover *', 'kface *']],
   ['effects', ['hurry', 'ring', 'goldman', 'teamring0', 'teamring1']],
+  ['hud', ['numeric font', 'infinity', 'xxx']],
   ...Array.from({ length: 11 }, (_, n): [string, string[]] => [`arena${n}-tiles`, [`tile ${n} *`, `flame brick ${n}`]]),
   ['arena-1-tiles', ['tile -1 *']],
 ];

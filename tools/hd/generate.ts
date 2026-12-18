@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CACHE, ensureDir, jobs } from './lib.ts';
 import { promptFor, subjectOf } from './prompts.ts';
-import { takes as takesIn } from './takes.ts';
+import { takes as takesIn, nextTake } from './takes.ts';
 
 const args = process.argv.slice(2);
 const opt = (name: string) => {
@@ -79,7 +79,7 @@ async function worker(): Promise<void> {
     const refs = [ref, ...(existsSync(anchor) ? [anchor] : [])];
     const prompt = promptFor(j, refs.length > 1);
     for (let attempt = 1; ; attempt++) {
-      const n = takes(j.id).length;
+      const n = nextTake(GEN, j.id);
       const tmp = join(tmpdir(), `boombuds-hd-${j.id}.png`); // out of Dropbox, which may hold a new file a while
       const r = await run(tmp, j.aspect, prompt, refs);
       appendFileSync(LOG, JSON.stringify({ job: j.id, by: api ? 'api' : 'agy', attempt, at: new Date().toISOString(), secs: r.secs, ok: r.ok, refs, prompt, out: r.text }) + '\n');

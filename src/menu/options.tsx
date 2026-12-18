@@ -20,7 +20,7 @@ import { HD_COLOURS_256, HD_COLOURS_TRUE, hdColoursTc, retryTrueColour, trueColo
 import type { HdStatus } from '../engine/gfx.ts';
 
 /** the HD artwork's sizes to download (public/data/hd, tools/hd/pack.ts): its sprites at once, its screens as they come */
-const HD_SIZES = { tc: { sprites: 16, screens: 18 }, c256: { sprites: 12, screens: 36 } };
+const HD_SIZES = { tc: { sprites: 16, screens: 19 }, c256: { sprites: 12, screens: 38 } };
 
 const mb = (bytes: number) => `${Math.max(1, Math.round(bytes / 1e6))} MB`;
 

@@ -48,13 +48,43 @@ const pickedCel = (id: string, frame: number): number | undefined => { const v =
 /** takes turned down by eye though they pass the checks (a bomber seen from behind drawn with a face, say) */
 const reject: Record<string, number[]> = json('reject.json');
 const reportPath = join(QA, 'report.json');
-const report: Record<string, { cels: { frame: number; iou: number; tol?: number; from?: string; diff: number; dx: number; dy: number; kept: boolean }[]; take: string }> = existsSync(reportPath) ? JSON.parse(readFileSync(reportPath, 'utf8')) : {};
+const report: Record<string, { cels: { frame: number; iou: number; tol?: number; core?: number; from?: string; diff: number; filled?: number; dx: number; dy: number; scale?: number; kept: boolean }[]; take: string }> = existsSync(reportPath) ? JSON.parse(readFileSync(reportPath, 'utf8')) : {};
 
-/** keep a cel when its outline covers the original's this well, and its colours are this close (0..255) */
-const MIN_IOU = 0.78, MAX_DIFF = 48;
+/** keep a cel when its outline covers the original's this well, its colours are this close (0..255), and the
+ *  original had to fill in no more than this much of it */
+const MIN_IOU = 0.78, MAX_DIFF = 60, MAX_FILLED = 0.04;
+/** a cel takes the generated picture up to REACH pixels (2 original ones) out of the original's outline, fading out over FADE more */
+const REACH = 2 * S, FADE = 3;
+
+/** Each pixel's distance (chamfer 3-4, in pixels) to the nearest set one of `m`, up to `max`. */
+function distanceTo(m: Uint8Array, w: number, h: number, max: number): Float32Array {
+  const big = (max + 2) * 3;
+  const d = new Float32Array(w * h).fill(big);
+  for (let i = 0; i < w * h; i++) if (m[i]) d[i] = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x;
+    if (x > 0) d[i] = Math.min(d[i], d[i - 1] + 3);
+    if (y > 0) {
+      d[i] = Math.min(d[i], d[i - w] + 3);
+      if (x > 0) d[i] = Math.min(d[i], d[i - w - 1] + 4);
+      if (x < w - 1) d[i] = Math.min(d[i], d[i - w + 1] + 4);
+    }
+  }
+  for (let y = h - 1; y >= 0; y--) for (let x = w - 1; x >= 0; x--) {
+    const i = y * w + x;
+    if (x < w - 1) d[i] = Math.min(d[i], d[i + 1] + 3);
+    if (y < h - 1) {
+      d[i] = Math.min(d[i], d[i + w] + 3);
+      if (x < w - 1) d[i] = Math.min(d[i], d[i + w + 1] + 4);
+      if (x > 0) d[i] = Math.min(d[i], d[i + w - 1] + 4);
+    }
+  }
+  for (let i = 0; i < w * h; i++) d[i] /= 3;
+  return d;
+}
 /** a cel of specks (dust, sparks, flying bits: most of its pixels on an edge), which no redrawing puts back pixel for
  *  pixel, is kept when its specks and the original's lie within one original pixel of each other, both ways, this well */
-const SPARSE = 0.6, MIN_TOL = 0.8;
+const SPARSE = 0.6, MIN_TOL = 0.7, CORE_REACH = 1;
 
 /** how magenta a colour is (red and blue over green, 0..255) */
 const magenta = (r: number, g: number, b: number) => Math.min(r, b) - g;
@@ -79,6 +109,34 @@ function resized(path: string, w: number, h: number): Rgba {
 }
 
 /** the original frame enlarged smoothly (xBR), RGBA, for the holes the model left */
+/** The sizes a take's figure may have been drawn at, relative to the original's (tried when it fails as drawn). */
+const SCALES = [1.08, 1.16, 1.25, 1.35, 1.45, 0.92];
+
+/**
+ * A copy of a take with only `rect` filled: the take shrunk (scale > 1) or grown about (cx, cy) by 1 / scale,
+ * sampled bilinearly with premultiplied alpha.
+ */
+function scaledAround(im: Rgba, cx: number, cy: number, scale: number, rect: number[]): Rgba {
+  const out = new Uint8Array(im.rgba.length);
+  const [x0, y0, x1, y1] = [Math.max(0, rect[0]), Math.max(0, rect[1]), Math.min(im.w, rect[2]), Math.min(im.h, rect[3])];
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const u = cx + (x + 0.5 - cx) * scale - 0.5, v = cy + (y + 0.5 - cy) * scale - 0.5;
+    const X = Math.floor(u), Y = Math.floor(v), fx = u - X, fy = v - Y;
+    const acc = [0, 0, 0, 0];
+    for (const [a, b, w] of [[0, 0, (1 - fx) * (1 - fy)], [1, 0, fx * (1 - fy)], [0, 1, (1 - fx) * fy], [1, 1, fx * fy]]) {
+      const xx = X + a, yy = Y + b;
+      if (xx < 0 || yy < 0 || xx >= im.w || yy >= im.h || !w) continue;
+      const q = (yy * im.w + xx) * 4, al = im.rgba[q + 3] * w;
+      acc[0] += im.rgba[q] * al; acc[1] += im.rgba[q + 1] * al; acc[2] += im.rgba[q + 2] * al; acc[3] += al;
+    }
+    const o = (y * im.w + x) * 4;
+    if (acc[3] <= 0) continue;
+    out[o] = Math.round(acc[0] / acc[3]); out[o + 1] = Math.round(acc[1] / acc[3]); out[o + 2] = Math.round(acc[2] / acc[3]);
+    out[o + 3] = Math.round(acc[3]);
+  }
+  return { w: im.w, h: im.h, rgba: out };
+}
+
 function smoothFrame(f: { w: number; h: number; px: Uint8Array }): Rgba {
   const tmp = join(tmpdir(), `boombuds-hd-${process.pid}-f.png`), tmp2 = join(tmpdir(), `boombuds-hd-${process.pid}-g.png`);
   const rgba = new Uint8Array(f.w * f.h * 4);
@@ -92,17 +150,94 @@ function smoothFrame(f: { w: number; h: number; px: Uint8Array }): Rgba {
 }
 
 /**
- * The generated colours pulled back towards the original's, broadly: the difference between the HD cel shrunk to 1x
- * and the original, smoothed and enlarged, is taken out (PULL of it), so the model's detail and shading stay but not
- * a drift of hue (a grey slab turned lavender, a white ring turned pink).
+ * Sheets made here from the original instead of from a take: the blast's flames fill their cels edge to edge with a
+ * grain of dithered pixels, and every take, whatever the prompt or reference, copied the blocks (or xBR's flat bands)
+ * rather than redrawing them. Glowing fire has no hard detail to remaster: its HD version is the original's colours
+ * and coverage reconstructed smoothly (softFrame).
  */
-const PULL = 0.75;
+const SOFT = new Set(['flames-0']);
+
+/**
+ * The original enlarged S times as a smooth surface rather than blocks or bands: its colours (premultiplied by their
+ * coverage) and coverage sampled with a cubic B-spline (C2-smooth, no overshoot), the colours then blurred over
+ * SOFT_BLUR original pixels (the original's flat bands of a few greens turn into a glow) and the coverage over
+ * SOFT_EDGE (a soft rim, its lone dark specks faint wisps), the colours divided back out and mixed (SOFT_MIX) with
+ * the unblurred surface's.
+ */
+const SOFT_BLUR = 1.2, SOFT_EDGE = 0.45, SOFT_MIX = 0.5;
+function softFrame(f: { w: number; h: number; px: Uint8Array }): Rgba {
+  const fw = f.w * S, fh = f.h * S;
+  const src = new Float32Array(f.w * f.h * 4);
+  for (let i = 0; i < f.px.length; i++) if (f.px[i]) src.set([pal[f.px[i] * 3], pal[f.px[i] * 3 + 1], pal[f.px[i] * 3 + 2], 255], i * 4);
+  const bspline = (t: number) => {
+    const a = Math.abs(t);
+    return a < 1 ? (4 - 6 * a * a + 3 * a * a * a) / 6 : a < 2 ? ((2 - a) ** 3) / 6 : 0;
+  };
+  const acc4 = new Float32Array(fw * fh * 4);
+  for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
+    const u = (x + 0.5) / S - 0.5, v = (y + 0.5) / S - 0.5;
+    const X = Math.floor(u), Y = Math.floor(v);
+    const acc = [0, 0, 0, 0];
+    for (let b = -1; b <= 2; b++) {
+      const yy = Y + b;
+      if (yy < 0 || yy >= f.h) continue;
+      const wy = bspline(v - yy);
+      for (let a = -1; a <= 2; a++) {
+        const xx = X + a;
+        if (xx < 0 || xx >= f.w) continue;
+        const w = wy * bspline(u - xx), o = (yy * f.w + xx) * 4;
+        if (!src[o + 3]) continue;
+        acc[0] += w * src[o]; acc[1] += w * src[o + 1]; acc[2] += w * src[o + 2]; acc[3] += w * 255;
+      }
+    }
+    acc4.set(acc, (y * fw + x) * 4);
+  }
+  // the colours and the coverage blurred (separable Gaussians, normalised)
+  const pass = (a: Float32Array, dx: number, dy: number, sigma: number) => {
+    const r = Math.ceil(sigma * 3);
+    const g0 = Array.from({ length: 2 * r + 1 }, (_, i) => Math.exp(-((i - r) ** 2) / (2 * sigma * sigma)));
+    const sum = g0.reduce((t, v) => t + v, 0), g = g0.map((v) => v / sum);
+    const b = new Float32Array(a.length);
+    for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
+      const o = (y * fw + x) * 4;
+      for (let i = -r; i <= r; i++) {
+        const xx = x + i * dx, yy = y + i * dy;
+        if (xx < 0 || yy < 0 || xx >= fw || yy >= fh) continue;
+        const w = g[i + r], q = (yy * fw + xx) * 4;
+        b[o] += w * a[q]; b[o + 1] += w * a[q + 1]; b[o + 2] += w * a[q + 2]; b[o + 3] += w * a[q + 3];
+      }
+    }
+    return b;
+  };
+  const blurred = pass(pass(acc4, 1, 0, SOFT_BLUR * S), 0, 1, SOFT_BLUR * S);
+  const edge = pass(pass(acc4, 1, 0, SOFT_EDGE * S), 0, 1, SOFT_EDGE * S);
+  const out = new Uint8Array(fw * fh * 4);
+  for (let i = 0; i < fw * fh; i++) {
+    const a = edge[i * 4 + 3], o = i * 4;
+    if (a < 1 || blurred[o + 3] <= 0) continue;
+    // half the glow, half the sharper surface (its flickering tongues), so the core stays crisp
+    const sharp = acc4[o + 3] > 1 ? 255 / acc4[o + 3] : 0;
+    for (let k = 0; k < 3; k++) out[o + k] = Math.min(255, Math.round(SOFT_MIX * ((blurred[o + k] * 255) / blurred[o + 3]) + (1 - SOFT_MIX) * (sharp ? acc4[o + k] * sharp : (blurred[o + k] * 255) / blurred[o + 3])));
+    out[o + 3] = Math.min(255, Math.round(a));
+  }
+  return { w: fw, h: fh, rgba: out };
+}
+
+/**
+ * The generated colours pulled back towards the original's, broadly: the difference between the HD cel shrunk to 1x
+ * and the original, smoothed over (2 RADIUS + 1) original pixels and enlarged, is taken out (PULL of it), so the
+ * model's detail and shading stay but not a drift of hue (a grey slab turned lavender, a white ring turned pink).
+ * The original's outline pixels are left out of the difference: they are its anti-aliasing against black (a dark
+ * rim the remake rightly has not).
+ */
+const PULL = 0.5, RADIUS = 3;
 function correct(hd: Uint8Array, fw: number, fh: number, f: { w: number; h: number; px: Uint8Array }, p: Uint8Array = pal, all = false): void {
   const d = new Float32Array(f.w * f.h * 3);
   const ok = new Uint8Array(f.w * f.h);
   for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) {
     const v = f.px[y * f.w + x];
     if (!v && !all) continue;
+    if (!all && (x === 0 || y === 0 || x === f.w - 1 || y === f.h - 1 || !f.px[y * f.w + x - 1] || !f.px[y * f.w + x + 1] || !f.px[(y - 1) * f.w + x] || !f.px[(y + 1) * f.w + x])) continue;
     const sum = [0, 0, 0];
     let cnt = 0;
     for (let b = 0; b < S; b++) for (let a = 0; a < S; a++) {
@@ -113,13 +248,13 @@ function correct(hd: Uint8Array, fw: number, fh: number, f: { w: number; h: numb
     ok[y * f.w + x] = 1;
     for (let c = 0; c < 3; c++) d[(y * f.w + x) * 3 + c] = sum[c] / cnt - p[v * 3 + c];
   }
-  // smoothed over 5x5 at 1x (the original's single pixels are dithering, not detail to restore)
+  // smoothed at 1x (the original's single pixels are dithering, not detail to restore)
   const sm = new Float32Array(f.w * f.h * 3);
   const has = new Uint8Array(f.w * f.h);
   for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) {
     const t = [0, 0, 0];
     let cnt = 0;
-    for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) {
+    for (let b = -RADIUS; b <= RADIUS; b++) for (let a = -RADIUS; a <= RADIUS; a++) {
       const X = x + a, Y = y + b;
       if (X < 0 || Y < 0 || X >= f.w || Y >= f.h || !ok[Y * f.w + X]) continue;
       for (let c = 0; c < 3; c++) t[c] += d[(Y * f.w + X) * 3 + c];
@@ -179,7 +314,7 @@ function sheet(j: Job, take: string | null): void {
     for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) om[y * fw + x] = f.px[((y / S) | 0) * f.w + ((x / S) | 0)] ? 1 : 0;
     const smooth = smoothFrame(f);
     // a take's cel, checked against the original
-    const evaluate = (img: Rgba) => {
+    const evaluate = (img: Rgba, reach = 16) => {
       // the generated cel's alpha at a shift (dx, dy): sheet pixel of frame pixel (x, y)
       const at = (x: number, y: number, dx: number, dy: number) => {
         const sx = c.x * S + (x - cx * S) + dx, sy = c.y * S + (y - cy * S) + dy;
@@ -201,7 +336,7 @@ function sheet(j: Job, take: string | null): void {
         const iou = uni ? inter / uni : 0;
         if (iou > best.iou) best = { iou, dx, dy };
       };
-      for (let dy = -16; dy <= 16; dy += 4) for (let dx = -16; dx <= 16; dx += 4) coarse(dx, dy);
+      for (let dy = -reach; dy <= reach; dy += 4) for (let dx = -reach; dx <= reach; dx += 4) coarse(dx, dy);
       const c4 = best;
       for (let dy = c4.dy - 2; dy <= c4.dy + 2; dy += 2) for (let dx = c4.dx - 2; dx <= c4.dx + 2; dx += 2) coarse(dx, dy);
       // refine to the pixel
@@ -224,6 +359,44 @@ function sheet(j: Job, take: string | null): void {
         opaque++;
         if (x === 0 || y === 0 || x === f.w - 1 || y === f.h - 1 || !f.px[y * f.w + x - 1] || !f.px[y * f.w + x + 1] || !f.px[(y - 1) * f.w + x] || !f.px[(y + 1) * f.w + x]) edge++;
       }
+      // a figure among specks (dust falling from it): its solid part alone, where the original's pixel has 5 of its 8
+      // neighbours or more, compared within CORE_REACH original pixels of it (the specks around it no redrawing puts
+      // back pixel for pixel, and they would sink the whole cel's overlap)
+      let core: number | undefined;
+      if (best.iou < MIN_IOU) {
+        const solid = new Uint8Array(f.w * f.h);
+        let solids = 0;
+        for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) {
+          if (!f.px[y * f.w + x]) continue;
+          let nb = 0;
+          for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+            const u = x + a, v = y + b;
+            if ((a || b) && u >= 0 && v >= 0 && u < f.w && v < f.h && f.px[v * f.w + u]) nb++;
+          }
+          if (nb >= 5) (solid[y * f.w + x] = 1), solids++;
+        }
+        if (solids >= 40) {
+          const near = new Uint8Array(f.w * f.h);
+          for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) {
+            if (!solid[y * f.w + x]) continue;
+            for (let b = -CORE_REACH; b <= CORE_REACH; b++) for (let a = -CORE_REACH; a <= CORE_REACH; a++) {
+              const u = x + a, v = y + b;
+              if (u >= 0 && v >= 0 && u < f.w && v < f.h) near[v * f.w + u] = 1;
+            }
+          }
+          let inter = 0, uni = 0;
+          for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+            const X = (x / S) | 0, Y = (y / S) | 0;
+            if (!near[Y * f.w + X]) continue;
+            const k = at(x, y, best.dx, best.dy);
+            const g = k >= 0 && img.rgba[k * 4 + 3] >= 128 ? 1 : 0;
+            const o = solid[Y * f.w + X];
+            if (g & o) inter++;
+            if (g | o) uni++;
+          }
+          core = uni ? inter / uni : 0;
+        }
+      }
       let tol: number | undefined;
       if (opaque && edge / opaque > SPARSE) {
         const gm = new Uint8Array(fw * fh);
@@ -242,25 +415,38 @@ function sheet(j: Job, take: string | null): void {
         }
         tol = g && o ? Math.min(gIn / g, oIn / o) : 0;
       }
-      // the HD cel: generated colours inside the original's outline grown by S pixels, with their soft edge (the
-      // generated picture's coverage), the original's where it is empty
-      const grown = new Uint8Array(fw * fh);
+      // the HD cel: the generated picture as it is, its colours and its own soft outline, wherever it lies within
+      // REACH of the original's outline (fading out over FADE more, so that nothing is cut off square); the
+      // original's blocky outline is not imposed, or its steps and dark rim would come back around the remake. Only
+      // where the model left a hole well inside the original's shape (a speck it lost: an original pixel whose eight
+      // neighbours are all there too), the original smoothly enlarged fills in.
+      const dist = distanceTo(om, fw, fh, REACH + FADE);
+      const inner = new Uint8Array(fw * fh);
       for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
-        if (!om[y * fw + x]) continue;
-        for (let v = Math.max(0, y - S); v <= Math.min(fh - 1, y + S); v++) for (let u = Math.max(0, x - S); u <= Math.min(fw - 1, x + S); u++) grown[v * fw + u] = 1;
+        const X = (x / S) | 0, Y = (y / S) | 0;
+        let all = true;
+        for (let b = -1; b <= 1 && all; b++) for (let a = -1; a <= 1 && all; a++) {
+          const u = X + a, v = Y + b;
+          all = u >= 0 && v >= 0 && u < f.w && v < f.h && !!f.px[v * f.w + u];
+        }
+        inner[y * fw + x] = all ? 1 : 0;
       }
       const hd = new Uint8Array(fw * fh * 4);
+      let holes = 0, area = 0;
       for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
         const o = y * fw + x;
+        if (om[o]) area++;
         const k = at(x, y, best.dx, best.dy);
-        const ga = k >= 0 ? img.rgba[k * 4 + 3] : 0;
+        let ga = k >= 0 ? img.rgba[k * 4 + 3] : 0;
         // a speck of the key colour left between particles (dust, sparks) where the original has no such colour
         const v1 = f.px[((y / S) | 0) * f.w + ((x / S) | 0)];
-        const stray = ga >= 128 && magenta(img.rgba[k * 4], img.rgba[k * 4 + 1], img.rgba[k * 4 + 2]) > STRAY &&
-          (!v1 || magenta(pal[v1 * 3], pal[v1 * 3 + 1], pal[v1 * 3 + 2]) < STRAY / 2);
-        if (om[o] && (ga < 128 || stray)) hd.set(smooth.rgba.subarray(o * 4, o * 4 + 3), o * 4), (hd[o * 4 + 3] = 255);
-        else if (grown[o] && ga > 0 && !stray) hd.set(img.rgba.subarray(k * 4, k * 4 + 3), o * 4), (hd[o * 4 + 3] = ga);
+        if (ga >= 128 && magenta(img.rgba[k * 4], img.rgba[k * 4 + 1], img.rgba[k * 4 + 2]) > STRAY &&
+          (!v1 || magenta(pal[v1 * 3], pal[v1 * 3 + 1], pal[v1 * 3 + 2]) < STRAY / 2)) ga = 0;
+        ga = Math.round(ga * Math.min(1, Math.max(0, (REACH + FADE - dist[o]) / FADE)));
+        if (inner[o] && ga < 128) hd.set(smooth.rgba.subarray(o * 4, o * 4 + 3), o * 4), (hd[o * 4 + 3] = 255), holes++;
+        else if (ga > 0) hd.set(img.rgba.subarray(k * 4, k * 4 + 3), o * 4), (hd[o * 4 + 3] = ga);
       }
+      const filled = area ? holes / area : 0;
       // the colours, shrunk back to 1x, against the original's
       let diff = 0, n = 0;
       for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) {
@@ -277,26 +463,39 @@ function sheet(j: Job, take: string | null): void {
         n++;
       }
       diff = n ? diff / n : 255;
-      const kept = (best.iou >= MIN_IOU || (tol ?? 0) >= MIN_TOL) && diff <= MAX_DIFF;
-      return { best, tol, diff, kept, hd };
+      const kept = (best.iou >= MIN_IOU || (tol ?? 0) >= MIN_TOL || (core ?? 0) >= MIN_IOU) && diff <= MAX_DIFF && filled <= MAX_FILLED;
+      return { best, tol, core, diff, filled, kept, hd };
+    };
+    // a take's cel as drawn, or else drawn larger or smaller (the model often draws a sparse sheet's figures up to a
+    // third larger, pushed apart): scaled back about the frame's centre and looked for up to 32 pixels off, the one
+    // that passes best
+    const csx = c.x * S + (fw / 2 - cx * S), csy = c.y * S + (fh / 2 - cy * S);
+    const rect = [c.x * S - 48, c.y * S - 48, c.x * S + cw * S + 48, c.y * S + ch * S + 48];
+    const fit = (im: Rgba) => {
+      let r = evaluate(im), scale = 1;
+      if (!r.kept) for (const sc of SCALES) {
+        const r2 = evaluate(scaledAround(im, csx, csy, sc, rect), 32);
+        if (r2.kept && (!r.kept || r2.best.iou > r.best.iou)) (r = r2), (scale = sc);
+      }
+      return { ...r, scale };
     };
     // the chosen take's cel; where it misses, the same cel of another take of the sheet, newest first, if one passes
     const chosen = pickedCel(j.id, c.frame), chosenPath = chosen === undefined ? undefined : join(GEN, `${j.id}.${chosen}.png`);
     const chosenImg = chosenPath === undefined ? undefined : others().find((o) => o.path === chosenPath)?.img;
     if (chosenPath !== undefined && !chosenImg && chosenPath !== take) throw new Error(`${j.id}: pick.json names take ${chosen} of cel ${c.frame}, which is not there or turned down`);
-    let r = evaluate(chosenImg ?? img), from = chosenImg ? chosenPath : take;
+    let r = SOFT.has(j.id) ? { best: { iou: 1, dx: 0, dy: 0 }, tol: undefined, core: undefined, diff: 0, filled: 0, kept: true, hd: softFrame(f).rgba, scale: 1 } : fit(chosenImg ?? img), from = SOFT.has(j.id) ? 'drawn' : chosenImg ? chosenPath : take;
     for (const other of r.kept ? [] : others()) {
-      const r2 = evaluate(other.img);
+      const r2 = fit(other.img);
       if (r2.kept) { r = r2; from = other.path; break; }
     }
-    const { best, tol, diff, kept, hd } = r;
-    if (kept) bleedEdges(hd, fw, fh), correct(hd, fw, fh, f);
+    const { best, tol, core, diff, filled, kept, hd, scale } = r;
+    if (kept) { if (!SOFT.has(j.id)) bleedEdges(hd, fw, fh), correct(hd, fw, fh, f); }
     // a dropped cel: the original smoothly enlarged, so its animation stays HD throughout (and does not flicker)
     else for (let o = 0; o < fw * fh; o++) {
       if (om[o]) hd.set(smooth.rgba.subarray(o * 4, o * 4 + 3), o * 4), (hd[o * 4 + 3] = 255);
       else hd[o * 4 + 3] = 0;
     }
-    cels.push({ frame: c.frame, iou: Math.round(best.iou * 1000) / 1000, ...(tol === undefined ? {} : { tol: Math.round(tol * 1000) / 1000 }), ...(from !== take && from ? { from: from.split(/[\\/]/).pop() } : {}), diff: Math.round(diff), dx: best.dx, dy: best.dy, kept });
+    cels.push({ frame: c.frame, iou: Math.round(best.iou * 1000) / 1000, ...(tol === undefined ? {} : { tol: Math.round(tol * 1000) / 1000 }), ...(core === undefined ? {} : { core: Math.round(core * 1000) / 1000 }), ...(from !== take && from ? { from: from.split(/[\\/]/).pop() } : {}), diff: Math.round(diff), filled: Math.round(filled * 1000) / 1000, dx: best.dx, dy: best.dy, ...(scale !== 1 ? { scale } : {}), kept });
     // the original's pixel under each HD one (or the nearest one: the outline grew)
     const under = new Uint8Array(fw * fh);
     for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
@@ -405,3 +604,38 @@ for (const j of jobs()) {
   else field(j, take);
   writeFileSync(reportPath, JSON.stringify(report, null, 1));
 }
+
+// ---------------------------------------------------------------------------------------------- drawn here
+
+/**
+ * The bomber's shadow (sequence "shadow": a solid black ellipse in the original), drawn rather than generated: in
+ * true colour a soft shadow that darkens the floor (SHADOW_ALPHA at its middle, fading out towards its rim), in
+ * indices the same ellipse solid with a smooth outline at the HD size.
+ */
+const SHADOW_ALPHA = 0.55;
+function shadow(): void {
+  const id = m.seqs.shadow[0][0][0];
+  const f = frame(m, id);
+  const fw = f.w * S, fh = f.h * S;
+  const cx = f.w / 2, cy = f.h / 2, rx = f.w / 2, ry = f.h / 2;
+  const hd = new Uint8Array(fw * fh * 4), idx = new Uint8Array(fw * fh);
+  const black = nearestSprite[1](0, 0, 0);
+  for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
+    // 4 x 4 samples a pixel: how much of it the ellipse covers, and how far in its middle is (0 at the rim, 1 at the centre)
+    let cover = 0;
+    for (let b = 0; b < 4; b++) for (let a = 0; a < 4; a++) {
+      const u = ((x + (a + 0.5) / 4) / S - cx) / rx, v = ((y + (b + 0.5) / 4) / S - cy) / ry;
+      if (u * u + v * v <= 1) cover++;
+    }
+    const u = ((x + 0.5) / S - cx) / rx, v = ((y + 0.5) / S - cy) / ry;
+    const depth = 1 - Math.sqrt(u * u + v * v);
+    const soft = Math.min(1, Math.max(0, depth / 0.35));
+    const a = (cover / 16) * SHADOW_ALPHA * soft * soft * (3 - 2 * soft);
+    hd[(y * fw + x) * 4 + 3] = Math.round(a * 255);
+    if (cover >= 8) idx[y * fw + x] = black;
+  }
+  writeFileSync(join(CELS_TC, `${id}.bin`), encodeTc(hd, () => false));
+  writeFileSync(join(CELS, `${id}.bin`), idx);
+  console.log(`shadow (frame ${id}): drawn`);
+}
+if (!only || 'shadow'.startsWith(only)) shadow();

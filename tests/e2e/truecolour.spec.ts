@@ -73,3 +73,50 @@ test('true colour: blending, covering and player colours', async ({ page }) => {
   expect(r.covered).toEqual([0, 0, 0, 0]);
   expect(r.coveredIndex).toBe(15);
 });
+
+// The HD letters and icons of the score lines (tools/hd/text.ts) in true colour: coverage, drawn in the line's palette
+// colour (unfaded: the fade is the composite's), blended like an HD frame.
+test('true colour: tinted coverage (HD text)', async ({ page }) => {
+  await page.goto('/?1997');
+  await page.waitForFunction(() => !!(window as unknown as { __boombuds?: unknown }).__boombuds);
+  await page.waitForTimeout(1500);
+  const r = await page.evaluate(async () => {
+    type H = { tex: WebGLTexture; w: number; h: number; layers: number; scale?: number; tc?: boolean; tint?: boolean };
+    type R = {
+      setHdScale(s: number, tc?: boolean): void;
+      setBasePalette(rgb: Uint8Array, fade: number): void;
+      createRgbaTexture(w: number, h: number, layers: number, fill: () => Promise<Uint8Array>): Promise<H | null>;
+      beginFrame(): void;
+      endFrame(): void;
+      fillRect(x: number, y: number, w: number, h: number, c: number): void;
+      drawMask(t: H, layer: number, sx: number, sy: number, w: number, h: number, dx: number, dy: number, c: number): void;
+      readColours(): Uint8Array | null;
+    };
+    const app = (window as unknown as { __boombuds: { app: { renderer: R; gfx: { gamePalette: Uint8Array } } } }).__boombuds.app;
+    const R = app.renderer;
+    const pal = app.gfx.gamePalette;
+    R.setHdScale(3, true);
+    R.setBasePalette(pal, 1);
+    // one game pixel at 3x: its top row covered, its middle row half, its bottom row not at all
+    const S = 3;
+    const px = new Uint8Array(S * S * 4).fill(255);
+    for (let x = 0; x < S; x++) (px[(1 * S + x) * 4 + 3] = 128), (px[(2 * S + x) * 4 + 3] = 0);
+    const tex = (await R.createRgbaTexture(S, S, 1, async () => px))!;
+    tex.scale = S;
+    tex.tint = true;
+    const pick = (c: Uint8Array, x: number, y: number) => Array.from(c.subarray((y * 640 * S + x) * 4, (y * 640 * S + x) * 4 + 4));
+    R.beginFrame();
+    R.fillRect(0, 0, 640, 480, 0);
+    R.drawMask(tex, 0, 0, 0, 1, 1, 10, 10, 40);
+    const col = R.readColours()!;
+    const out = { full: pick(col, 10 * S + 1, 10 * S), half: pick(col, 10 * S + 1, 10 * S + 1), none: pick(col, 10 * S + 1, 10 * S + 2), want: [...pal.subarray(40 * 3, 40 * 3 + 3)] };
+    R.endFrame();
+    R.setHdScale(1);
+    return out;
+  });
+  for (let c = 0; c < 3; c++) expect(Math.abs(r.full[c] - r.want[c])).toBeLessThanOrEqual(1);
+  expect(r.full[3]).toBe(255);
+  for (let c = 0; c < 3; c++) expect(Math.abs(r.half[c] - Math.round((r.want[c] * 128) / 255))).toBeLessThanOrEqual(2);
+  expect(Math.abs(r.half[3] - 128)).toBeLessThanOrEqual(1);
+  expect(r.none).toEqual([0, 0, 0, 0]);
+});

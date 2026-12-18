@@ -66,6 +66,17 @@ export interface HdStatus {
   bytes: number;
 }
 
+/** The HD text (tools/hd/text.ts): FONT6's letters and the score lines' small pictures, smooth at the HD size. */
+interface HdTextJson {
+  scale: number;
+  w: number;
+  h: number;
+  /** each letter's top left in the picture, by its code */
+  glyphs: Record<string, [number, number]>;
+  /** each small picture's top left and its outline's (a pixel larger each way), and its size at 1x */
+  icons: Record<string, { fill: [number, number]; outline: [number, number]; w: number; h: number }>;
+}
+
 export class Gfx {
   readonly r: Renderer;
   atlas!: TextureHandle;
@@ -88,6 +99,8 @@ export class Gfx {
   /** the HD artwork while it is on (setHd) */
   private hd: { m: HdManifest; atlas: TextureHandle; frames: ([number, number, number] | undefined)[]; tc: boolean } | null = null;
   private hdLoading: Promise<boolean> | null = null;
+  /** the HD text while the HD artwork is on (none when its files could not be loaded: the original's then) */
+  private hdText: { tex: TextureHandle; glyphs: ([number, number] | undefined)[]; icons: HdTextJson['icons'] } | null = null;
   /** the HD screens' files, fetched in the background once the sprites are in (by file) */
   private hdFiles = new Map<string, Promise<Uint8Array>>();
   hdStatus: HdStatus = { on: false, tc: false, got: 0, total: 0, ready: false, screens: 0, screensTotal: 0, bytes: 0 };
@@ -181,6 +194,8 @@ export class Gfx {
     if (!this.hd) return;
     this.r.deleteTexture(this.hd.atlas);
     this.hd = null;
+    if (this.hdText) this.r.deleteTexture(this.hdText.tex);
+    this.hdText = null;
     for (const [k, p] of [...this.screens]) {
       if (k.endsWith('@HD')) void p.then((img) => this.r.deleteTexture(img.tex), () => {});
       // (a true-colour screen shares the original's indices: only its colours go)
@@ -275,11 +290,14 @@ export class Gfx {
             return gen === this.hdGen ? this.setHd(true, false) : false;
           }
         } else atlas = this.r.createIndexedTexture(m.pageSize, m.pageSize, await Promise.all(files.map(async (p) => gunzip(await p))));
+        const text = await this.loadHdText(tc).catch(() => null);
         if (gen !== this.hdGen) {
           this.r.deleteTexture(atlas);
+          if (text) this.r.deleteTexture(text.tex);
           return false;
         }
         atlas.scale = m.scale;
+        this.hdText = text;
         const frames: ([number, number, number] | undefined)[] = [];
         for (const [k, v] of Object.entries(m.frames)) frames[Number(k)] = v;
         if (this.ownBase >= 0) for (const [k, v] of Object.entries(m.own ?? {})) frames[this.ownBase + Number(k)] = v;
@@ -302,6 +320,36 @@ export class Gfx {
   }
 
   private hdLoadingTc = false;
+
+  /** The HD text (public/data/hd/text): in true colour its coverage, drawn blended; in 256 colours where it is at least half. */
+  private async loadHdText(tc: boolean): Promise<Gfx['hdText']> {
+    const [j, cov] = await Promise.all([loadJson<HdTextJson>('hd/text/font6.json'), loadGz('hd/text/font6.bin.gz')]);
+    let tex: TextureHandle | null;
+    if (tc) {
+      const rgba = new Uint8Array(j.w * j.h * 4).fill(255);
+      for (let i = 0; i < cov.length; i++) rgba[i * 4 + 3] = cov[i];
+      tex = await this.r.createRgbaTexture(j.w, j.h, 1, async () => rgba);
+      if (!tex) return null;
+      tex.tint = true;
+    } else tex = this.r.createIndexedTexture(j.w, j.h, [cov.map((v) => (v >= 128 ? 1 : 0))]);
+    tex.scale = j.scale;
+    const glyphs: ([number, number] | undefined)[] = [];
+    for (const [k, v] of Object.entries(j.glyphs)) glyphs[Number(k)] = v;
+    return { tex, glyphs, icons: j.icons };
+  }
+
+  /**
+   * One of the score lines' small pictures (src/game/render/hudIcons.ts) in HD, top left at (x, y), in `colour` over
+   * its outline in `outline`; false without the HD text (the caller draws the original's pixels).
+   */
+  drawHudIcon(name: string, x: number, y: number, colour: number, outline: number): boolean {
+    const ic = this.hdText?.icons[name];
+    if (!ic) return false;
+    const t = this.hdText!.tex;
+    this.r.drawMask(t, 0, ic.outline[0], ic.outline[1], ic.w + 2, ic.h + 2, x - 1, y - 1, outline);
+    this.r.drawMask(t, 0, ic.fill[0], ic.fill[1], ic.w, ic.h, x, y, colour);
+    return true;
+  }
 
   /** The palette as set (without its fade) and the fade: the true-colour HD artwork's colours take them (App.applyPalette). */
   setBasePalette(rgb: Uint8Array, fade: number): void {
@@ -417,12 +465,16 @@ export class Gfx {
   /** Draw text (top-left at x, y) in palette color `color`. Returns the advance width. */
   drawText(font: string, s: string, x: number, y: number, color: number): number {
     const f = this.fonts[font];
+    // FONT6 in HD with the HD artwork (tools/hd/text.ts: the same letters and widths)
+    const hd = font === 'font6' ? this.hdText : null;
     let cx = x;
     for (let i = 0; i < s.length; i++) {
       const code = s.charCodeAt(i) & 0xff;
       const g = f.glyphs[code];
       if (!g) continue;
-      if (g.w > 0) this.r.drawMask(this.fontTex, 0, g.x, g.y, g.w, f.height, cx, y, color);
+      const h = hd?.glyphs[code];
+      if (g.w > 0 && h) this.r.drawMask(hd!.tex, 0, h[0], h[1], g.w, f.height, cx, y, color);
+      else if (g.w > 0) this.r.drawMask(this.fontTex, 0, g.x, g.y, g.w, f.height, cx, y, color);
       cx += g.w + f.spacing;
     }
     return cx - x;
