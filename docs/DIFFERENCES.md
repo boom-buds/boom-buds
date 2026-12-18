@@ -157,7 +157,7 @@ None of these is in 1997 mode, whose rounds stay the original's to the last rand
   reconstructed as a smooth glow, the bomber's shadow a soft ellipse, the score lines' letters and icons the
   original's enlarged to smooth outlines. It is shown in true colour, with
   smooth shading and soft edges, the player colours, the fades and everything drawn in the palette over it working as
-  before (HD colours: true colour unless the device has under 4 GB of memory), or turned into the game's 256 colours
+  before (HD colours: true colour unless the device has under 1 GB of memory), or turned into the game's 256 colours
   (a picture into its own palette) by error diffusion. The modern menus' bombers, power-ups and arena pictures are
   made from it too. The sprites load when it is turned on (16 MB in true colour, 12 MB in 256 colours), then the
   arenas and pictures in the background; Options > Display shows how far it has got.

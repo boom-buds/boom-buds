@@ -109,7 +109,7 @@ export function Options(): JSX.Element {
               app.gfx.hdTcFailed
                 ? 'True colour did not fit in this device’s graphics memory: 256 colours'
                 : hdColoursTc(st)
-                  ? 'Smooth shading and soft edges; needs a device with 4 GB of memory'
+                  ? 'Smooth shading and soft edges; needs a device with 1 GB of memory'
                   : trueColourFailed() && st.hdColours !== HD_COLOURS_256
                     ? 'True colour stopped the game last time: 256 colours'
                     : 'The game’s own 256 colours, finely dithered; light on memory'

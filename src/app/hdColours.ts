@@ -1,6 +1,7 @@
 // The HD artwork's colours (Options > Display > HD colours): true colour, or the game's 256 colours. True colour needs
-// about four times the graphics memory (some 250 MB for the sprites), which a TV box with 2 GB may not have: there
-// the automatic choice is 256 colours, and when true colour stopped the game while loading (the app was closed under
+// four times the graphics memory (272 MB for the sprites, against 68 MB), which only a device with under 1 GB may not
+// have (TVs and cars run one app at a time): there the automatic choice is 256 colours. Should true colour find no
+// room on the GPU, the game takes 256 colours at once; should it stop the game while loading (the app was closed under
 // it), the next start takes 256 colours until true colour is chosen again by hand. Leaving the page while it loads
 // (a reload, a newer build loading itself, the tab closed) is no such stop.
 
@@ -39,10 +40,13 @@ let startedHere = false;
 // the page left on purpose: not a stop
 if (typeof addEventListener === 'function') addEventListener('pagehide', () => set(LOADING, null));
 
-/** The device has room for true colour: 4 GB of memory or more (or it does not say: computers' browsers). */
+/**
+ * The device has room for true colour: 1 GB of memory or more (or it does not say: computers' browsers). Browsers give
+ * the memory to the nearest power of two: a TV box with 1.5 GB says 1, one with 3 GB says 2.
+ */
 export function roomForTrueColour(): boolean {
   const mem = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
-  return mem === undefined || mem >= 4;
+  return mem === undefined || mem >= 1;
 }
 
 /** True colour stopped the game while loading, the last time it was tried. */
