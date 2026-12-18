@@ -61,55 +61,73 @@ interface HeldKey {
 
 const DIRS: [number, number][] = [[IN_UP, K.UP], [IN_DOWN, K.DOWN], [IN_LEFT, K.LEFT], [IN_RIGHT, K.RIGHT]];
 
-interface PadState {
-  bits: number;
-  /** the direction repeating while held (a key code, -1 none) and when it repeats next */
-  code: number;
-  bit: number;
-  at: number;
-  /** the last reading that saw the pad */
-  seen: number;
+/**
+ * Menu keys from IN_* bits read once a frame (a gamepad's, or the on-screen keys'): a direction when pressed, then
+ * repeating while held (after 500 ms, then every 80 ms, like GNW's keys), A = Enter, B = Esc. The first reading
+ * only notes what is held, so that a key already down then (the one that opened a menu, say) does not count.
+ */
+export class BitKeys {
+  /** the last reading (-1: none yet) */
+  private bits = -1;
+  /** the direction repeating while held (a key code, -1 none), its bit and when it repeats next */
+  private code = -1;
+  private bit = 0;
+  private at = 0;
+
+  poll(bits: number, now: number, repeat = true): number[] {
+    const out: number[] = [];
+    if (this.bits < 0) {
+      this.bits = bits;
+      return out;
+    }
+    const pressed = bits & ~this.bits;
+    this.bits = bits;
+    for (const [b, code] of DIRS) {
+      if (pressed & b) {
+        out.push(code);
+        this.code = code;
+        this.bit = b;
+        this.at = now + 500;
+      }
+    }
+    if (this.code !== -1) {
+      if (!(bits & this.bit)) this.code = -1;
+      else if (repeat && now >= this.at) {
+        out.push(this.code);
+        this.at = now + 80;
+      }
+    }
+    if (pressed & IN_ACT1) out.push(K.ENTER);
+    if (pressed & IN_ACT2) out.push(K.ESC);
+    return out;
+  }
+
+  /** Forget the keys: the next reading only notes what is held. */
+  reset(): void {
+    this.bits = -1;
+    this.code = -1;
+  }
 }
 
 /**
- * Menu keys from the gamepads, each read on its own: the directions (either stick or the d-pad, repeating while
- * held: after 500 ms, then every 80 ms, like GNW's keys), A = Enter, B = Esc. A gamepad's first reading only
- * notes what is held, so that a button already down then (the one that opened a menu) does not count.
+ * Menu keys from the gamepads, each read on its own (BitKeys): the directions (either stick or the d-pad), A =
+ * Enter, B = Esc.
  */
 export class PadKeys {
-  private pads = new Map<number, PadState>();
+  private pads = new Map<number, { keys: BitKeys; seen: number }>();
   private reading = 0;
 
   poll(now: number, repeat = true): number[] {
     const out: number[] = [];
     const n = ++this.reading;
     for (const gp of connectedPads()) {
-      const bits = padMenuBits(gp);
-      const st = this.pads.get(gp.index);
+      let st = this.pads.get(gp.index);
       if (!st) {
-        this.pads.set(gp.index, { bits, code: -1, bit: 0, at: 0, seen: n });
-        continue;
+        st = { keys: new BitKeys(), seen: n };
+        this.pads.set(gp.index, st);
       }
       st.seen = n;
-      const pressed = bits & ~st.bits;
-      st.bits = bits;
-      for (const [b, code] of DIRS) {
-        if (pressed & b) {
-          out.push(code);
-          st.code = code;
-          st.bit = b;
-          st.at = now + 500;
-        }
-      }
-      if (st.code !== -1) {
-        if (!(bits & st.bit)) st.code = -1;
-        else if (repeat && now >= st.at) {
-          out.push(st.code);
-          st.at = now + 80;
-        }
-      }
-      if (pressed & IN_ACT1) out.push(K.ENTER);
-      if (pressed & IN_ACT2) out.push(K.ESC);
+      out.push(...st.keys.poll(padMenuBits(gp), now, repeat));
     }
     for (const [i, st] of this.pads) if (st.seen !== n) this.pads.delete(i);
     return out;

@@ -21,7 +21,7 @@ import {
 } from '../src/app/controls.ts';
 import { IN_ACT1, IN_ACT2, IN_DOWN, IN_LEFT, IN_RIGHT, IN_UP, connectedPads, forgetPads, padBits, padMenuBits, type Input } from '../src/engine/input.ts';
 import { INPUT_JOY, INPUT_KEY, type Slot } from '../src/app/session.ts';
-import { K, PadKeys } from '../src/ui/menuInput.ts';
+import { BitKeys, K, PadKeys } from '../src/ui/menuInput.ts';
 
 interface FakePad {
   id: string;
@@ -248,5 +248,25 @@ describe('gamepad readings', () => {
     await later();
     press(p, 0);
     expect(keys.poll(620)).toEqual([K.ENTER]);
+  });
+});
+
+describe('keys from held bits (the on-screen keys of players who are out, a gamepad)', () => {
+  it('a press, then a repeat after 500 ms and every 80 ms while held; the first reading only notes what is held', () => {
+    const keys = new BitKeys();
+    expect(keys.poll(IN_RIGHT, 0)).toEqual([]); // already down: not a press
+    expect(keys.poll(0, 10)).toEqual([]);
+    expect(keys.poll(IN_RIGHT, 20)).toEqual([K.RIGHT]);
+    expect(keys.poll(IN_RIGHT, 400)).toEqual([]);
+    expect(keys.poll(IN_RIGHT, 520)).toEqual([K.RIGHT]);
+    expect(keys.poll(IN_RIGHT, 560)).toEqual([]);
+    expect(keys.poll(IN_RIGHT, 600)).toEqual([K.RIGHT]);
+    // another arrow takes over; A and B are Enter and Esc
+    expect(keys.poll(IN_RIGHT | IN_UP, 610)).toEqual([K.UP]);
+    expect(keys.poll(IN_UP | IN_ACT1 | IN_ACT2, 620)).toEqual([K.ENTER, K.ESC]);
+    expect(keys.poll(0, 630)).toEqual([]);
+    keys.reset();
+    expect(keys.poll(IN_LEFT, 640)).toEqual([]);
+    expect(keys.poll(IN_LEFT | IN_DOWN, 650)).toEqual([K.DOWN]);
   });
 });

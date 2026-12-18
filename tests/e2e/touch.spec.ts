@@ -537,3 +537,131 @@ test.describe('a phone', () => {
     expect((await touchesOf(page)).mode).toBe('buttons');
   });
 });
+
+test.describe('everybody here is out: the keys set the fast-forward, as the keyboard\'s arrows do', () => {
+  test.use({ viewport: { width: 1024, height: 640 }, hasTouch: true });
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(Navigator.prototype, 'maxTouchPoints', { configurable: true, get: () => 10 });
+      const KEY = 'boombuds.settings.v1';
+      localStorage.setItem(KEY, JSON.stringify({ ...JSON.parse(localStorage.getItem(KEY) ?? '{}'), classicMenus: 0 }));
+    });
+  });
+  type R = { s: { tick: number; players: { alive: number }[] }; ffSpeed: number; ffPaused: boolean; menu: unknown };
+  type G = { runner: R | null; session: { isLocalHuman(i: number): boolean } };
+  const runner = (page: Page) => page.evaluate(() => {
+    const r = ((window as unknown as { __boombuds: { game: G } }).__boombuds.game.runner)!;
+    return { tick: r.s.tick, speed: r.ffSpeed, paused: r.ffPaused, menu: !!r.menu };
+  });
+
+  /** A Local Game with these touch players and the computer, every person taken off the field. */
+  async function spectate(page: Page, sets: string[]): Promise<void> {
+    await page.goto('/');
+    await page.waitForFunction(() => !!(window as unknown as W).__boombuds, null, { timeout: 30_000 });
+    await page.evaluate(() => (window as unknown as W).__boombuds.app.setTouchMode(true));
+    await page.getByRole('button', { name: 'Local Game' }).click();
+    await page.getByRole('button', { name: /^controls of / }).first().click();
+    await page.getByRole('button', { name: new RegExp(`^${sets[0]}`) }).click();
+    for (const s of sets.slice(1)) {
+      await page.getByRole('button', { name: '＋ Add player' }).click();
+      await page.getByRole('button', { name: new RegExp(`^${s}`) }).click();
+    }
+    await page.getByRole('button', { name: /Add computer player/ }).click();
+    await page.getByRole('button', { name: 'Start ▶' }).click();
+    await page.waitForFunction(() => !!(window as unknown as W).__boombuds.game.runner, null, { timeout: 15_000 });
+    await page.waitForTimeout(2500);
+    await page.evaluate(() => {
+      const g = (window as unknown as { __boombuds: { game: G } }).__boombuds.game;
+      g.runner!.s.players.forEach((p, i) => {
+        if (g.session.isLocalHuman(i)) p.alive = 0;
+      });
+    });
+  }
+  const tap = async (cdp: CDPSession, k: { x: number; y: number }) => {
+    await send(cdp, 'touchStart', [{ ...k, id: 1 }]);
+    await send(cdp, 'touchEnd', []);
+  };
+
+  for (const sets of [['Touch, left side'], ['Touch, middle'], ['Touch, left side', 'Touch, right side'], ['Touch, left side', 'Touch, middle', 'Touch, right side']]) {
+    test(`${sets.map((x) => x.replace('Touch, ', '')).join(' + ')}: ← → speed, ↑ ↓ pause on every cluster, held keys repeat; the note is over no key`, async ({ page }) => {
+      await spectate(page, sets);
+      await expect(page.getByText('▶▶ 4×')).toBeVisible();
+      const clusters = await keysOnScreen(page);
+      expect(clusters).toHaveLength(sets.length);
+      // (a car's screen: no room to raise them, the picture is right above every cluster)
+      for (const c of clusters) expect(Math.round(Math.max(...c.map((k) => k.rect.y + k.rect.h)))).toBe(634);
+      // the note is at the foot of the picture, over none of the keys that set it
+      const note = (await page.getByRole('status').filter({ hasText: '▶▶' }).boundingBox())!;
+      const pic = await picture(page);
+      expect(note.y + note.height).toBeLessThanOrEqual(pic.y + pic.h);
+      for (const c of clusters) for (const k of c) expect(apart({ x: note.x, y: note.y, w: note.width, h: note.height }, k.rect)).toBe(true);
+      const cdp = await page.context().newCDPSession(page);
+      // ↑ pauses (on the last cluster): the round stands still
+      const last = clusters[clusters.length - 1];
+      await tap(cdp, last[UP]);
+      await expect(page.getByText(/Paused · ↑↓ resume/)).toBeVisible();
+      const tp = (await runner(page)).tick;
+      await page.waitForTimeout(400);
+      expect((await runner(page)).tick).toBe(tp);
+      // → and ← on every cluster: one step each, like a key press
+      for (const c of clusters) {
+        await tap(cdp, c[RIGHT]);
+        expect((await runner(page)).speed).toBe(5);
+        await tap(cdp, c[LEFT]);
+        expect((await runner(page)).speed).toBe(4);
+      }
+      // held: it repeats after half a second, then every 80 ms (up to 8×)
+      await send(cdp, 'touchStart', [{ ...clusters[0][RIGHT], id: 1 }]);
+      await page.waitForTimeout(800);
+      await send(cdp, 'touchEnd', []);
+      expect((await runner(page)).speed).toBe(8);
+      // the bomb and special keys do nothing here (as Enter does on a keyboard); ESC is its own key
+      await tap(cdp, clusters[0][A]);
+      await tap(cdp, clusters[0][B]);
+      expect(await runner(page)).toMatchObject({ speed: 8, paused: true, menu: false });
+      // ↓ goes on
+      await tap(cdp, last[DOWN]);
+      await expect.poll(async () => (await runner(page)).tick).toBeGreaterThan(tp);
+      expect((await runner(page)).paused).toBe(false);
+    });
+  }
+});
+
+test.describe('a 16:9 screen: the keys are raised off the bottom edge where the picture leaves room', () => {
+  test.use({ viewport: { width: 1920, height: 1080 }, hasTouch: true });
+  test('the corner clusters 42 px (0.53 of a pitch of 80) up, the middle one not; they still play; ESC stays', async ({ page }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(Navigator.prototype, 'maxTouchPoints', { configurable: true, get: () => 10 });
+      const KEY = 'boombuds.settings.v1';
+      localStorage.setItem(KEY, JSON.stringify({ ...JSON.parse(localStorage.getItem(KEY) ?? '{}'), classicMenus: 0 }));
+    });
+    await page.goto('/');
+    await page.waitForFunction(() => !!(window as unknown as W).__boombuds, null, { timeout: 30_000 });
+    await page.evaluate(() => (window as unknown as W).__boombuds.app.setTouchMode(true));
+    await page.getByRole('button', { name: 'Local Game' }).click();
+    await page.getByRole('button', { name: /^controls of / }).first().click();
+    await page.getByRole('button', { name: /^Touch, left side/ }).click();
+    for (const place of ['middle', 'right side']) {
+      await page.getByRole('button', { name: '＋ Add player' }).click();
+      await page.getByRole('button', { name: new RegExp(`^Touch, ${place}`) }).click();
+    }
+    await page.getByRole('button', { name: 'Start ▶' }).click();
+    await page.waitForFunction(() => !!(window as unknown as W).__boombuds.game.runner, null, { timeout: 15_000 });
+    await page.waitForTimeout(3000);
+    const [l, r, m] = await keysOnScreen(page);
+    const bottom = (c: { rect: Rect }[]) => Math.round(Math.max(...c.map((k) => k.rect.y + k.rect.h)));
+    expect([bottom(l), bottom(r), bottom(m)]).toEqual([1080 - 6 - 42, 1080 - 6 - 42, 1080 - 6]);
+    await keysOffPicture(page);
+    const esc = await page.evaluate(() => {
+      const e = ([...(window as unknown as W).__boombuds.app.touch.root.children] as HTMLElement[]).find((x) => x.textContent === 'ESC')!;
+      const b = e.getBoundingClientRect();
+      return [b.x, b.y];
+    });
+    expect(esc).toEqual([6, 6]);
+    const cdp = await page.context().newCDPSession(page);
+    await send(cdp, 'touchStart', [{ ...l[UP], id: 1 }, { ...r[A], id: 2 }]);
+    expect(await bits(page, 'left')).toBe(1);
+    expect(await bits(page, 'right')).toBe(16);
+    await send(cdp, 'touchEnd', []);
+  });
+});

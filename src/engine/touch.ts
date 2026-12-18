@@ -206,9 +206,31 @@ export function clusterKeys(place: KeyPlace, vw: number, vh: number): KeyRect[] 
   return [key('up', arrows + p, top), key('left', arrows, bottom), key('down', arrows + p, bottom), key('right', arrows + 2 * p, bottom), key('a', 0, bottom, wide), key('b', 0, top, wide)];
 }
 
-/** The "Keys" layout: the left, right and middle clusters (null for a place nobody plays at), and a key's side. */
+/**
+ * How far a cluster is raised off the screen's bottom edge (CSS pixels): about 1 cm, 0.53 of a pitch (31 px of a
+ * car's 58), away from the swipe up from that edge that a car's or a tablet's system answers even in full screen;
+ * only when the raised cluster stays clear of the round's picture (the scores are in it too) by the usual gap,
+ * else 0 (the picture comes first: on a car's 1024 x 640 it is right above every cluster). The same everywhere.
+ */
+export function clusterLift(place: KeyPlace, vw: number, vh: number): number {
+  const lift = Math.round(0.53 * keyPitch(vw, vh).p);
+  const keys = clusterKeys(place, vw, vh);
+  const pic = pictureRect({ left: true, right: false }, vw, vh);
+  const x0 = Math.min(...keys.map((r) => r.x));
+  const x1 = Math.max(...keys.map((r) => r.x + r.w));
+  const y0 = Math.min(...keys.map((r) => r.y)) - lift;
+  const clear = x1 + KEY_EDGE <= pic.x || x0 >= pic.x + pic.w + KEY_EDGE || y0 >= pic.y + pic.h + KEY_EDGE;
+  return clear ? lift : 0;
+}
+
+/** The "Keys" layout: the left, right and middle clusters (null for a place nobody plays at; raised where
+ * clusterLift says), and a key's side. */
 export function keysLayout(sides: KeySides, vw: number, vh: number): { k: number; keys: (KeyRect[] | null)[] } {
-  const at = (on: boolean | undefined, place: KeyPlace) => (on ? clusterKeys(place, vw, vh) : null);
+  const at = (on: boolean | undefined, place: KeyPlace) => {
+    if (!on) return null;
+    const up = clusterLift(place, vw, vh);
+    return clusterKeys(place, vw, vh).map((r) => ({ ...r, y: r.y - up }));
+  };
   return { k: keyPitch(vw, vh).k, keys: [at(sides.left, 'left'), at(sides.right, 'right'), at(sides.middle, 'middle')] };
 }
 
@@ -647,6 +669,11 @@ export class TouchControls {
     for (const u of this.units) u.reset();
     this.relayout();
     this.onChange?.();
+  }
+
+  /** IN_* bits of every key on the screen, whoever's they are (the fast-forward, once every person is out). */
+  allBits(): number {
+    return this.units[0].bits() | this.units[1].bits() | this.units[2].bits();
   }
 
   /** One player ("Touch controls") or two players, one on each side, on this device. */
