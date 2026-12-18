@@ -18,8 +18,10 @@
 // colour.ts encodeTc), screens/<name>.bin (indices), screens-tc/<name>.png, qa/<job>.png (original | 256 colours |
 // true colour, side by side) and qa/report.json.
 //
-//   node tools/hd/register.ts [--only <job id prefix>]
-import { existsSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
+//   node tools/hd/register.ts [--only <job id prefix, or ids with commas>] [--gen <dir> --out <dir>]
+// --gen, --out: the takes of another folder (a trial's, from batch.ts --out), everything written under --out (the
+// cache's cels and report untouched)
+import { existsSync, readFileSync, writeFileSync, unlinkSync, openSync, closeSync, renameSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -28,18 +30,23 @@ import { keyOut, type Rgba } from '../lib/cutout.ts';
 import { nearestOf, diffuse, bleedEdges, encodeTc } from './colour.ts';
 import { readPng, writeRgbaPng } from '../lib/png.ts';
 import { takes } from './takes.ts';
+import { gridScore, GRID_MAX } from './grid.ts';
 
-const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : undefined;
+const argOf = (name: string) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
+const only = argOf('--only');
+const onlyIds = only?.includes(',') ? new Set(only.split(',')) : undefined;
+const wanted = (id: string) => !only || (onlyIds ? onlyIds.has(id) : id.startsWith(only));
+const OUT = argOf('--out') ?? CACHE;
 const m = manifest();
 const pal = gamePalette();
 const players = playerIndices();
-const GEN = join(CACHE, 'gen');
-const CELS = ensureDir(join(CACHE, 'cels'));
-const CELS_TC = ensureDir(join(CACHE, 'cels-tc'));
-const SCR = ensureDir(join(CACHE, 'screens'));
-const SCR_TC = ensureDir(join(CACHE, 'screens-tc'));
-const QA = ensureDir(join(CACHE, 'qa'));
-const json = (name: string) => (existsSync(join(CACHE, name)) ? JSON.parse(readFileSync(join(CACHE, name), 'utf8')) : {});
+const GEN = argOf('--gen') ?? join(CACHE, 'gen');
+const CELS = ensureDir(join(OUT, 'cels'));
+const CELS_TC = ensureDir(join(OUT, 'cels-tc'));
+const SCR = ensureDir(join(OUT, 'screens'));
+const SCR_TC = ensureDir(join(OUT, 'screens-tc'));
+const QA = ensureDir(join(OUT, 'qa'));
+const json = (name: string) => (OUT === CACHE && existsSync(join(CACHE, name)) ? JSON.parse(readFileSync(join(CACHE, name), 'utf8')) : {});
 /** the take a job uses ({ "<job>": n }), or, for some of its cels, the take each one comes from, chosen by eye
  *  ({ "<job>": { "take": n, "cels": { "<frame>": n } } }); a cel so chosen must still pass the checks */
 const pick: Record<string, number | { take?: number; cels?: Record<string, number> }> = json('pick.json');
@@ -48,13 +55,39 @@ const pickedCel = (id: string, frame: number): number | undefined => { const v =
 /** takes turned down by eye though they pass the checks (a bomber seen from behind drawn with a face, say) */
 const reject: Record<string, number[]> = json('reject.json');
 const reportPath = join(QA, 'report.json');
-const report: Record<string, { cels: { frame: number; iou: number; tol?: number; core?: number; from?: string; diff: number; filled?: number; dx: number; dy: number; scale?: number; kept: boolean }[]; take: string }> = existsSync(reportPath) ? JSON.parse(readFileSync(reportPath, 'utf8')) : {};
+/** the jobs this run has registered: saveReport() writes them into the report as it is on disk, so that several
+ *  runs on different jobs (--only) can go side by side */
+const mine = new Set<string>();
+function saveReport(): void {
+  const lock = reportPath + '.lock';
+  for (let i = 0; ; i++) {
+    try { closeSync(openSync(lock, 'wx')); break; } catch (e) {
+      if (i > 600) throw new Error(`${lock} held for a minute: remove it if no other register.ts runs`);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    }
+  }
+  try {
+    const now = existsSync(reportPath) ? JSON.parse(readFileSync(reportPath, 'utf8')) : {};
+    for (const id of mine) now[id] = report[id];
+    writeFileSync(reportPath + '.tmp', JSON.stringify(now, null, 1));
+    renameSync(reportPath + '.tmp', reportPath);
+  } finally { unlinkSync(lock); }
+}
+const report: Record<string, { cels: { frame: number; iou: number; tol?: number; core?: number; from?: string; diff: number; filled?: number; grid?: number; rawGrid?: number; cut?: number; dx: number; dy: number; scale?: number; kept: boolean }[]; take: string }> = existsSync(reportPath) ? JSON.parse(readFileSync(reportPath, 'utf8')) : {};
 
 /** keep a cel when its outline covers the original's this well, its colours are this close (0..255), and the
  *  original had to fill in no more than this much of it */
 const MIN_IOU = 0.78, MAX_DIFF = 60, MAX_FILLED = 0.04;
+// (and a cel must be drawn anew, not the original's blocks copied: grid.ts)
 /** a cel takes the generated picture up to REACH pixels (2 original ones) out of the original's outline, fading out over FADE more */
 const REACH = 2 * S, FADE = 3;
+/** a speck the model drew (a patch of the take's outline of at most SPECK_AREA pixels: dust, sparks, flying chips) is
+ *  kept whole when some of it lies within SPECK_REACH of the original's outline, and dropped whole otherwise: cut to
+ *  the original's outline, specks the model put a little elsewhere came out as square crumbs */
+const SPECK_AREA = 12 * 12, SPECK_REACH = 3 * S;
+/** specks of at most TINY pixels (an original pixel or two: a dot that has no shape to redraw, which lands on the
+ *  grid wherever the original's did) are left out of the grid check */
+const TINY = 2 * S * 2 * S;
 
 /** Each pixel's distance (chamfer 3-4, in pixels) to the nearest set one of `m`, up to `max`. */
 function distanceTo(m: Uint8Array, w: number, h: number, max: number): Float32Array {
@@ -84,7 +117,12 @@ function distanceTo(m: Uint8Array, w: number, h: number, max: number): Float32Ar
 }
 /** a cel of specks (dust, sparks, flying bits: most of its pixels on an edge), which no redrawing puts back pixel for
  *  pixel, is kept when its specks and the original's lie within one original pixel of each other, both ways, this well */
+/** how far inside the original's outline (original pixels) a hole the model left is filled in */
+const DEEP = 2;
 const SPARSE = 0.6, MIN_TOL = 0.7, CORE_REACH = 1;
+/** a figure among specks passes when its solid part overlaps this well (a debris sheet's glove among a hundred
+ *  redrawn chips: 0.74 to 0.76 where the whole cel overlapped 0.1 to 0.2) */
+const MIN_CORE = 0.72;
 
 /** how magenta a colour is (red and blue over green, 0..255) */
 const magenta = (r: number, g: number, b: number) => Math.min(r, b) - g;
@@ -111,6 +149,11 @@ function resized(path: string, w: number, h: number): Rgba {
 /** the original frame enlarged smoothly (xBR), RGBA, for the holes the model left */
 /** The sizes a take's figure may have been drawn at, relative to the original's (tried when it fails as drawn). */
 const SCALES = [1.08, 1.16, 1.25, 1.35, 1.45, 0.92];
+/** A figure drawn a little larger than the original reaches past its frame's box, where the game cuts it off flat (an
+ *  antenna's ball, the soles of the boots): `cut`, how much of the take lies in a CUT_BAND-pixel band outside the box
+ *  (within the sheet's gap around the cel) against inside it. Over CUT_MAX, the take is also tried a little smaller
+ *  (SHRINK), and the size that passes with the least cut is kept. Not for a cel that fills its box (a tile, a flame). */
+const CUT_BAND = 6, CUT_MAX = 0.004, SHRINK = [1.03, 1.06, 1.09, 1.12, 1.15];
 
 /**
  * A copy of a take with only `rect` filled: the take shrunk (scale > 1) or grown about (cx, cy) by 1 / scale,
@@ -150,75 +193,19 @@ function smoothFrame(f: { w: number; h: number; px: Uint8Array }): Rgba {
 }
 
 /**
- * Sheets made here from the original instead of from a take: the blast's flames fill their cels edge to edge with a
- * grain of dithered pixels, and every take, whatever the prompt or reference, copied the blocks (or xBR's flat bands)
- * rather than redrawing them. Glowing fire has no hard detail to remaster: its HD version is the original's colours
- * and coverage reconstructed smoothly (softFrame).
+ * Frames of flat colour bands with straight edges (the conveyor belts' tiles, their bands shifting frame to frame):
+ * the original's pixels enlarged are already their HD look, crisp and exact, and the model, asked to keep them flat,
+ * drew them in colours too far off. Taken as they are, without the grid check (their edges lie on it by design).
  */
-const SOFT = new Set(['flames-0']);
+const FLAT: Record<string, [number, number]> = { 'extras-0': [1429, 1446] };
+const isFlat = (id: string, frame: number) => !!FLAT[id] && frame >= FLAT[id][0] && frame <= FLAT[id][1];
 
-/**
- * The original enlarged S times as a smooth surface rather than blocks or bands: its colours (premultiplied by their
- * coverage) and coverage sampled with a cubic B-spline (C2-smooth, no overshoot), the colours then blurred over
- * SOFT_BLUR original pixels (the original's flat bands of a few greens turn into a glow) and the coverage over
- * SOFT_EDGE (a soft rim, its lone dark specks faint wisps), the colours divided back out and mixed (SOFT_MIX) with
- * the unblurred surface's.
- */
-const SOFT_BLUR = 1.2, SOFT_EDGE = 0.45, SOFT_MIX = 0.5;
-function softFrame(f: { w: number; h: number; px: Uint8Array }): Rgba {
-  const fw = f.w * S, fh = f.h * S;
-  const src = new Float32Array(f.w * f.h * 4);
-  for (let i = 0; i < f.px.length; i++) if (f.px[i]) src.set([pal[f.px[i] * 3], pal[f.px[i] * 3 + 1], pal[f.px[i] * 3 + 2], 255], i * 4);
-  const bspline = (t: number) => {
-    const a = Math.abs(t);
-    return a < 1 ? (4 - 6 * a * a + 3 * a * a * a) / 6 : a < 2 ? ((2 - a) ** 3) / 6 : 0;
-  };
-  const acc4 = new Float32Array(fw * fh * 4);
+/** The original frame's pixels repeated S times, RGBA. */
+function blockFrame(f: { w: number; h: number; px: Uint8Array }): Rgba {
+  const fw = f.w * S, fh = f.h * S, out = new Uint8Array(fw * fh * 4);
   for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
-    const u = (x + 0.5) / S - 0.5, v = (y + 0.5) / S - 0.5;
-    const X = Math.floor(u), Y = Math.floor(v);
-    const acc = [0, 0, 0, 0];
-    for (let b = -1; b <= 2; b++) {
-      const yy = Y + b;
-      if (yy < 0 || yy >= f.h) continue;
-      const wy = bspline(v - yy);
-      for (let a = -1; a <= 2; a++) {
-        const xx = X + a;
-        if (xx < 0 || xx >= f.w) continue;
-        const w = wy * bspline(u - xx), o = (yy * f.w + xx) * 4;
-        if (!src[o + 3]) continue;
-        acc[0] += w * src[o]; acc[1] += w * src[o + 1]; acc[2] += w * src[o + 2]; acc[3] += w * 255;
-      }
-    }
-    acc4.set(acc, (y * fw + x) * 4);
-  }
-  // the colours and the coverage blurred (separable Gaussians, normalised)
-  const pass = (a: Float32Array, dx: number, dy: number, sigma: number) => {
-    const r = Math.ceil(sigma * 3);
-    const g0 = Array.from({ length: 2 * r + 1 }, (_, i) => Math.exp(-((i - r) ** 2) / (2 * sigma * sigma)));
-    const sum = g0.reduce((t, v) => t + v, 0), g = g0.map((v) => v / sum);
-    const b = new Float32Array(a.length);
-    for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
-      const o = (y * fw + x) * 4;
-      for (let i = -r; i <= r; i++) {
-        const xx = x + i * dx, yy = y + i * dy;
-        if (xx < 0 || yy < 0 || xx >= fw || yy >= fh) continue;
-        const w = g[i + r], q = (yy * fw + xx) * 4;
-        b[o] += w * a[q]; b[o + 1] += w * a[q + 1]; b[o + 2] += w * a[q + 2]; b[o + 3] += w * a[q + 3];
-      }
-    }
-    return b;
-  };
-  const blurred = pass(pass(acc4, 1, 0, SOFT_BLUR * S), 0, 1, SOFT_BLUR * S);
-  const edge = pass(pass(acc4, 1, 0, SOFT_EDGE * S), 0, 1, SOFT_EDGE * S);
-  const out = new Uint8Array(fw * fh * 4);
-  for (let i = 0; i < fw * fh; i++) {
-    const a = edge[i * 4 + 3], o = i * 4;
-    if (a < 1 || blurred[o + 3] <= 0) continue;
-    // half the glow, half the sharper surface (its flickering tongues), so the core stays crisp
-    const sharp = acc4[o + 3] > 1 ? 255 / acc4[o + 3] : 0;
-    for (let k = 0; k < 3; k++) out[o + k] = Math.min(255, Math.round(SOFT_MIX * ((blurred[o + k] * 255) / blurred[o + 3]) + (1 - SOFT_MIX) * (sharp ? acc4[o + k] * sharp : (blurred[o + k] * 255) / blurred[o + 3])));
-    out[o + 3] = Math.min(255, Math.round(a));
+    const v = f.px[((y / S) | 0) * f.w + ((x / S) | 0)];
+    if (v) out.set([pal[v * 3], pal[v * 3 + 1], pal[v * 3 + 2], 255], (y * fw + x) * 4);
   }
   return { w: fw, h: fh, rgba: out };
 }
@@ -418,14 +405,15 @@ function sheet(j: Job, take: string | null): void {
       // the HD cel: the generated picture as it is, its colours and its own soft outline, wherever it lies within
       // REACH of the original's outline (fading out over FADE more, so that nothing is cut off square); the
       // original's blocky outline is not imposed, or its steps and dark rim would come back around the remake. Only
-      // where the model left a hole well inside the original's shape (a speck it lost: an original pixel whose eight
-      // neighbours are all there too), the original smoothly enlarged fills in.
+      // where the model left a hole well inside the original's shape (a speck it lost: an original pixel with every
+      // pixel within DEEP of it there too), the original smoothly enlarged fills in. Not nearer the outline: where a
+      // take drawn a little smaller lies inside it, a fill there showed the original's stair steps around the remake.
       const dist = distanceTo(om, fw, fh, REACH + FADE);
       const inner = new Uint8Array(fw * fh);
       for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
         const X = (x / S) | 0, Y = (y / S) | 0;
         let all = true;
-        for (let b = -1; b <= 1 && all; b++) for (let a = -1; a <= 1 && all; a++) {
+        for (let b = -DEEP; b <= DEEP && all; b++) for (let a = -DEEP; a <= DEEP && all; a++) {
           const u = X + a, v = Y + b;
           all = u >= 0 && v >= 0 && u < f.w && v < f.h && !!f.px[v * f.w + u];
         }
@@ -433,16 +421,45 @@ function sheet(j: Job, take: string | null): void {
       }
       const hd = new Uint8Array(fw * fh * 4);
       let holes = 0, area = 0;
+      // the take's alpha in the cel, without stray specks of the key colour left between particles (dust, sparks)
+      // where the original has no such colour
+      const ta = new Uint8Array(fw * fh);
+      for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
+        const k = at(x, y, best.dx, best.dy);
+        let ga = k >= 0 ? img.rgba[k * 4 + 3] : 0;
+        const v1 = f.px[((y / S) | 0) * f.w + ((x / S) | 0)];
+        if (ga >= 128 && magenta(img.rgba[k * 4], img.rgba[k * 4 + 1], img.rgba[k * 4 + 2]) > STRAY &&
+          (!v1 || magenta(pal[v1 * 3], pal[v1 * 3 + 1], pal[v1 * 3 + 2]) < STRAY / 2)) ga = 0;
+        ta[y * fw + x] = ga;
+      }
+      // its specks (patches of any alpha, 8-connected, of at most SPECK_AREA pixels, not touching the cel's edge): 1
+      // kept whole, 2 dropped whole
+      const speck = new Uint8Array(fw * fh), seen = new Uint8Array(fw * fh);
+      for (let s0 = 0; s0 < fw * fh; s0++) {
+        if (!ta[s0] || seen[s0]) continue;
+        const patch = [s0];
+        seen[s0] = 1;
+        let edgeTouch = false;
+        for (let i = 0; i < patch.length && patch.length <= SPECK_AREA; i++) {
+          const p = patch[i], px = p % fw, py = (p / fw) | 0;
+          if (px === 0 || py === 0 || px === fw - 1 || py === fh - 1) edgeTouch = true;
+          for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
+            const u = px + a, v = py + b;
+            if (u < 0 || v < 0 || u >= fw || v >= fh) continue;
+            const q = v * fw + u;
+            if (ta[q] && !seen[q]) (seen[q] = 1), patch.push(q);
+          }
+        }
+        if (patch.length > SPECK_AREA || edgeTouch) continue;
+        const near = patch.some((p) => dist[p] <= SPECK_REACH);
+        for (const p of patch) speck[p] = near ? (patch.length <= TINY ? 3 : 1) : 2;
+      }
       for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
         const o = y * fw + x;
         if (om[o]) area++;
         const k = at(x, y, best.dx, best.dy);
-        let ga = k >= 0 ? img.rgba[k * 4 + 3] : 0;
-        // a speck of the key colour left between particles (dust, sparks) where the original has no such colour
-        const v1 = f.px[((y / S) | 0) * f.w + ((x / S) | 0)];
-        if (ga >= 128 && magenta(img.rgba[k * 4], img.rgba[k * 4 + 1], img.rgba[k * 4 + 2]) > STRAY &&
-          (!v1 || magenta(pal[v1 * 3], pal[v1 * 3 + 1], pal[v1 * 3 + 2]) < STRAY / 2)) ga = 0;
-        ga = Math.round(ga * Math.min(1, Math.max(0, (REACH + FADE - dist[o]) / FADE)));
+        let ga = ta[o];
+        ga = speck[o] ? (speck[o] !== 2 ? ga : 0) : Math.round(ga * Math.min(1, Math.max(0, (REACH + FADE - dist[o]) / FADE)));
         if (inner[o] && ga < 128) hd.set(smooth.rgba.subarray(o * 4, o * 4 + 3), o * 4), (hd[o * 4 + 3] = 255), holes++;
         else if (ga > 0) hd.set(img.rgba.subarray(k * 4, k * 4 + 3), o * 4), (hd[o * 4 + 3] = ga);
       }
@@ -463,19 +480,52 @@ function sheet(j: Job, take: string | null): void {
         n++;
       }
       diff = n ? diff / n : 255;
-      const kept = (best.iou >= MIN_IOU || (tol ?? 0) >= MIN_TOL || (core ?? 0) >= MIN_IOU) && diff <= MAX_DIFF && filled <= MAX_FILLED;
-      return { best, tol, core, diff, filled, kept, hd };
+      const noTiny = (px: Uint8Array) => {
+        const c = px.slice();
+        for (let o = 0; o < fw * fh; o++) if (speck[o] === 3) c[o * 4 + 3] = 0;
+        return c;
+      };
+      const grid = gridScore(noTiny(hd), fw, fh);
+      // the same of the take's cel as drawn (when it is low and grid high, the blocks come from here, not the model)
+      const raw = new Uint8Array(fw * fh * 4);
+      for (let o = 0; o < fw * fh; o++) {
+        const k = at(o % fw, (o / fw) | 0, best.dx, best.dy);
+        if (k >= 0 && ta[o]) raw.set(img.rgba.subarray(k * 4, k * 4 + 3), o * 4), (raw[o * 4 + 3] = ta[o]);
+      }
+      const rawGrid = gridScore(noTiny(raw), fw, fh);
+      const kept = (best.iou >= MIN_IOU || (tol ?? 0) >= MIN_TOL || (core ?? 0) >= MIN_CORE) && diff <= MAX_DIFF && filled <= MAX_FILLED && grid <= GRID_MAX;
+      // the take beyond the frame's box (within the sheet's gap around the cel, not a neighbour's), against within it
+      let inBox = 0, outBox = 0;
+      const gx0 = cx * S - CUT_BAND - 1, gy0 = cy * S - CUT_BAND - 1, gx1 = (cx + cw) * S + CUT_BAND + 1, gy1 = (cy + ch) * S + CUT_BAND + 1;
+      for (let y = -CUT_BAND; y < fh + CUT_BAND; y++) for (let x = -CUT_BAND; x < fw + CUT_BAND; x++) {
+        const k = at(x, y, best.dx, best.dy);
+        if (k < 0 || img.rgba[k * 4 + 3] < 128) continue;
+        if (x >= 0 && y >= 0 && x < fw && y < fh) inBox++;
+        else if (x >= gx0 && y >= gy0 && x < gx1 && y < gy1) outBox++;
+      }
+      const cut = inBox ? outBox / inBox : 0;
+      return { best, tol, core, diff, filled, grid, rawGrid, cut, kept, hd };
     };
     // a take's cel as drawn, or else drawn larger or smaller (the model often draws a sparse sheet's figures up to a
     // third larger, pushed apart): scaled back about the frame's centre and looked for up to 32 pixels off, the one
     // that passes best
     const csx = c.x * S + (fw / 2 - cx * S), csy = c.y * S + (fh / 2 - cy * S);
     const rect = [c.x * S - 48, c.y * S - 48, c.x * S + cw * S + 48, c.y * S + ch * S + 48];
+    // a cel that fills its box (half its border or more): a tile, a flame, cut by its box in the original too
+    let border = 0, borderOn = 0;
+    for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) if (!x || !y || x === f.w - 1 || y === f.h - 1) (border++, f.px[y * f.w + x] && borderOn++);
+    const fills = borderOn >= border / 2;
     const fit = (im: Rgba) => {
       let r = evaluate(im), scale = 1;
       if (!r.kept) for (const sc of SCALES) {
         const r2 = evaluate(scaledAround(im, csx, csy, sc, rect), 32);
         if (r2.kept && (!r.kept || r2.best.iou > r.best.iou)) (r = r2), (scale = sc);
+      }
+      // reaching past its box: a little smaller, the least cut that passes
+      if (r.kept && !fills && r.cut > CUT_MAX) for (const sc of SHRINK) {
+        const r2 = evaluate(scaledAround(im, csx, csy, sc * scale, rect), 32);
+        if (r2.kept && r2.cut < r.cut - CUT_MAX / 2) (r = r2), (scale = sc * scale);
+        if (r.cut <= CUT_MAX) break;
       }
       return { ...r, scale };
     };
@@ -483,19 +533,20 @@ function sheet(j: Job, take: string | null): void {
     const chosen = pickedCel(j.id, c.frame), chosenPath = chosen === undefined ? undefined : join(GEN, `${j.id}.${chosen}.png`);
     const chosenImg = chosenPath === undefined ? undefined : others().find((o) => o.path === chosenPath)?.img;
     if (chosenPath !== undefined && !chosenImg && chosenPath !== take) throw new Error(`${j.id}: pick.json names take ${chosen} of cel ${c.frame}, which is not there or turned down`);
-    let r = SOFT.has(j.id) ? { best: { iou: 1, dx: 0, dy: 0 }, tol: undefined, core: undefined, diff: 0, filled: 0, kept: true, hd: softFrame(f).rgba, scale: 1 } : fit(chosenImg ?? img), from = SOFT.has(j.id) ? 'drawn' : chosenImg ? chosenPath : take;
+    const flat = isFlat(j.id, c.frame);
+    let r = flat ? { best: { iou: 1, dx: 0, dy: 0 }, tol: undefined, core: undefined, diff: 0, filled: 0, grid: 0, rawGrid: 0, cut: 0, kept: true, hd: blockFrame(f).rgba, scale: 1 } : fit(chosenImg ?? img), from = flat ? 'flat' : chosenImg ? chosenPath : take;
     for (const other of r.kept ? [] : others()) {
       const r2 = fit(other.img);
       if (r2.kept) { r = r2; from = other.path; break; }
     }
-    const { best, tol, core, diff, filled, kept, hd, scale } = r;
-    if (kept) { if (!SOFT.has(j.id)) bleedEdges(hd, fw, fh), correct(hd, fw, fh, f); }
+    const { best, tol, core, diff, filled, grid, rawGrid, cut, kept, hd, scale } = r;
+    if (kept) { if (!flat) bleedEdges(hd, fw, fh), correct(hd, fw, fh, f); }
     // a dropped cel: the original smoothly enlarged, so its animation stays HD throughout (and does not flicker)
     else for (let o = 0; o < fw * fh; o++) {
       if (om[o]) hd.set(smooth.rgba.subarray(o * 4, o * 4 + 3), o * 4), (hd[o * 4 + 3] = 255);
       else hd[o * 4 + 3] = 0;
     }
-    cels.push({ frame: c.frame, iou: Math.round(best.iou * 1000) / 1000, ...(tol === undefined ? {} : { tol: Math.round(tol * 1000) / 1000 }), ...(core === undefined ? {} : { core: Math.round(core * 1000) / 1000 }), ...(from !== take && from ? { from: from.split(/[\\/]/).pop() } : {}), diff: Math.round(diff), filled: Math.round(filled * 1000) / 1000, dx: best.dx, dy: best.dy, ...(scale !== 1 ? { scale } : {}), kept });
+    cels.push({ frame: c.frame, iou: Math.round(best.iou * 1000) / 1000, ...(tol === undefined ? {} : { tol: Math.round(tol * 1000) / 1000 }), ...(core === undefined ? {} : { core: Math.round(core * 1000) / 1000 }), ...(from !== take && from ? { from: from.split(/[\\/]/).pop() } : {}), diff: Math.round(diff), filled: Math.round(filled * 1000) / 1000, grid: Math.round(grid * 100) / 100, rawGrid: Math.round(rawGrid * 100) / 100, ...(cut ? { cut: Math.round(cut * 1000) / 1000 } : {}), dx: best.dx, dy: best.dy, ...(scale !== 1 ? { scale } : {}), kept });
     // the original's pixel under each HD one (or the nearest one: the outline grew)
     const under = new Uint8Array(fw * fh);
     for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
@@ -546,6 +597,7 @@ function sheet(j: Job, take: string | null): void {
   }
   writeRgbaPng(join(QA, `${j.id}.png`), qaW, H, qa);
   report[j.id] = { cels, take: take ?? 'every take turned down' };
+  mine.add(j.id);
   const k = cels.filter((c) => c.kept).length;
   console.log(`${j.id}: ${k}/${cels.length} kept (IoU ${Math.min(...cels.map((c) => c.iou)).toFixed(2)}..${Math.max(...cels.map((c) => c.iou)).toFixed(2)})`);
 }
@@ -588,21 +640,24 @@ function field(j: Job, take: string): void {
   const qa = new Uint8Array(W * H * 4);
   for (let i = 0; i < W * H; i++) qa.set([sc.pal[idx[i] * 3], sc.pal[idx[i] * 3 + 1], sc.pal[idx[i] * 3 + 2], 255], i * 4);
   writeRgbaPng(join(QA, `${j.id}.png`), W, H, qa);
-  report[j.id] = { cels: [{ frame: -1, iou: 1, diff: Math.round(diff), dx: 0, dy: 0, kept: true }], take };
-  console.log(`${j.id}: colour difference ${diff.toFixed(1)} (before the correction), ${measure().toFixed(1)} after`);
+  // (the score box left out: its straight edge lies on the grid)
+  const grid = gridScore(tc.map((v, i) => (i % 4 === 3 && box(i >> 2) ? 0 : v)), W, H);
+  report[j.id] = { cels: [{ frame: -1, iou: 1, diff: Math.round(diff), grid: Math.round(grid * 100) / 100, dx: 0, dy: 0, kept: true }], take };
+  mine.add(j.id);
+  console.log(`${j.id}: colour difference ${diff.toFixed(1)} (before the correction), ${measure().toFixed(1)} after; on the pixel grid ${grid.toFixed(2)}${grid > GRID_MAX ? ' (BLOCKS: draw it again)' : ''}`);
 }
 
 for (const j of jobs()) {
-  if (only && !j.id.startsWith(only)) continue;
+  if (!wanted(j.id)) continue;
   const take = takeOf(j);
   if (!take) {
     // every take turned down: each cel is dropped, the original smoothly enlarged (so its animation stays HD)
-    if (j.kind === 'sheet' && takes(GEN, j.id).length) sheet(j, null), writeFileSync(reportPath, JSON.stringify(report, null, 1));
+    if (j.kind === 'sheet' && takes(GEN, j.id).length) sheet(j, null), saveReport();
     continue;
   }
   if (j.kind === 'sheet') sheet(j, take);
   else field(j, take);
-  writeFileSync(reportPath, JSON.stringify(report, null, 1));
+  saveReport();
 }
 
 // ---------------------------------------------------------------------------------------------- drawn here
@@ -638,4 +693,4 @@ function shadow(): void {
   writeFileSync(join(CELS, `${id}.bin`), idx);
   console.log(`shadow (frame ${id}): drawn`);
 }
-if (!only || 'shadow'.startsWith(only)) shadow();
+if (wanted('shadow') && OUT === CACHE) shadow();

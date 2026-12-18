@@ -1,6 +1,6 @@
 // HD pipeline, step 2: ask the model (Antigravity, tools/dev/agy-image.mjs; with --api the paid Gemini API,
 // tools/dev/gemini-image.mjs, GEMINI_API_KEY, 2K) for each job's HD picture, from its
-// reference (tools/hd/plan.ts) and, for a subject that has one, its style anchor. Jobs already done are skipped, so
+// reference (tools/hd/plan.ts, cache/ref-soft, as batch.ts) and, for a job of prompts.ts ANCHORED, its style anchor. Jobs already done are skipped, so
 // it can be stopped and run again; a job that fails (the model's quota exhausted, say) is tried again later, waiting
 // longer each time. Each answer is kept as it came, tools/hd/cache/gen/<job>.<n>.png, with a log line in
 // tools/hd/cache/gen/log.jsonl (job, prompt, references, seconds, outcome).
@@ -11,7 +11,7 @@ import { existsSync, appendFileSync, copyFileSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CACHE, ensureDir, jobs } from './lib.ts';
-import { promptFor, subjectOf } from './prompts.ts';
+import { promptFor, subjectOf, ANCHORED } from './prompts.ts';
 import { takes as takesIn, nextTake } from './takes.ts';
 
 const args = process.argv.slice(2);
@@ -74,10 +74,10 @@ async function worker(): Promise<void> {
   for (;;) {
     const j = all[next++];
     if (!j) return;
-    const ref = join(CACHE, 'ref', `${j.id}.png`);
+    const ref = join(CACHE, 'ref-soft', `${j.id}.png`);
     const anchor = join(CACHE, `anchor-${subjectOf(j).startsWith('bomber') ? 'bomber' : subjectOf(j)}.png`);
-    const refs = [ref, ...(existsSync(anchor) ? [anchor] : [])];
-    const prompt = promptFor(j, refs.length > 1);
+    const refs = [ref, ...(ANCHORED.has(j.id) && existsSync(anchor) ? [anchor] : [])];
+    const prompt = promptFor(j, refs.length > 1, true);
     for (let attempt = 1; ; attempt++) {
       const n = nextTake(GEN, j.id);
       const tmp = join(tmpdir(), `boombuds-hd-${j.id}.png`); // out of Dropbox, which may hold a new file a while

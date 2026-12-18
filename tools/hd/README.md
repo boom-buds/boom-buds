@@ -7,8 +7,8 @@ pictures of the menus and between rounds (the original menus' title, main menu a
 the bonus wheel, the winners), in **true colour** or in the game's **256 colours** (Options > Display > HD colours;
 `src/app/hdColours.ts`: true colour unless the device says it has under 1 GB of memory, or true colour stopped the
 game while it loaded the last time). Not in 1997 mode. Off, nothing of it is loaded or compiled, and the picture is
-made exactly as before. On, the sprites load at once (`sprites.json` and `tc/atlas<n>`: 16 MB; in 256
-colours `atlas<n>`: 12 MB), then the screens one after the other in the background (`tc/screens/`: 19 MB;
+made exactly as before. On, the sprites load at once (`sprites.json` and `tc/atlas<n>`: 15 MB; in 256
+colours `atlas<n>`: 12 MB), then the screens one after the other in the background (`tc/screens/`: 18 MB;
 `screens/`: 38 MB), so that each shows at once when it comes; Options > Display shows how far it has got.
 The modern menus draw their bombers, power-ups and arena pictures with the game's renderer (`src/menu/art.ts`): with
 HD on they are read back at its size (in true colour with their soft edges), and made again when it changes.
@@ -45,27 +45,44 @@ version when there is one, the original's otherwise.
 Five steps, each one resumable; the work is kept in `tools/hd/cache/` (not in git: tens of megabytes of
 generated pictures; it is in the project folder, so it is backed up with it).
 
-1. `node tools/hd/plan.ts`: the jobs (`cache/jobs.json`) and their reference pictures (`cache/ref/`). Every sprite
+1. `node tools/hd/plan.ts [--only <prefix, or ids with commas>]`: the jobs (`cache/jobs.json`) and their reference pictures (`cache/ref/`). Every sprite
    frame the game draws in a round is cut to its opaque part and laid out on a 341 x 341 sheet with gutters, the
    frames of one subject together and in animation order (the bomber walking, its actions, idles, deaths, its head;
-   bombs; flames; power-ups; extras; the clock's digits; each arena's tiles); the sheet is enlarged 3x with xBR
-   (`cache/ref/`: smooth shapes) and as blocks (`cache/ref-nn/`: the original's pixels only, which the model takes
-   for a low-resolution picture to redraw; given the xBR one it keeps its smoothed, posterised look), on a flat
-   magenta background. Each arena's field is one job, and each full-screen picture
-   (`PICTURES`; the publishers' logos and the pictures the game never shows are left out).
+   bombs; flames; power-ups; extras; the clock's digits; each arena's tiles), on a flat magenta background, and
+   enlarged 3x four ways: with xBR (`cache/ref/`: smooth shapes), as blocks (`cache/ref-nn/`: the original's pixels
+   only), blurred over half an original pixel (`cache/ref-blur/`), and the one sent, `cache/ref-soft/` (`soft.ts`):
+   the colours blurred within the outline over more than an original pixel (3.5 pixels at 3x), the outline itself
+   only over half of one (1.6), a full-screen picture blurred over 3.5 throughout, the flames as in `ref-blur` (5).
+   Given the blocks, the model copies them one by one, the bomber's dust, the fields' grain and the pictures'
+   starfields included; given xBR's, it keeps their smoothed, posterised look; given `ref-blur`, it traces the
+   dithered shading as flat facets (a helmet of polygons) and the grain as a maze of specks; given `ref-soft`, told
+   that it only shows where everything is, it draws every edge, material and detail itself (a glossy helmet, real
+   sand, grass and brick) while the shapes, poses and specks stay where they are. Three things the blur cannot
+   carry are given apart. Dust (`dust.ts`, the jobs of `DUST`: a body crumbling into ash, flecks blown off it,
+   earth flying from a shovel): blurred, the model drew it as smudges and blotches, a dissolving body as a blurred
+   core with holes; its loose pixels (outside the solid part, found by an opening; per job also every pixel of a
+   crumbling frame, colour specks lying on the figure, brown earth, but never a flat shard) are drawn over the blur
+   as crisp round shaded grains, three per pixel off the pixel grid, which the model keeps (a prompt line tells it
+   to), and a grain on the figure leaves the figure's own colour under it. Fire that rose as pale specks
+   (`soft.ts` `FIRE`): blurred more (5 and 3), or the model traced the specks into a ragged haze. The headings
+   striped in 256 colours (`deband.ts`: results, bonus game, draw, a team's victory): their letters' pink to yellow
+   faces blurred up and down first, or the model drew the stripes again, however asked. Each arena's field is one job,
+   and each full-screen picture (`PICTURES`; the publishers' logos and the pictures the game never shows are left out).
 2. `node tools/hd/generate.ts [--only <prefix>] [--again <job>,<job>...] [--api]`: asks Antigravity (`tools/dev/agy-image.mjs`, Nano
    Banana 3, free but about 50 pictures a week) or, with `--api`, the paid Gemini API (`tools/dev/gemini-image.mjs`, the same
    model at 2K, about $0.05 a picture; needs `GEMINI_API_KEY`, `GEMINI_IMAGE_SIZE` changes the size) for each job, with one fixed prompt per subject (`prompts.ts`: same pose, place, size, silhouette and
    colours; remade the way a definitive edition remakes a classic game, as if drawn today at full resolution, never
    an upscale, adding nothing the original does not show; flat magenta kept; a sheet that is not what its subject
    says asked as another, such as the deaths that are only flying bits, and a line of its own for a sheet where the
-   model got something wrong) and, for the bomber, a style anchor
-   (`cache/anchor-bomber.png`: the approved definitive-edition take of the walking sheet, so that every later sheet
-   matches it). The most seen
+   model got something wrong; the robot and the bombs smooth glossy plastic, no facets; dots, specks and stars round
+   flecks, never square pixels). The style anchor (`cache/anchor-bomber.png`, an approved take of the walking
+   sheet) goes only with a job of `ANCHORED` (one the filter refused without it): given it, the model took poses,
+   faces and the layout from it too (arms raised became arms down, backs became faces). The most seen
    jobs go first. When the quota is used up it waits until the time the error gives, then goes on. Takes are written
    outside Dropbox first, then copied in (Dropbox may hold a new file for a moment). Every answer is
    kept (`cache/gen/<job>.<n>.png`, numbered after the highest take there) with a log line (`cache/gen/log.jsonl`:
-   prompt, references, time, outcome). The takes made before the definitive-edition prompt are in `cache/gen-v1/`.
+   prompt, references, time, outcome). The takes made before the definitive-edition prompt are in `cache/gen-v1/`, those
+   made from the blocks in `cache/gen-v2/`, those from `ref-blur` (with the anchor) in `cache/gen-v3/`.
 
    Or, at half the API's price, `node tools/hd/batch.ts [--only <prefix>] [--again <job>,...] [--all] [--skip <job>,...]`:
    every job still to do (or all of them) in one Gemini Batch API job, same prompts and references, 2K (about $0.03 a
@@ -76,14 +93,20 @@ generated pictures; it is in the project folder, so it is backed up with it).
    of a bomber that dies, of bones or a skull, and a head on its own is asked as a head, not a death. The
    picture alone can set it off too, at random: `--prompts <file.json> [--no-anchor]` sends each job once per
    prompt of the file's array ("" for the picture with no text), or of its own list (`{ "<job>": [...] }`);
-   `--refs <dir>` sends the reference pictures of another folder of the cache (by default `ref-nn`; `ref` for the
-   xBR ones; a folder of approved takes for another pass, the model asked to finish what it left blocky). Two
-   fields kept the original's grain through every prompt (the mine's earth, the jungle's vines): their last pass was
-   sent from the best take reduced to 800 x 600, where its blocks blur away, with "Make an HD version of this image
-   at full resolution..."; the blast's flames never came out redrawn and are made by register.ts (step 3). The two sheets refused or drawn wrong under the
-   long prompt (a body without its head: the model gave it one back; a head on its own) came out right with
-   "Make an HD version of this image." and no anchor, 2 of 4 tries each.
-3. `node tools/hd/register.ts [--only <prefix>]`: each sheet's latest take (or the one `cache/pick.json` names, `{ "<job>": n }`,
+   `--refs <dir>` sends the reference pictures of another folder of the cache (by default `ref-soft`; `ref-blur`,
+   `ref-nn` for the blocks, `ref` for the xBR ones; a folder of approved takes for another pass); `--anchor` sends
+   every job with its anchor; `--out <dir>` keeps the takes there instead of in `cache/gen/`.
+
+   **Try a change on a few jobs first.** A new prompt, reference or anchor goes to a pilot of a dozen or two jobs,
+   one of each kind (the walking, an idle, a death with dust, a debris sheet, a head, the flames, the power-ups, the
+   extras, the clock, two arenas' tiles, a field, a backdrop, a picture with lettering): `batch.ts --out
+   cache/trials/<name> --only <job>,<job>,...`, `register.ts --gen cache/trials/<name> --out
+   cache/trials/<name>-reg --only ...`, then every result looked at at full size (`qa/<job>.png`'s right third,
+   `screens-tc/`), never only on a reduced sheet, where blocks, facets and grain do not show. Only then all the
+   jobs. (December 2026: the takes from `ref-blur` with the anchor passed the checks on a reduced contact sheet and
+   were blocky, faceted and grainy at full size; a pilot of 24 jobs found it, at a dollar.)
+3. `node tools/hd/register.ts [--only <prefix, or ids with commas>] [--gen <dir> --out <dir>]` (several can run side by
+   side on different jobs; `--gen`, `--out`: a trial's takes, everything written under `--out`): each sheet's latest take (or the one `cache/pick.json` names, `{ "<job>": n }`,
    or `{ "<job>": { "take": n, "cels": { "<frame>": n } } }` for cels chosen by eye from another take; never one
    `cache/reject.json` turns down after a look, `{ "<job>": [<take n>] }`) is
    brought to the sheet's HD size, its magenta keyed out (`tools/lib/cutout.ts`: the background is what joins the
@@ -93,14 +116,22 @@ generated pictures; it is in the project folder, so it is backed up with it).
    or more; a cel of specks, dust or flying bits, whose specks no redrawing puts back pixel for pixel: when 70% of its
    specks and of the original's lie within one original pixel of the other's; a figure among specks, such as the dust
    falling from it: when its solid part, compared alone, overlaps that well), its colours, shrunk back to 1x, are close to the original's (60 or less, out of 255), and
-   the original fills at most 4% of it (below); otherwise the same cel of
+   the original fills at most 4% of it (below), and it is drawn anew rather than the original's blocks copied
+   (`grid.ts`: of the lightness differences between neighbouring pixels inside it, at most half on the original's
+   pixel grid; a third for a picture drawn anew, 0.6 to 1 for blocks; specks of an original pixel or two, which land
+   on the grid wherever they are drawn, and a field's score box are left out; it does not see facets: look); otherwise the same cel of
    another take of the sheet, the newest that passes, or else the original smoothly enlarged (xBR), so its animation stays HD throughout, and the job can be generated
    again (`generate.ts --again <job>`). A kept cel is cut
-   to the original frame's box at 3x (so the hotspot is the original's), its outline the generated one with its soft
-   edge, up to 2 original pixels out of the original's and fading out over 3 more (the edge's pixels take the colour
+   to the original frame's box at 3x (so the hotspot is the original's): a figure drawn a little larger than the
+   original, which would lose the top of its antenna or the soles of its boots there, flat, is shrunk by 3 to 15%
+   until it fits. Its outline is the generated one with its soft
+   edge, up to 2 original pixels out of the original's and fading out over 3 more; a speck the model drew (dust, a
+   spark, a flying chip: up to 12 x 12 pixels) is kept whole when it lies near one of the original's, dropped whole
+   otherwise (cut to the original's outline, the specks it put a little elsewhere were square crumbs) (the edge's pixels take the colour
    of the solid ones beside them: keyed out of magenta they are a mix of both, which the spill removal left grey, a
-   dark dotted rim). Only a hole deep inside (where the original's pixel and its 8 neighbours are all opaque) is
-   filled from the original: until December 2026 every pixel of the original's blocky outline that the take left
+   dark dotted rim). Only a hole deep inside (where the original's pixel and its 24 neighbours, two around, are all
+   opaque) is filled from the original (with its 8 neighbours only, the fill put the original's stair steps back
+   along the edge of a figure drawn a little smaller than the original): until December 2026 every pixel of the original's blocky outline that the take left
    clear was, which put the stair steps and the dark rim back around the bomb and the bomber. Its colours are pulled
    back towards the original's, broadly (the difference, smoothed over 7 x 7 pixels at 1x and not counting the
    original's outline, taken out at 50%: the model's detail and shading stay, a drift of hue does not, such as a grey
@@ -116,17 +147,17 @@ generated pictures; it is in the project folder, so it is backed up with it).
    fixed pattern and darkened or tinted the darks (the sewer's black bolt holes came out dark red, the main menu's
    navy sky dark); diffusion keeps each area's average colour, as the original's own dithering does. `cache/qa/<job>.png` shows the original and the HD version side by side (red lines: cels dropped),
    `cache/qa/report.json` every cel's figures (the QA picture: the original, the 256 colours, the true colour).
-   The blast's flames (`SOFT`) are made from the original, not from a take: they fill their cels edge to edge
-   with dithered grain, and every take copied the blocks (from `ref-nn`) or xBR's flat bands (from `ref`), even
-   sent back with a take as reference. Glowing fire has no hard detail to remaster, so its HD version is the
-   original reconstructed smoothly: colours and coverage sampled with a cubic B-spline, the colours half blurred
-   into a glow (over 1.2 original pixels), the rim softened.
-   The bomber's shadow, a black ellipse in the original, is drawn rather than generated: a soft-edged ellipse,
+   The conveyor belts' tiles (flat bands with straight edges, `FLAT`) are the original's pixels enlarged, their HD
+   look already. The bomber's shadow, a black ellipse in the original, is drawn rather than generated: a soft-edged ellipse,
    darker at its middle (true colour), or its indices where it covers half a pixel.
-4. `node tools/hd/text.ts`: the score lines' letters (font6, 1 bit) and icons (`src/game/render/hudIcons.ts`)
-   enlarged with xBR to their coverage at 3x (`public/data/hd/text/font6.json`, `font6.bin.gz`, 13 kB): in true
-   colour drawn as coverage tinted with the line's colour, so their edges are smooth; in 256 colours where they
-   cover half a pixel.
+4. `node tools/hd/text.ts`: the game's letters (font6, 1 bit) drawn in a real typeface, Saira Bold
+   (`tools/hd/fonts/`, SIL Open Font License), by the browser (Playwright), each fitted to the original letter's
+   pixels so that every line keeps its place, and the score lines' icons (`src/game/render/hudIcons.ts`) enlarged
+   with xBR, as coverage at 3x (`public/data/hd/text/font6.json`, `font6.bin.gz`): in true colour drawn as coverage
+   tinted with the line's colour, so their edges are smooth; in 256 colours where they cover half a pixel.
+   `node tools/hd/audit.ts` then measures every HD cel and screen as it ships for the original's blocks (`grid.ts`)
+   and lists the jobs to draw again, with the cels registration dropped (exit 1 while there are any). The figures
+   are not enough: every job's QA picture is also looked at at full size before it ships.
 5. `node tools/hd/pack.ts`: packs the HD frames into 2048 x 2048 pages of indices and writes `public/data/hd/`
    (`sprites.json`, `atlas<n>.bin.gz`, `screens/<name>.bin.gz`), and the same in true colour, laid out alike
    (`tc/atlas<n>.webp`: RGBA, its colours lossy at quality 95, a fifth of the size of the same packed losslessly,

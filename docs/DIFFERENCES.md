@@ -150,16 +150,18 @@ None of these is in 1997 mode, whose rounds stay the original's to the last rand
   (1920 x 1440) with the original's pictures remastered: the bomber in its animations, idles, deaths and heads, bombs,
   flames, power-ups, extras, the aliens, the effects, every arena's tiles and fields, the clock's digits, and the full-screen pictures:
   the original menus' title and main menu, the backdrops of their screens (and of the campaign and the editor), the
-  results, a draw, the bonus wheel and the winners. Each was redrawn by an image model from the original enlarged, as a
+  results, a draw, the bonus wheel and the winners. Each was redrawn by an image model from the original enlarged
+  and blurred (so that it draws every edge, material and detail itself instead of copying the pixels; the dust a
+  figure crumbles into given as fine round grains, the headings striped in 256 colours as smooth gradients), as a
   definitive edition remakes a classic game (redrawn at full resolution, not upscaled, nothing added), then
-  checked against it: its outline must cover the original's and its colours are pulled back to the original's; a
-  frame that fails the check is the original smoothly enlarged (`tools/hd/`). The flames are the original's
-  reconstructed as a smooth glow, the bomber's shadow a soft ellipse, the score lines' letters and icons the
-  original's enlarged to smooth outlines. It is shown in true colour, with
+  checked against it: its outline must cover the original's, its colours are pulled back to the original's, and it
+  must not follow the original's pixel grid (`tools/hd/`). The bomber's shadow is a soft ellipse, the conveyor
+  belts the original's flat bands; every line of the game's letters is drawn in a real typeface (Saira), fitted to
+  the original letters, the score lines' icons enlarged to smooth outlines. It is shown in true colour, with
   smooth shading and soft edges, the player colours, the fades and everything drawn in the palette over it working as
   before (HD colours: true colour unless the device has under 1 GB of memory), or turned into the game's 256 colours
   (a picture into its own palette) by error diffusion. The modern menus' bombers, power-ups and arena pictures are
-  made from it too. The sprites load when it is turned on (16 MB in true colour, 12 MB in 256 colours), then the
+  made from it too. The sprites load when it is turned on (15 MB in true colour, 12 MB in 256 colours), then the
   arenas and pictures in the background; Options > Display shows how far it has got.
   Boom Buds' own pictures (the Toy Box, its car, the cart) are drawn at 3x from their sources. Off, nothing of it is
   loaded and the picture is made exactly as before.
