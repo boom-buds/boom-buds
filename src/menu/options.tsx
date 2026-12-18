@@ -106,15 +106,19 @@ export function Options(): JSX.Element {
           <Stepper
             label="HD colours"
             hint={
-              app.gfx.hdTcFailed
-                ? 'True colour did not fit in this device’s graphics memory: 256 colours'
-                : hdColoursTc(st)
-                  ? 'Smooth shading and soft edges; needs a device with 1 GB of memory'
-                  : trueColourFailed() && st.hdColours !== HD_COLOURS_256
-                    ? 'True colour stopped the game last time: 256 colours'
-                    : 'The game’s own 256 colours, finely dithered; light on memory'
+              mode1997()
+                ? 'Not in 1997 mode'
+                : !st.hd
+                  ? 'With the HD artwork only'
+                  : app.gfx.hdTcFailed
+                    ? 'True colour did not fit in this device’s graphics memory: 256 colours'
+                    : hdColoursTc(st)
+                      ? 'Smooth shading and soft edges; needs a device with 1 GB of memory'
+                      : trueColourFailed() && st.hdColours !== HD_COLOURS_256
+                        ? 'True colour stopped the game last time: 256 colours'
+                        : 'The game’s own 256 colours, finely dithered; light on memory'
             }
-            disabled={mode1997()}
+            disabled={mode1997() || !st.hd}
             value={hdColoursTc(st) && !app.gfx.hdTcFailed ? HD_COLOURS_TRUE : HD_COLOURS_256}
             options={[
               { value: HD_COLOURS_TRUE, label: 'True colour' },
@@ -127,7 +131,13 @@ export function Options(): JSX.Element {
               if (st.hd) void app.applyHd().then((ok) => setHdNote(ok ? '' : 'Could not be loaded: check the connection'));
             })}
           />
-          <Toggle label="Sharp pixels" hint="Whole-number scaling: a smaller picture, no blending" value={!!st.integerScale} onChange={(v) => change(() => { st.integerScale = v ? 1 : 0; app.layout(); })} />
+          <Toggle
+            label="Sharp pixels"
+            hint={st.hd && !mode1997() ? 'Without the HD artwork only: it is drawn smooth at any size' : 'Whole-number scaling: a smaller picture, no blending'}
+            disabled={!!st.hd && !mode1997()}
+            value={!!st.integerScale}
+            onChange={(v) => change(() => { st.integerScale = v ? 1 : 0; app.layout(); })}
+          />
           <Toggle
             label="Frame rate and input delay"
             hint="Shows how long a press takes to reach the screen"

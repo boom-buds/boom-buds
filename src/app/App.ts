@@ -149,7 +149,9 @@ export class App {
     this.touch.pref = this.settings.touchLayout | 0;
     // a round played with the on-screen keys: the picture where no key is
     const box = this.roundLayout ? this.touch.pictureBox(w, h) : undefined;
-    this.renderer.layout(w, h, window.devicePixelRatio || 1, !!this.settings.integerScale, box);
+    // whole-number scaling of the game's 640x480 (Sharp pixels): not of the HD picture, drawn smooth at any size
+    const integer = !!this.settings.integerScale && this.renderer.hdScale === 1;
+    this.renderer.layout(w, h, window.devicePixelRatio || 1, integer, box);
     this.touch.layout(w, h, this.renderer.viewport);
   }
 
@@ -311,6 +313,8 @@ export class App {
     if (tc) markTcLoading();
     return this.gfx.setHd(on, tc).then((ok) => {
       if (tc) tcLoaded();
+      // Sharp pixels apply without the HD picture only
+      this.layout();
       return ok;
     });
   }
