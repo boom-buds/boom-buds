@@ -21,7 +21,8 @@ rules), *Network Game* (games on your
 network, room codes, a lobby), *Controls* (control sets), *How to Play* and *Options*. They replace the
 original title → main menu → control selection → map selection → settings chain. The rounds and the screens
 between them are the original ones. The original program flow, menus and dialogs are still there, unchanged
-except for the network screens (§4): see 1997 mode below.
+except for the network screens (§4): see 1997 mode below. A small line at the bottom of the main menu says that
+Boom Buds is a fan remake of Atomic Bomberman (Interplay, 1997), not affiliated with Interplay or Konami.
 
 New in the modern menus: every player picks a colour (the bomber picture on their card) and, in team games, a
 team; in network games everybody does it for their own players and the host for the computer players (the

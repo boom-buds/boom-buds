@@ -248,7 +248,7 @@ thread. The simulation step itself costs under 0.1 ms; the renderer issues a han
 per frame.
 
 Menus: the game's frame loop sleeps while they are open, and their animations (sparks on the logo, bombers
-walking along the bottom of the main menu, the "looking for games" pulse) use only transforms and opacity,
+walking along the bottom of the main menu, the bomb badge of its focused button, the "looking for games" pulse) use only transforms and opacity,
 which the compositor runs: the main menu takes 0.2 % of the main thread (Local Game 0 %, Network Game 0.4 %),
 and the compositor's own work is about 5 % renderer and 20 % GPU-process CPU at 165 Hz. The bombers and the
 sparks keep going however long the main menu is left alone (they used to stop after 45 s). The audio device is opened

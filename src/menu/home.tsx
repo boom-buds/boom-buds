@@ -141,13 +141,16 @@ export function Home(): JSX.Element {
   return (
     <div class="screen home">
       <div class="home-shade" />
+      <p class="credit">A fan remake of Atomic Bomberman (Interplay, 1997). Not affiliated with Interplay or Konami.</p>
       <Strollers />
       <div class="home-col">
         <Logo class="home-logo" />
         <nav class="home-nav" aria-label="main menu">
           <div class="tile-row">
             <button class="tile primary" data-autofocus="" onClick={() => go('local')}>
-              <Icon name="couch" />
+              <span class="badge">
+                <Icon name="couch" />
+              </span>
               <span>
                 <b>Local Game</b>
                 <small>Friends on this device, plus computer players</small>
@@ -171,7 +174,9 @@ export function Home(): JSX.Element {
             )}
           </div>
           <button class="tile" onClick={() => go('network')}>
-            <Icon name="network" />
+            <span class="badge">
+              <Icon name="network" />
+            </span>
             <span>
               <b>Network Game</b>
               <small>Same network, or anywhere with a room code</small>
