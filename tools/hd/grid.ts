@@ -32,3 +32,9 @@ export function gridScore(rgba: Uint8Array, w: number, h: number): number {
   }
   return all ? on / all : 0;
 }
+
+/**
+ * Sheets of line drawings (the level editor's tiles: a white frame along each tile's edges, black and white
+ * patterns): their straight lines lie on the original's grid by design, so the check does not apply.
+ */
+export const LINES = new Set(['arena-1-tiles-0']);

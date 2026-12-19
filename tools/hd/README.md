@@ -66,7 +66,12 @@ generated pictures; it is in the project folder, so it is backed up with it).
    to), and a grain on the figure leaves the figure's own colour under it. Fire that rose as pale specks
    (`soft.ts` `FIRE`): blurred more (5 and 3), or the model traced the specks into a ragged haze. The headings
    striped in 256 colours (`deband.ts`: results, bonus game, draw, a team's victory): their letters' pink to yellow
-   faces blurred up and down first, or the model drew the stripes again, however asked. Each arena's field is one job,
+   faces blurred up and down first, or the model drew the stripes again, however asked. The arenas' tiles' magenta
+   fringe (`fringe.ts`: pixels of the 1997 renders tinted by the magenta they were rendered over, along cracks and
+   among sparks): in their neighbours' colours, or the model, whose background is that very magenta, drew them as
+   holes and as cracks glowing magenta, however the prompt called them flaws. A few jobs are sent `ref-blur` instead
+   (`prompts.ts` `REF_OF`: arenas 0, 1 and 6, whose fireballs and goo the model drew as soft as `ref-soft`'s blur,
+   whatever the prompt said). Each arena's field is one job,
    and each full-screen picture (`PICTURES`; the publishers' logos and the pictures the game never shows are left out).
 2. `node tools/hd/generate.ts [--only <prefix>] [--again <job>,<job>...] [--api]`: asks Antigravity (`tools/dev/agy-image.mjs`, Nano
    Banana 3, free but about 50 pictures a week) or, with `--api`, the paid Gemini API (`tools/dev/gemini-image.mjs`, the same
@@ -75,7 +80,10 @@ generated pictures; it is in the project folder, so it is backed up with it).
    an upscale, adding nothing the original does not show; flat magenta kept; a sheet that is not what its subject
    says asked as another, such as the deaths that are only flying bits, and a line of its own for a sheet where the
    model got something wrong; the robot and the bombs smooth glossy plastic, no facets; dots, specks and stars round
-   flecks, never square pixels). The style anchor (`cache/anchor-bomber.png`, an approved take of the walking
+   flecks, never square pixels; for each arena's tiles, what its block does when blown up, frame by frame, and a
+   screenshot of the remastered game on that arena as a second picture, `CONTEXT`, so that the model knows what the
+   tiles are for: `node tools/hd/context.mjs <url of the game served>` takes them into `cache/context/`, three and a half
+   seconds into a demo round, before any block is blown up). The style anchor (`cache/anchor-bomber.png`, an approved take of the walking
    sheet) goes only with a job of `ANCHORED` (one the filter refused without it): given it, the model took poses,
    faces and the layout from it too (arms raised became arms down, backs became faces). The most seen
    jobs go first. When the quota is used up it waits until the time the error gives, then goes on. Takes are written
@@ -95,7 +103,7 @@ generated pictures; it is in the project folder, so it is backed up with it).
    prompt of the file's array ("" for the picture with no text), or of its own list (`{ "<job>": [...] }`);
    `--refs <dir>` sends the reference pictures of another folder of the cache (by default `ref-soft`; `ref-blur`,
    `ref-nn` for the blocks, `ref` for the xBR ones; a folder of approved takes for another pass); `--anchor` sends
-   every job with its anchor; `--out <dir>` keeps the takes there instead of in `cache/gen/`.
+   every job with its anchor; `--no-context` without its screenshot; `--out <dir>` keeps the takes there instead of in `cache/gen/`.
 
    **Try a change on a few jobs first.** A new prompt, reference or anchor goes to a pilot of a dozen or two jobs,
    one of each kind (the walking, an idle, a death with dust, a debris sheet, a head, the flames, the power-ups, the
@@ -104,7 +112,11 @@ generated pictures; it is in the project folder, so it is backed up with it).
    cache/trials/<name>-reg --only ...`, then every result looked at at full size (`qa/<job>.png`'s right third,
    `screens-tc/`), never only on a reduced sheet, where blocks, facets and grain do not show. Only then all the
    jobs. (December 2026: the takes from `ref-blur` with the anchor passed the checks on a reduced contact sheet and
-   were blocky, faceted and grainy at full size; a pilot of 24 jobs found it, at a dollar.)
+   were blocky, faceted and grainy at full size; a pilot of 24 jobs found it, at a dollar. The arenas' explosions,
+   in pilots of one to five jobs: the words and the screenshot alone redrew the stone tablets' burst of light and the
+   level editor's frames, not the fireballs and the goo, which also needed `ref-blur`, nor the magenta fringe.) A
+   sheet whose other cels are approved takes only the redone ones from the new take: `pick.json`'s `cels` (the
+   arenas' standing tiles stay as they were, their explosions are new).
 3. `node tools/hd/register.ts [--only <prefix, or ids with commas>] [--gen <dir> --out <dir>]` (several can run side by
    side on different jobs; `--gen`, `--out`: a trial's takes, everything written under `--out`): each sheet's latest take (or the one `cache/pick.json` names, `{ "<job>": n }`,
    or `{ "<job>": { "take": n, "cels": { "<frame>": n } } }` for cels chosen by eye from another take; never one
@@ -119,7 +131,8 @@ generated pictures; it is in the project folder, so it is backed up with it).
    the original fills at most 4% of it (below), and it is drawn anew rather than the original's blocks copied
    (`grid.ts`: of the lightness differences between neighbouring pixels inside it, at most half on the original's
    pixel grid; a third for a picture drawn anew, 0.6 to 1 for blocks; specks of an original pixel or two, which land
-   on the grid wherever they are drawn, and a field's score box are left out; it does not see facets: look); otherwise the same cel of
+   on the grid wherever they are drawn, and a field's score box are left out; nor the level editor's line drawings,
+   `LINES`, whose white frames lie on it by design; it does not see facets: look); otherwise the same cel of
    another take of the sheet, the newest that passes, or else the original smoothly enlarged (xBR), so its animation stays HD throughout, and the job can be generated
    again (`generate.ts --again <job>`). A kept cel is cut
    to the original frame's box at 3x (so the hotspot is the original's): a figure drawn a little larger than the

@@ -152,8 +152,9 @@ None of these is in 1997 mode, whose rounds stay the original's to the last rand
   the original menus' title and main menu, the backdrops of their screens (and of the campaign and the editor), the
   results, a draw, the bonus wheel and the winners. Each was redrawn by an image model from the original enlarged
   and blurred (so that it draws every edge, material and detail itself instead of copying the pixels; the dust a
-  figure crumbles into given as fine round grains, the headings striped in 256 colours as smooth gradients), as a
-  definitive edition remakes a classic game (redrawn at full resolution, not upscaled, nothing added), then
+  figure crumbles into given as fine round grains, the headings striped in 256 colours as smooth gradients, the
+  magenta the arenas' tiles were rendered over taken off their edges; each arena's tiles with a screenshot of the
+  remastered game, so that it knows what they are), as a definitive edition remakes a classic game (redrawn at full resolution, not upscaled, nothing added), then
   checked against it: its outline must cover the original's, its colours are pulled back to the original's, and it
   must not follow the original's pixel grid (`tools/hd/`). The bomber's shadow is a soft ellipse, the conveyor
   belts the original's flat bands; every line of the game's letters is drawn in a real typeface (Saira), fitted to

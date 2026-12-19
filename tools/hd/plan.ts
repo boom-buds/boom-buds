@@ -16,6 +16,7 @@ import { writeRgbaPng } from '../lib/png.ts';
 import { softRef, fillGaps, FIRE, FIRE_BLUR, INNER, EDGE } from './soft.ts';
 import { DUST, dustOf } from './dust.ts';
 import { GRADIENTS, deband } from './deband.ts';
+import { fringed, isFringe, unfringe } from './fringe.ts';
 
 const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : undefined;
 const onlyIds = only?.includes(',') ? new Set(only.split(',')) : undefined;
@@ -139,6 +140,8 @@ for (const j of jobs) {
   const rgba = new Uint8Array(j.w * j.h * 4);
   // a job with dust: its dust pixels (dust.ts), drawn into ref-soft as grains
   const dust = DUST[j.id] ? new Uint8Array(j.w * j.h) : undefined;
+  // an arena's tiles: their magenta fringe in their neighbours' colours (fringe.ts), or the model drew it as holes
+  const bad = j.kind === 'sheet' && fringed(j.subject) ? new Uint8Array(j.w * j.h) : undefined;
   if (j.kind === 'sheet') {
     for (let i = 0; i < j.w * j.h; i++) rgba.set([...KEY, 255], i * 4);
     for (const c of j.cels) {
@@ -148,9 +151,11 @@ for (const j of jobs) {
       for (let y = 0; y < ch; y++) for (let x = 0; x < cw; x++) {
         const v = f.px[(cy + y) * f.w + cx + x];
         if (v) rgba.set([pal[v * 3], pal[v * 3 + 1], pal[v * 3 + 2], 255], ((c.y + y) * j.w + c.x + x) * 4);
+        if (v && bad && isFringe(v, pal)) bad[(c.y + y) * j.w + c.x + x] = 1;
         if (d) dust![(c.y + y) * j.w + c.x + x] = d[(cy + y) * f.w + cx + x];
       }
     }
+    if (bad) unfringe(rgba, j.w, j.h, bad, (k) => rgba[k * 4] !== KEY[0] || rgba[k * 4 + 1] !== KEY[1] || rgba[k * 4 + 2] !== KEY[2]);
   } else {
     const sc = screen(j.screen!);
     const all = toRgba(sc.px, sc.pal, -1);
