@@ -111,8 +111,8 @@ const SPRITE_HD_FS = SPRITE_FS.replace('uniform sampler2D uRemap;', 'uniform sam
  * to nothing there, so it covers what was under it; an HD screen or a snapshot (uKind 1) writes both. A silhouette
  * of a true-colour frame (uKind 3) is drawn in indices where it is at least half covered; a mask of coverage (uKind 4:
  * the HD text) is blended onto the colours in a palette colour, unfaded (uBasePal), as they all are. The player's colour: a
- * pixel so marked goes through a colour table of the draw's remap row (uPlayer: for each colour, the colour of the
- * nearest player-colour index in that row's colour, as light as the pixel is: setRemapTables).
+ * pixel so marked goes through a colour table of the draw's remap row (uPlayer: one colour transform fitted to the
+ * row: buildPlayerColours).
  */
 const SPRITE_TC_FS = `#version 300 es
 precision highp float;
@@ -535,8 +535,11 @@ export class Renderer {
 
   /**
    * The player's colours of true-colour frames (SPRITE_TC_FS uPlayer): for each remap row past the first, a 32 x 32 x 32
-   * table from a colour to the one it takes: the colour of the nearest index the row changes (the bomber's green), in
-   * that row's colour, made as light or dark as the colour is; read with linear filtering, so shades stay smooth.
+   * table from a colour to the one it takes: the colour transform (r, g, b, 1 to r, g, b) that best takes the colours the
+   * row changes (the bomber's greens) to theirs, by least squares. One smooth transform, so that a shaded sphere stays
+   * smooth: until 18 December 2026 each colour took the colour of its nearest changed index, made as light, and as the
+   * original's remaps give neighbouring greens unrelated colours (one yellowish green blue, the next violet), the HD
+   * bombs and bombers came out in bands, with rings around their highlights.
    */
   private buildPlayerColours(): void {
     const gl = this.gl;
@@ -544,32 +547,14 @@ export class Renderer {
     const pal = this.basePalette;
     const changed: number[] = [];
     for (let j = 1; j < 256; j++) if (this.remapCopy.some((t) => t[j] !== j)) changed.push(j);
-    const lum = (r: number, g: number, b: number) => 0.299 * r + 0.587 * g + 0.114 * b;
     const data = new Uint8Array(32 * 32 * 32 * rows * 4);
-    // the nearest changed index of each lattice colour, once for every row
-    const near = new Int16Array(32 * 32 * 32);
-    for (let b = 0; b < 32; b++) for (let g = 0; g < 32; g++) for (let r = 0; r < 32; r++) {
-      const R = (r * 255) / 31, G = (g * 255) / 31, B = (b * 255) / 31;
-      let best = -1, bd = Infinity;
-      for (const i of changed) {
-        const dr = R - pal[i * 3], dg = G - pal[i * 3 + 1], db = B - pal[i * 3 + 2];
-        const rm = (R + pal[i * 3]) / 2;
-        const d = (2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db;
-        if (d < bd) { bd = d; best = i; }
-      }
-      near[(b * 32 + g) * 32 + r] = best;
-    }
     for (let k = 1; k <= rows; k++) {
       const t = this.remapCopy[k];
+      const m = t && changed.length ? fitColours(changed.map((i) => [pal[i * 3], pal[i * 3 + 1], pal[i * 3 + 2], pal[t[i] * 3], pal[t[i] * 3 + 1], pal[t[i] * 3 + 2]])) : null;
       for (let b = 0; b < 32; b++) for (let g = 0; g < 32; g++) for (let r = 0; r < 32; r++) {
         const o = (((k - 1) * 32 + b) * 32 * 32 + g * 32 + r) * 4;
-        const i = near[(b * 32 + g) * 32 + r];
-        const R = (r * 255) / 31, G = (g * 255) / 31, B = (b * 255) / 31;
-        if (i < 0 || !t) { data[o] = R; data[o + 1] = G; data[o + 2] = B; data[o + 3] = 255; continue; }
-        const m = t[i];
-        const li = lum(pal[i * 3], pal[i * 3 + 1], pal[i * 3 + 2]);
-        const f = Math.min(4, (lum(R, G, B) + 2) / (li + 2));
-        for (let c = 0; c < 3; c++) data[o + c] = Math.max(0, Math.min(255, Math.round(pal[m * 3 + c] * f)));
+        const v = [(r * 255) / 31, (g * 255) / 31, (b * 255) / 31];
+        for (let c = 0; c < 3; c++) data[o + c] = Math.max(0, Math.min(255, Math.round(m ? v[0] * m[0][c] + v[1] * m[1][c] + v[2] * m[2][c] + 255 * m[3][c] : v[c])));
         data[o + 3] = 255;
       }
     }
@@ -1148,4 +1133,31 @@ function flipIndices(rgba: Uint8Array, S = 1, full = false): Uint8Array {
     }
   }
   return out;
+}
+
+/**
+ * The least-squares colour transform of pairs [r, g, b, r', g', b'] (0..255): rows 0..2 the weights of r, g and b in
+ * each output channel, row 3 the offset (times 255). A slight ridge keeps it defined with few pairs.
+ */
+export function fitColours(pairs: number[][]): number[][] {
+  const m = Array.from({ length: 4 }, () => new Array<number>(7).fill(0));
+  for (const p of pairs) {
+    const x = [p[0], p[1], p[2], 255];
+    for (let a = 0; a < 4; a++) {
+      for (let b = 0; b < 4; b++) m[a][b] += x[a] * x[b];
+      for (let c = 0; c < 3; c++) m[a][4 + c] += x[a] * p[3 + c];
+    }
+  }
+  for (let a = 0; a < 4; a++) m[a][a] += 1;
+  for (let c = 0; c < 4; c++) {
+    let p = c;
+    for (let r = c + 1; r < 4; r++) if (Math.abs(m[r][c]) > Math.abs(m[p][c])) p = r;
+    [m[c], m[p]] = [m[p], m[c]];
+    for (let r = 0; r < 4; r++) {
+      if (r === c) continue;
+      const f = m[r][c] / m[c][c];
+      for (let q = c; q < 7; q++) m[r][q] -= f * m[c][q];
+    }
+  }
+  return m.map((row, a) => [0, 1, 2].map((c) => row[4 + c] / row[a]));
 }

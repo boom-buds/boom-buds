@@ -156,10 +156,13 @@ None of these is in 1997 mode, whose rounds stay the original's to the last rand
   magenta the arenas' tiles were rendered over taken off their edges; each arena's tiles with a screenshot of the
   remastered game, so that it knows what they are), as a definitive edition remakes a classic game (redrawn at full resolution, not upscaled, nothing added), then
   checked against it: its outline must cover the original's, its colours are pulled back to the original's, and it
-  must not follow the original's pixel grid (`tools/hd/`). The bomber's shadow is a soft ellipse, the conveyor
+  must not follow the original's pixel grid (`tools/hd/`). The burning bomber's pale, see-through flames are bright,
+  opaque cartoon fire. The blast's flames are drawn by a program instead (`tools/hd/flames.ts`): one plasma beam
+  along each arm, its tongues and streaks running on from cell to cell without a seam. The bomber's shadow is a soft ellipse, the conveyor
   belts the original's flat bands; every line of the game's letters is drawn in a real typeface (Saira), fitted to
   the original letters, the score lines' icons enlarged to smooth outlines. It is shown in true colour, with
-  smooth shading and soft edges, the player colours, the fades and everything drawn in the palette over it working as
+  smooth shading and soft edges, the player colours (one colour transform per player fitted to the original's colour
+  tables, so that shading stays smooth: taken colour by colour, a bomb came out in bands), the fades and everything drawn in the palette over it working as
   before (HD colours: true colour unless the device has under 1 GB of memory), or turned into the game's 256 colours
   (a picture into its own palette) by error diffusion. The modern menus' bombers, power-ups and arena pictures are
   made from it too. The sprites load when it is turned on (15 MB in true colour, 12 MB in 256 colours), then the

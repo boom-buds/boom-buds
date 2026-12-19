@@ -149,10 +149,18 @@ const SUBJECT_OF: Record<string, string> = {
 export const subjectOf = (job: { id: string; subject: string }): string => SUBJECT_OF[job.id] ?? job.subject;
 
 /** The burning robot's fire (bomber-death-5, 6): asked as translucent, it was a pink haze over a blurred robot. */
+// The 1997 flames over a burning robot are pale and see-through: asked to keep those colours, every take drew them as
+// a haze with the robot showing through it, however crisp the prompt asked them to be. Given the freedom to draw them
+// as bright opaque fire, it drew them as crisp as the rest (these jobs are RECOLOURED).
 const FIRE =
-  'The pale flames that rise over the robot are stylised cartoon fire as in a modern animated film, in exactly those pale peach, pink and white colours: ' +
-  'layered, distinct, licking tongues of flame, each a clear solid shape with a crisp clean edge and smooth cel-like shading, white-hot at their base and pale peach and pink towards their tips; ' +
-  'never a soft airbrushed glow, haze, fog, mist, cloud or smudge. Where the robot shows among the flames (its helmet, gloves, boots and coils), it is drawn as crisply as anywhere else.';
+  'You are free to do better than the 1997 art here, as the lead artist of a modern definitive edition: its pale, washed-out flames over the robot become bright, opaque stylised cartoon fire as in a modern animated film, ' +
+  'a white-hot yellow core, warm yellow and orange tongues and red-orange tips: layered, licking tongues of flame, each a solid opaque shape with a crisp clean edge and smooth cel-like shading. ' +
+  'The flames are never see-through: where one passes in front of the robot it hides that part, and every part of the robot not behind a flame (helmet, gloves, boots, coils, chest box) is fully visible and as crisp as anywhere else. ' +
+  'Never a soft airbrushed glow, haze, fog, mist, cloud, smudge or a translucent mix of robot and fire. Keep each frame\'s place, size and overall silhouette and the order of the animation.';
+
+/** jobs drawn in other colours than the original's on purpose: register.ts does not pull their colours back towards the
+ * original's, and gives the player's colour only to pixels that are the bomber's green (a flame over its chest stays fire) */
+export const RECOLOURED = new Set(['bomber-death-5', 'bomber-death-6']);
 
 /** The brick of arenas 0 and 1 blown up: asked only as "bursting into flames", soft fireballs among smudges. */
 const BRICK_BURST =
@@ -163,6 +171,7 @@ const BRICK_BURST =
 
 /** One more line for a job whose takes got something wrong, saying what the picture really shows. */
 const NOTES: Record<string, string> = {
+  'powerups-0': 'The skulls (the disease panels) are plain, smooth, sun-bleached bone: their foreheads have no dot, gem, jewel, eye, hole or spot of any colour (the pale pinkish smudge in the middle of the 1997 skull is only shading), and nothing on them is red.',
   'arena6-tiles-0': 'The destructible block is a blue and green alien egg wrapped in green slime tendrils. When it is blown up, it cracks along its middle, splits open with yellow goo inside, bursts into a cluster of glossy yellow-green slime blobs, which spatter into smaller drops and at last into a thin scatter of tiny dark green droplets that fade away. Draw it as in a modern animated film: the goo as glossy wet slime, every blob a distinct shape with a crisp clean edge, a bright white highlight and a darker rim, and the drops and droplets as small, round, crisp, shiny drops: never a soft airbrushed blur, smudge, haze or noise.',
   'arena3-tiles-0': 'The destructible block is a sandstone slab carved with an eye glyph. When it is blown up, a spark lights in its middle, dark cracks spread from it, red-hot glowing cracks web across the stone, and it bursts in a blinding yellow and white starburst of light rays that fills the tile; the burst then breaks up into a ring of sharp yellow rays and sparks around a dark hole, and at last into a small, tight cluster of yellow sparks around a dark centre, exactly as small as drawn in the last two frames (not spreading wider), with a few grains of sand drifting away. Draw the rays as clean, sharp, tapered beams of light and the sparks as crisp glowing points: never squares, blocks, dots in a grid or stair-stepped lines.',
   'arena2-tiles-0': 'The destructible block is a round dark tub, exactly as drawn in its first frames. When it is blown up, a small flame lights inside it and grows into a blaze filling the tub; then the tub is gone and only a ring of fire is left, widening, with the empty background (magenta) in its middle, and it thins into a faint ring of flame. Draw the fire as stylised cartoon fire in a modern animated film: distinct licking tongues of orange, yellow and white flame, each with a crisp clean edge, never a soft airbrushed glow, haze or smudge.',
