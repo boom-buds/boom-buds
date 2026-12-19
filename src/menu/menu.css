@@ -163,8 +163,7 @@
 .spacer { flex: 1; }
 
 /* ---------------------------------------------------------------- buttons */
-/* a block of plum clay in the logo's letters; the main one of a screen is cream-yellow like the logo, with a
-   lit fuse at its corner */
+/* a block of plum clay in the logo's letters; the main one of a screen is cream-yellow like the logo */
 .btn {
   appearance: none;
   position: relative;
@@ -201,24 +200,6 @@
 .btn.small { min-height: calc(var(--tap) * 0.78); font-size: var(--fs-small); padding: 0 12px; border-radius: 10px; box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.1), 0 3px 0 var(--ink); }
 .btn.small.ghost { box-shadow: none; }
 .btn.small.primary { box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.55), 0 3px 0 var(--plum); }
-
-/* the main button's lit fuse: a spark at its top right corner (a screen's main button, the pause menu's first) */
-.topbar .btn.primary::before,
-#pause-root .btn.primary::before,
-.tile.primary::before {
-  content: '';
-  position: absolute;
-  top: -9px;
-  right: 10px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: radial-gradient(circle, #fffbe0 0, #fff59a 2.5px, #ffc233 4px, rgba(255, 138, 42, 0.55) 6px, rgba(255, 138, 42, 0) 9px);
-  pointer-events: none;
-  will-change: transform, opacity;
-  animation: spark 420ms ease-in-out infinite alternate;
-}
-.tile.primary::before { top: -11px; right: 18px; width: 24px; height: 24px; }
 
 /* Material Design 3 state layers: a veil of the label's colour over the control, 8% pointed at, 10% focused or
    pressed; the control itself does not move, nor does its shadow or edge change */
@@ -366,9 +347,10 @@
 }
 @keyframes nav-in { from { opacity: 0; transform: translateX(-18px); } to { opacity: 1; transform: none; } }
 .tile-row { display: flex; gap: clamp(8px, 1.6vh, 14px); }
-/* the main choices are the arena's painted crates, as solid cards: the paint, the plank frame inside the edge, a
-   lit lip along the top, the logo's outline and a hard shadow (no boards or nails drawn on them: they meant
-   nothing and made the words harder to read) */
+/* the main choices are chunky toy blocks in the arena crates' paint (yellow, blue, red): the paint lighter at the
+   top, faint diagonal stripes, a lit lip along the top and a darker one along the bottom, the logo's outline and a
+   deep hard shadow; the icon sits in a round black bomb badge (which wiggles while the block is pointed at or has
+   the focus: a small thing, never the block) and the title is lettered like a game's, outlined in ink */
 .tile {
   appearance: none;
   position: relative;
@@ -378,30 +360,85 @@
   width: 100%;
   min-height: clamp(54px, 11vh, 96px);
   padding: clamp(8px, 1.8vh, 18px) clamp(14px, 2vw, 24px);
-  border-radius: 18px;
+  border-radius: 20px;
   border: 3px solid var(--ink);
-  background: var(--crate-blue);
+  background:
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.07) 0, rgba(255, 255, 255, 0.07) 12px, rgba(255, 255, 255, 0) 12px, rgba(255, 255, 255, 0) 24px),
+    linear-gradient(180deg, #4d8be6 0%, var(--crate-blue) 55%, #1d4588 100%);
   color: var(--text);
   text-align: left;
   cursor: pointer;
-  box-shadow: inset 0 0 0 5px rgba(0, 0, 0, 0.14), inset 0 7px 0 rgba(255, 255, 255, 0.12), 0 6px 0 var(--ink);
+  box-shadow: inset 0 4px 0 rgba(255, 255, 255, 0.3), inset 0 -7px 0 rgba(0, 0, 0, 0.2), 0 8px 0 var(--ink);
   outline: none;
 }
-.tile b { display: block; font: 400 clamp(19px, 3.6vh, 32px)/1.05 'Lilita One', system-ui; letter-spacing: 0.02em; text-shadow: 0 2px 0 rgba(18, 6, 29, 0.55); }
-.tile small { display: block; margin-top: 4px; font: 500 var(--fs-support)/1.35 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: rgba(255, 244, 220, 0.94); }
+.tile b {
+  display: block;
+  font: 400 clamp(21px, 4vh, 36px)/1.05 'Lilita One', system-ui;
+  letter-spacing: 0.03em;
+  color: #fff;
+  text-shadow: 2px 0 0 var(--ink), -2px 0 0 var(--ink), 0 2px 0 var(--ink), 0 -2px 0 var(--ink), 1.5px 1.5px 0 var(--ink), -1.5px 1.5px 0 var(--ink), 1.5px -1.5px 0 var(--ink), -1.5px -1.5px 0 var(--ink), 0 4px 0 var(--ink);
+}
+.tile small { display: block; margin-top: 5px; font: 600 var(--fs-support)/1.35 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; color: rgba(255, 244, 220, 0.96); text-shadow: 0 1px 0 rgba(18, 6, 29, 0.6); }
 .tile .ico { width: clamp(28px, 5.6vh, 46px); height: clamp(28px, 5.6vh, 46px); flex: none; }
-/* the main way to play: the logo's yellow, plum letters */
+/* the icon's bomb: a glossy black ball with a shine and a fuse cap */
+.badge {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: clamp(40px, 8vh, 66px);
+  height: clamp(40px, 8vh, 66px);
+  border-radius: 50%;
+  border: 3px solid var(--ink);
+  background: radial-gradient(circle at 34% 30%, #6a5a88 0, #2c2142 42%, #0d0717 100%);
+  box-shadow: 0 4px 0 rgba(18, 6, 29, 0.55);
+  color: var(--cream);
+}
+.badge::before {
+  content: '';
+  position: absolute;
+  top: 13%;
+  left: 20%;
+  width: 26%;
+  height: 16%;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.5);
+  transform: rotate(-32deg);
+}
+.badge::after {
+  content: '';
+  position: absolute;
+  top: -5px;
+  right: 2px;
+  width: 26%;
+  height: 20%;
+  border-radius: 4px;
+  border: 2px solid var(--ink);
+  background: linear-gradient(180deg, #b9a9cf, #6d5d86);
+  transform: rotate(40deg);
+}
+.badge .ico { position: relative; width: 56%; height: 56%; }
+@keyframes badge-wiggle { 0%, 100% { transform: rotate(0deg); } 25% { transform: rotate(-11deg) scale(1.07); } 75% { transform: rotate(9deg) scale(1.07); } }
+.tile:focus-visible .badge,
+#menu-root.kbd .tile:focus .badge { animation: badge-wiggle 900ms ease-in-out infinite; }
+@media (hover: hover) {
+  .tile:hover .badge { animation: badge-wiggle 900ms ease-in-out infinite; }
+}
+/* the main way to play: the logo's yellow, its outline plum */
 .tile.primary {
-  background: linear-gradient(180deg, #fff59a 0%, var(--accent-2) 40%, #ffb020 100%);
+  background:
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.16) 0, rgba(255, 255, 255, 0.16) 12px, rgba(255, 255, 255, 0) 12px, rgba(255, 255, 255, 0) 24px),
+    linear-gradient(180deg, #fff59a 0%, var(--accent-2) 42%, #ff9f1a 100%);
   color: var(--plum);
   border-color: var(--plum);
-  box-shadow: inset 0 0 0 5px rgba(160, 80, 0, 0.16), inset 0 7px 0 rgba(255, 255, 255, 0.4), 0 6px 0 var(--plum);
+  box-shadow: inset 0 4px 0 rgba(255, 255, 255, 0.55), inset 0 -7px 0 rgba(170, 70, 0, 0.25), 0 8px 0 var(--plum);
 }
-.tile.primary b { text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5); }
-.tile.primary small { color: rgba(43, 15, 69, 0.85); }
+.tile.primary b { text-shadow: 2px 0 0 var(--plum), -2px 0 0 var(--plum), 0 2px 0 var(--plum), 0 -2px 0 var(--plum), 1.5px 1.5px 0 var(--plum), -1.5px 1.5px 0 var(--plum), 1.5px -1.5px 0 var(--plum), -1.5px -1.5px 0 var(--plum), 0 4px 0 var(--plum); }
+.tile.primary small { color: rgba(43, 15, 69, 0.88); text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45); }
 /* words of a lighter colour on a yellow button: the button's plum, a little lighter */
 .btn.primary .muted, .btn.primary .support { color: rgba(43, 15, 69, 0.82); }
-.tile.quick { background: var(--crate-red); }
+.tile.quick { background: linear-gradient(180deg, #e2563f 0%, var(--crate-red) 55%, #86241a 100%); }
 .tile.quick {
   width: auto;
   flex: none;
@@ -434,11 +471,29 @@
   outline: none;
   box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.1), 0 5px 0 var(--ink);
 }
-/* each with a crate's colour in its icon */
 .chipbtn .ico { width: 22px; height: 22px; flex: none; }
-.home-small .chipbtn:nth-child(1) .ico { color: #ff8a6e; }
-.home-small .chipbtn:nth-child(2) .ico { color: #7fb6ff; }
-.home-small .chipbtn:nth-child(3) .ico { color: #c9a0ff; }
+/* the main menu's three small blocks, each in a paint of its own (red, green, violet), lit along the top */
+.home-small .chipbtn {
+  border-width: 3px;
+  color: #fff;
+  text-shadow: 0 2px 0 rgba(18, 6, 29, 0.65);
+  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.28), inset 0 -5px 0 rgba(0, 0, 0, 0.2), 0 6px 0 var(--ink);
+}
+.home-small .chipbtn .ico { color: var(--cream); filter: drop-shadow(0 2px 0 rgba(18, 6, 29, 0.6)); }
+.home-small .chipbtn:nth-child(1) { background: linear-gradient(180deg, #ee6a50 0%, #c23f2c 60%, #962a1e 100%); }
+.home-small .chipbtn:nth-child(2) { background: linear-gradient(180deg, #43c983 0%, #23955a 60%, #17703f 100%); }
+.home-small .chipbtn:nth-child(3) { background: linear-gradient(180deg, #a77cf0 0%, #7447c9 60%, #55309c 100%); }
+/* the main menu's credit to the original game, small, at the bottom right (the strollers walk in front of it) */
+.home .credit {
+  position: absolute;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(6px, env(safe-area-inset-bottom));
+  margin: 0;
+  font-size: clamp(11px, 1.6vmin, 13px);
+  color: rgba(255, 244, 220, 0.55);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+  pointer-events: none;
+}
 .strollers { position: absolute; left: 0; right: 0; bottom: max(0px, env(safe-area-inset-bottom)); height: 94px; overflow: hidden; pointer-events: none; }
 /* only transforms are animated (the walk across and the frames of the strip), so the compositor does it all */
 .stroller {
@@ -510,7 +565,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .strollers { display: none; }
-  .home-logo, .home-nav, .bb-spark, .pulse::after, .topbar .btn.primary::before, #pause-root .btn.primary::before, .tile.primary::before { animation: none; }
+  .home-logo, .home-nav, .bb-spark, .pulse::after, .badge { animation: none !important; }
 }
 .linkish {
   appearance: none;
