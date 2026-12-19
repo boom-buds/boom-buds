@@ -6,19 +6,21 @@ import type { JSX } from 'preact';
 
 const VIEW_W = 520, VIEW_H = 300;
 const BOMB_R = 54;
-const BOMBS = [163, 281].map((x) => {
+// the second bomb turned a little to the left, so that its fuse and spark clear the M
+const BOMBS = [[163, 0], [281, -20]].map(([x, rot]) => {
   const y = 100, r = BOMB_R;
   // fuse from the cap (upper right) curling up to the spark
   const cx = x + r * 0.62, cy = y - r * 0.66;
-  return { x, y, cx, cy, sx: cx + r * 0.84, sy: cy - r * 0.66 };
+  const a = (rot * Math.PI) / 180, dx = cx + r * 0.84 - x, dy = cy - r * 0.66 - y;
+  return { x, y, cx, cy, rot, sx: x + dx * Math.cos(a) - dy * Math.sin(a), sy: y + dx * Math.sin(a) + dy * Math.cos(a) };
 });
 
-function Bomb(props: { x: number; y: number; cx: number; cy: number }): JSX.Element {
-  const { x, y, cx, cy } = props;
+function Bomb(props: { x: number; y: number; cx: number; cy: number; rot: number }): JSX.Element {
+  const { x, y, cx, cy, rot } = props;
   const r = BOMB_R;
   const fuse = `M ${cx} ${cy} q ${r * 0.22} ${-r * 0.32} ${r * 0.5} ${-r * 0.24} t ${r * 0.34} ${-r * 0.42}`;
   return (
-    <g>
+    <g transform={rot ? `rotate(${rot} ${x} ${y})` : undefined}>
       <path d={fuse} fill="none" stroke="#2b0f45" stroke-width={r * 0.2} stroke-linecap="round" />
       <path d={fuse} fill="none" stroke="#e9c48a" stroke-width={r * 0.09} stroke-linecap="round" />
       <circle cx={x} cy={y} r={r} fill="#2b0f45" />
