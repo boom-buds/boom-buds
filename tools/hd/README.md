@@ -71,7 +71,11 @@ generated pictures; it is in the project folder, so it is backed up with it).
    among sparks): in their neighbours' colours, or the model, whose background is that very magenta, drew them as
    holes and as cracks glowing magenta, however the prompt called them flaws. A few jobs are sent `ref-blur` instead
    (`prompts.ts` `REF_OF`: arenas 0, 1 and 6, whose fireballs and goo the model drew as soft as `ref-soft`'s blur,
-   whatever the prompt said). Each arena's field is one job,
+   whatever the prompt said). The blast's flames are not the model's: drawn cel by cel, by it or in 1997, their
+   tongues broke off at every cell's edge and the arms changed width from one cel to the next, so `flames.ts` draws
+   every cel as a window onto one field in the arena's coordinates (a plasma beam along each arm, white-hot core,
+   tongues and streaks flowing outwards, rounded tips, a burst at the centre), repeating with the cells, each arm on
+   the line its 1997 cels leave room for; `register.ts` takes them as they are. Each arena's field is one job,
    and each full-screen picture (`PICTURES`; the publishers' logos and the pictures the game never shows are left out).
 2. `node tools/hd/generate.ts [--only <prefix>] [--again <job>,<job>...] [--api]`: asks Antigravity (`tools/dev/agy-image.mjs`, Nano
    Banana 3, free but about 50 pictures a week) or, with `--api`, the paid Gemini API (`tools/dev/gemini-image.mjs`, the same
@@ -116,7 +120,12 @@ generated pictures; it is in the project folder, so it is backed up with it).
    in pilots of one to five jobs: the words and the screenshot alone redrew the stone tablets' burst of light and the
    level editor's frames, not the fireballs and the goo, which also needed `ref-blur`, nor the magenta fringe.) A
    sheet whose other cels are approved takes only the redone ones from the new take: `pick.json`'s `cels` (the
-   arenas' standing tiles stay as they were, their explosions are new).
+   arenas' standing tiles stay as they were, their explosions are new). The burning bomber (`bomber-death-5`, the
+   fire row of `-6`): asked to keep the 1997 flames' pale, see-through colours, every take (pilots of two to four
+   pictures, also redrawing an approved take as a draft) drew a haze with the robot showing through it; told it may
+   do better than the original, with bright opaque cartoon fire, it drew it crisp. Such jobs are `RECOLOURED`
+   (`prompts.ts`): their colours are not pulled back to the original's, and only their green pixels take the player's
+   colour. `--only` with one id is a prefix (`bomber-death-5` is also `-50` to `-53`): give two, with a comma.
 3. `node tools/hd/register.ts [--only <prefix, or ids with commas>] [--gen <dir> --out <dir>]` (several can run side by
    side on different jobs; `--gen`, `--out`: a trial's takes, everything written under `--out`): each sheet's latest take (or the one `cache/pick.json` names, `{ "<job>": n }`,
    or `{ "<job>": { "take": n, "cels": { "<frame>": n } } }` for cels chosen by eye from another take; never one

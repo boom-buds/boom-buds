@@ -32,6 +32,8 @@ import { readPng, writeRgbaPng } from '../lib/png.ts';
 import { takes } from './takes.ts';
 import { gridScore, GRID_MAX, LINES } from './grid.ts';
 import { fringed, isFringe, magenta, unfringe } from './fringe.ts';
+import { RECOLOURED } from './prompts.ts';
+import { flameFrames, flameCel, armShapes } from './flames.ts';
 
 const argOf = (name: string) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
 const only = argOf('--only');
@@ -39,6 +41,7 @@ const onlyIds = only?.includes(',') ? new Set(only.split(',')) : undefined;
 const wanted = (id: string) => !only || (onlyIds ? onlyIds.has(id) : id.startsWith(only));
 const OUT = argOf('--out') ?? CACHE;
 const m = manifest();
+const FLAMES = flameFrames(m), ARMS = armShapes(m);
 const pal = gamePalette();
 const players = playerIndices();
 const GEN = argOf('--gen') ?? join(CACHE, 'gen');
@@ -541,13 +544,17 @@ function sheet(j: Job, take: string | null): void {
     const chosenImg = chosenPath === undefined ? undefined : others().find((o) => o.path === chosenPath)?.img;
     if (chosenPath !== undefined && !chosenImg && chosenPath !== take) throw new Error(`${j.id}: pick.json names take ${chosen} of cel ${c.frame}, which is not there or turned down`);
     const flat = isFlat(j.id, c.frame);
-    let r = flat ? { best: { iou: 1, dx: 0, dy: 0 }, tol: undefined, core: undefined, diff: 0, filled: 0, grid: 0, rawGrid: 0, cut: 0, kept: true, hd: blockFrame(f).rgba, scale: 1 } : fit(chosenImg ?? img), from = flat ? 'flat' : chosenImg ? chosenPath : take;
+    // the blast's flames: drawn by flames.ts, one field across all their cels
+    const drawn = j.subject === 'flames' ? FLAMES.get(c.frame) : undefined;
+    const given = flat ? blockFrame(f).rgba : drawn ? flameCel(m, c.frame, drawn, ARMS) : undefined;
+    let r = given ? { best: { iou: 1, dx: 0, dy: 0 }, tol: undefined, core: undefined, diff: 0, filled: 0, grid: 0, rawGrid: 0, cut: 0, kept: true, hd: given, scale: 1 } : fit(chosenImg ?? img), from = flat ? 'flat' : drawn ? 'flames.ts' : chosenImg ? chosenPath : take;
     for (const other of r.kept ? [] : others()) {
       const r2 = fit(other.img);
       if (r2.kept) { r = r2; from = other.path; break; }
     }
     const { best, tol, core, diff, filled, grid, rawGrid, cut, kept, hd, scale } = r;
-    if (kept) { if (!flat) bleedEdges(hd, fw, fh), correct(hd, fw, fh, f, pal, false, arena ? fringe : undefined); }
+    const recoloured = RECOLOURED.has(j.id);
+    if (kept) { if (!given) { bleedEdges(hd, fw, fh); if (!recoloured) correct(hd, fw, fh, f, pal, false, arena ? fringe : undefined); } }
     // a dropped cel: the original smoothly enlarged, so its animation stays HD throughout (and does not flicker)
     else for (let o = 0; o < fw * fh; o++) {
       if (om[o]) hd.set(smooth.rgba.subarray(o * 4, o * 4 + 3), o * 4), (hd[o * 4 + 3] = 255);
@@ -571,7 +578,10 @@ function sheet(j: Job, take: string | null): void {
     // the player's colour: over one of the original's player-colour pixels, or the colour of one (its nearest colour is a
     // player-colour index) with one within an original pixel (the HD outline of the bomber's green parts is not the
     // original's pixel for pixel: their edge would stay green on every bomber)
+    // (in a RECOLOURED job, only green pixels: its flames, yellow-white at their core, cover the original's green pixels)
     const player = (o: number): boolean => {
+      if (drawn) return true;
+      if (recoloured && !(hd[o * 4 + 1] > hd[o * 4] + 8 && hd[o * 4 + 1] > hd[o * 4 + 2] + 8)) return false;
       if (players.has(under[o])) return true;
       if (!players.has(nearestAny(hd[o * 4], hd[o * 4 + 1], hd[o * 4 + 2]))) return false;
       const X = ((o % fw) / S) | 0, Y = ((o / fw / S) | 0);
