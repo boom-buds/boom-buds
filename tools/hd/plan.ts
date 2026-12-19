@@ -41,6 +41,8 @@ const GROUPS: [string, string[]][] = [
   ['bomber-head', ['cornerhead *']],
   ['bombs', ['bomb *']],
   ['flames', ['flame center *', 'flame mid*', 'flame tip*']],
+  // (Boom Buds' Angel tile, lib.ts manifest: a sheet of its own, so that the power-ups' sheet stays as it was drawn)
+  ['powerup-angel', ['power angel']],
   ['powerups', ['power *']],
   ['extras', ['extra *']],
   ['aliens', ['ghost *', 'rover *', 'kface *']],
@@ -48,6 +50,8 @@ const GROUPS: [string, string[]][] = [
   ['hud', ['numeric font', 'infinity', 'xxx']],
   ...Array.from({ length: 11 }, (_, n): [string, string[]] => [`arena${n}-tiles`, [`tile ${n} *`, `flame brick ${n}`]]),
   ['arena-1-tiles', ['tile -1 *']],
+  // (the original menus' blinking cursor, which Options can bring back)
+  ['cursor', ['cursor1']],
 ];
 
 function matches(name: string, pats: string[]): boolean {

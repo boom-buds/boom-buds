@@ -1,7 +1,7 @@
 # HD artwork pipeline
 
 Options > Display > **HD artwork** draws the game at three times its size (1920 x 1440) with remastered pictures:
-the bomber in every animation and its shadow, bombs, flames, power-ups, extras, each arena's tiles and fields, the
+the bomber in every animation and its shadow, bombs, flames, power-ups (Boom Buds' Angel too), extras, each arena's tiles and fields, the original menus' cursor, the
 clock's digits, the letters and icons of the scores, and the full-screen
 pictures of the menus and between rounds (the original menus' title, main menu and backdrops, the results, a draw,
 the bonus wheel, the winners), in **true colour** or in the game's **256 colours** (Options > Display > HD colours;
@@ -48,7 +48,8 @@ generated pictures; it is in the project folder, so it is backed up with it).
 1. `node tools/hd/plan.ts [--only <prefix, or ids with commas>]`: the jobs (`cache/jobs.json`) and their reference pictures (`cache/ref/`). Every sprite
    frame the game draws in a round is cut to its opaque part and laid out on a 341 x 341 sheet with gutters, the
    frames of one subject together and in animation order (the bomber walking, its actions, idles, deaths, its head;
-   bombs; flames; power-ups; extras; the clock's digits; each arena's tiles), on a flat magenta background, and
+   bombs; flames; Boom Buds' Angel tile (`lib.ts` `manifest` adds it as the game does), on a sheet of its own; power-ups;
+   extras; the clock's digits; each arena's tiles; the original menus' cursor), on a flat magenta background, and
    enlarged 3x four ways: with xBR (`cache/ref/`: smooth shapes), as blocks (`cache/ref-nn/`: the original's pixels
    only), blurred over half an original pixel (`cache/ref-blur/`), and the one sent, `cache/ref-soft/` (`soft.ts`):
    the colours blurred within the outline over more than an original pixel (3.5 pixels at 3x), the outline itself
@@ -121,7 +122,11 @@ generated pictures; it is in the project folder, so it is backed up with it).
    pictures, also redrawing an approved take as a draft) drew a haze with the robot showing through it; told it may
    do better than the original, with bright opaque cartoon fire, it drew it crisp. Such jobs are `RECOLOURED`
    (`prompts.ts`): their colours are not pulled back to the original's, and only their green pixels take the player's
-   colour. `--only` with one id is a prefix (`bomber-death-5` is also `-50` to `-53`): give two, with a comma.
+   colour. The robot's sheets end with `RENDER`, asking for it as the hero of a modern 3D animated film is rendered,
+   every part clean and well defined, with what the 1997 art smears (a blob for a glove, a smudge on the chest)
+   drawn as the part it stands for: without it the takes were faithful but soft, and looked upscaled in the game
+   (December 2026, a pilot of 13 sheets, then all 89 sheets of the robot but the burning, exploding and debris ones).
+   `--only` with one id is a prefix (`bomber-death-5` is also `-50` to `-53`): give two, with a comma.
 3. `node tools/hd/register.ts [--only <prefix, or ids with commas>] [--gen <dir> --out <dir>]` (several can run side by
    side on different jobs; `--gen`, `--out`: a trial's takes, everything written under `--out`): each sheet's latest take (or the one `cache/pick.json` names, `{ "<job>": n }`,
    or `{ "<job>": { "take": n, "cels": { "<frame>": n } } }` for cels chosen by eye from another take; never one
@@ -158,7 +163,9 @@ generated pictures; it is in the project folder, so it is backed up with it).
    exact nearest colour: the player's pixels one of the player-colour indices (the bomber still takes every player's
    colour), the others any other one. A pixel is the player's when it is over one of the original's player-colour
    pixels, or has the colour of one (its nearest is a player-colour index) with one within an original pixel: the HD
-   outline of the bomber's green parts is not the original's pixel for pixel, and their edge stayed green otherwise. Fields
+   outline of the bomber's green parts is not the original's pixel for pixel, and their edge stayed green otherwise;
+   in the robot's and the bombs' sheets, any clearly green pixel at all (none of their 1997 frames has a green that is
+   not the player's, and the model's rims and glossy edges reach further out: they were green lines on every bomber). Fields
    are enlarged to 3x and corrected the same way (`cache/screens-tc/<name>.png`, and indices: the box of the scores
    stays black), a full-screen picture into its own palette's indices (the title, a victory) or the game's. Until
    December 2026 sprites and fields had an ordered dithering through a 15-bit table: it stippled smooth areas in a
@@ -174,7 +181,9 @@ generated pictures; it is in the project folder, so it is backed up with it).
    with xBR, as coverage at 3x (`public/data/hd/text/font6.json`, `font6.bin.gz`): in true colour drawn as coverage
    tinted with the line's colour, so their edges are smooth; in 256 colours where they cover half a pixel.
    `node tools/hd/audit.ts` then measures every HD cel and screen as it ships for the original's blocks (`grid.ts`)
-   and lists the jobs to draw again, with the cels registration dropped (exit 1 while there are any). The figures
+   and lists the jobs to draw again, with the cels registration dropped, and in the robot's sheets the cels that
+   stray from the original far more than the rest of their sheet (`STRAY`: a figure the model turned round, which
+   registration's bound, made for every kind of sheet, let through) (exit 1 while there are any). The figures
    are not enough: every job's QA picture is also looked at at full size before it ships.
 5. `node tools/hd/pack.ts`: packs the HD frames into 2048 x 2048 pages of indices and writes `public/data/hd/`
    (`sprites.json`, `atlas<n>.bin.gz`, `screens/<name>.bin.gz`), and the same in true colour, laid out alike

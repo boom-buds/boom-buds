@@ -41,6 +41,8 @@ const SUBJECTS: Record<string, string> = {
   'bomber-head': BOMBER + ' Here only its head is shown, from many angles, as a large animated portrait.',
   bombs: 'The sprites are cartoon bombs: round shiny bombs with a short capped fuse stub (a small red tip, not lit: no spark), in their animation frames (pulsing, a jelly bomb, a trigger bomb, a dud).',
   powerups: 'The sprites are square power-up tiles: each a small framed panel with an icon (bomb, flame, skate, kick glove, punch, jelly, skull disease and more). Keep each icon and its frame exactly; make them crisp.',
+  'powerup-angel': 'The sprite is a square power-up tile: a small framed panel (a bright blue panel in a red frame) with its icon, a black bomb with small white angel wings and a golden halo above it. Keep the icon and its frame exactly; make them crisp, in the style of the other power-up tiles: the bomb a glossy black sphere with a sharp highlight, the wings soft white feathers, the halo a shiny golden ring.',
+  cursor: 'The sprites are the frames of a menu cursor: a small cartoon robot head (a red plastic helmet with a white face plate, its eyes changing from frame to frame: open slits, round eyes, small dots, shut curves) with a short antenna with a red ball, over a green bar. Keep each face, the antenna and the bar exactly; glossy plastic, crisp.',
   extras: 'The sprites are floor features of an arena: arrows painted on tiles, a warp hole, a trampoline, conveyor belt sections.',
   aliens: 'The sprites are small enemy creatures (a ghost, a rover robot, a face) seen in four directions.',
   debris:
@@ -199,6 +201,7 @@ const NOTES: Record<string, string> = {
   'bomber-death-52': 'In this sheet a little red devil melts into a heap of glossy red goo: draw the goo as smooth, shiny, wet red jelly with crisp edges, clear highlights and deep red shadows, never a smudge, blur or rough rock.',
   'bomber-death-53': 'In this sheet a little red devil has melted into a heap of glossy red goo with its pitchfork beside it: draw the goo as smooth, shiny, wet red jelly with crisp edges, clear highlights and deep red shadows, never a smudge, blur or rough rock.',
   'bomber-head-4': 'The robot digs with a shovel and earth flies up: the earth is loose brown crumbs and small clods. Its helmet and body stay clean, smooth, glossy green plastic, at most with a few separate clods of earth on them: never mottled, spotted or camouflage-patterned.',
+  'bomber-death-12': 'The robot\'s head has been blown off: its body stands with its arms up and its chest box ends at its shoulders, with nothing above it: never a head, helmet, face, eyes or face plate, on top of it or on its chest.',
   'bomber-death-7': 'The robot\'s head has just been blown off: above its shoulders there is nothing but flying bits and specks, never a head, helmet or face.',
   'bomber-death-48': 'A red devil toy crumbles into grey ash: draw only the fine grey ash grains, and its red horns, boots and fork where they show among them; no robot, body, helmet or face, and no other colour.',
   'bomber-death-45': 'In the first frame only a glove, a boot and specks lie on the floor, nothing else: add nothing above or around them.',
@@ -234,6 +237,14 @@ const DUSTY =
   ' keep every grain exactly as it is, where it is, its size and colour; never blur, smear or merge grains into blotches or patches, never draw them as square pixels or blocks.' +
   ' What is still whole among them (a head, eyes, a body, a stone) is drawn crisp and solid.';
 
+/**
+ * For the robot, last: without it the takes were faithful 3D renders but soft, with smeared gloves, muddled coils and
+ * a blob on the chest where the 1997 art had them, and in the game they looked upscaled. Without the clause on seams
+ * and rivets, it gave one sheet's helmet panel lines that no other sheet has.
+ */
+const RENDER =
+  ' Re-render the robot the way the hero of a modern high-end 3D animated film is rendered today, the very same toy in the very same pose: every part clean, solid and well defined: the helmet a perfect smooth glossy sphere with no seams, rivets, bolts or panel lines, the antenna a polished rod with a glossy ball, each glove a clean rounded mitten with a distinct thumb, the arms and legs evenly ribbed silver accordion tubes with crisp ridges, the boots rounded glossy shoes, the chest box with crisp panel edges and buttons. Where the 1997 art is muddled or smeared (a blob for a glove, a smudge on the chest, a wobbly outline), draw the clean part it stands for, in that pose and at that place, instead of copying the smudge. Crisp sharp outlines, sharp specular highlights, soft ambient occlusion in the creases and a subtle rim light.';
+
 /** The jobs given the style anchor: without it the model's filter refused them (PROHIBITED_CONTENT). */
 export const ANCHORED = new Set<string>(['bomber-idle-6']);
 
@@ -244,7 +255,7 @@ export const ANCHORED = new Set<string>(['bomber-idle-6']);
  */
 export function promptFor(job: { id: string; subject: string }, anchored = false, blurred = false, context = false): string {
   if (job.subject === 'flames') return FLAMES;
-  return prompt(job, anchored, context) + (blurred ? BLURRED : '') + (blurred && DUST[job.id] ? DUSTY : '');
+  return prompt(job, anchored, context) + (blurred ? BLURRED : '') + (blurred && DUST[job.id] ? DUSTY : '') + (subjectOf(job).startsWith('bomber') ? RENDER : '');
 }
 
 function prompt(job: { id: string; subject: string }, anchored: boolean, context: boolean): string {
