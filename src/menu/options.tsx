@@ -72,6 +72,8 @@ export function Options(): JSX.Element {
     save();
     redraw((x) => x + 1);
   };
+  // HD colours only matter with the HD artwork on, Sharp pixels only without it (the HD picture is drawn smooth)
+  const hdOn = !!st.hd && !mode1997();
   const pct = (v: number) => ({ value: v, label: v ? `${Math.round(v * 100)} %` : 'Off' });
   return (
     <div class="screen">
@@ -103,22 +105,17 @@ export function Options(): JSX.Element {
               void app.applyHd().then((ok) => setHdNote(ok ? '' : 'Could not be loaded: check the connection'));
             })}
           />
-          <Stepper
+          {hdOn && (<Stepper
             label="HD colours"
             hint={
-              mode1997()
-                ? 'Not in 1997 mode'
-                : !st.hd
-                  ? 'With the HD artwork only'
-                  : app.gfx.hdTcFailed
-                    ? 'True colour did not fit in this device’s graphics memory: 256 colours'
-                    : hdColoursTc(st)
-                      ? 'Smooth shading and soft edges; needs a device with 1 GB of memory'
-                      : trueColourFailed() && st.hdColours !== HD_COLOURS_256
-                        ? 'True colour stopped the game last time: 256 colours'
-                        : 'The game’s own 256 colours, finely dithered; light on memory'
+              app.gfx.hdTcFailed
+                ? 'True colour did not fit in this device’s graphics memory: 256 colours'
+                : hdColoursTc(st)
+                  ? 'Smooth shading and soft edges; needs a device with 1 GB of memory'
+                  : trueColourFailed() && st.hdColours !== HD_COLOURS_256
+                    ? 'True colour stopped the game last time: 256 colours'
+                    : 'The game’s own 256 colours, finely dithered; light on memory'
             }
-            disabled={mode1997() || !st.hd}
             value={hdColoursTc(st) && !app.gfx.hdTcFailed ? HD_COLOURS_TRUE : HD_COLOURS_256}
             options={[
               { value: HD_COLOURS_TRUE, label: 'True colour' },
@@ -128,16 +125,15 @@ export function Options(): JSX.Element {
               st.hdColours = v;
               if (v === HD_COLOURS_TRUE) retryTrueColour();
               setHdNote('');
-              if (st.hd) void app.applyHd().then((ok) => setHdNote(ok ? '' : 'Could not be loaded: check the connection'));
+              void app.applyHd().then((ok) => setHdNote(ok ? '' : 'Could not be loaded: check the connection'));
             })}
-          />
-          <Toggle
+          />)}
+          {!hdOn && (<Toggle
             label="Sharp pixels"
-            hint={st.hd && !mode1997() ? 'Without the HD artwork only: it is drawn smooth at any size' : 'Whole-number scaling: a smaller picture, no blending'}
-            disabled={!!st.hd && !mode1997()}
+            hint="Whole-number scaling: a smaller picture, no blending"
             value={!!st.integerScale}
             onChange={(v) => change(() => { st.integerScale = v ? 1 : 0; app.layout(); })}
-          />
+          />)}
           <Toggle
             label="Frame rate and input delay"
             hint="Shows how long a press takes to reach the screen"
