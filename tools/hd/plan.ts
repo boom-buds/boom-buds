@@ -17,6 +17,7 @@ import { softRef, fillGaps, FIRE, FIRE_BLUR, INNER, EDGE } from './soft.ts';
 import { DUST, dustOf } from './dust.ts';
 import { GRADIENTS, deband } from './deband.ts';
 import { fringed, isFringe, unfringe } from './fringe.ts';
+import { flameGuide } from './flames.ts';
 
 const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : undefined;
 const onlyIds = only?.includes(',') ? new Set(only.split(',')) : undefined;
@@ -130,8 +131,8 @@ ensureDir(join(CACHE, 'ref-nn'));
 ensureDir(join(CACHE, 'ref-blur'));
 const blurOf = (j: Job) => (j.subject === 'flames' ? 5 : 1.6);
 // and the reference batch.ts gives by default (cache/ref-soft, soft.ts): the colours blurred over more than an
-// original pixel within the outline, the outline over half of one; the flames as in ref-blur; a job with dust, its
-// dust as grains (dust.ts)
+// original pixel within the outline, the outline over half of one; a job with dust, its dust as grains (dust.ts); for
+// the flames, the guide the model paints the fire from (flames.ts)
 ensureDir(join(CACHE, 'ref-soft'));
 const tmp = join(tmpdir(), `boombuds-hd-${process.pid}-p.png`);
 for (const j of jobs) {
@@ -168,7 +169,7 @@ for (const j of jobs) {
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', tmp, '-vf', `xbr=${SCALE}`, out]);
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', tmp, '-vf', `scale=iw*${SCALE}:ih*${SCALE}:flags=neighbor`, join(CACHE, 'ref-nn', `${j.id}.png`)]);
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', tmp, '-vf', `scale=iw*${SCALE}:ih*${SCALE}:flags=bicubic,gblur=sigma=${blurOf(j)}`, join(CACHE, 'ref-blur', `${j.id}.png`)]);
-  if (j.subject === 'flames') execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', join(CACHE, 'ref-blur', `${j.id}.png`), join(CACHE, 'ref-soft', `${j.id}.png`)]);
+  if (j.subject === 'flames') writeRgbaPng(join(CACHE, 'ref-soft', `${j.id}.png`), j.w * SCALE, j.h * SCALE, flameGuide());
   else {
     const [inner, edge] = FIRE.has(j.id) ? FIRE_BLUR : [INNER, EDGE];
     writeRgbaPng(join(CACHE, 'ref-soft', `${j.id}.png`), j.w * SCALE, j.h * SCALE, softRef(FIRE.has(j.id) ? fillGaps(rgba, j.w, j.h, KEY) : rgba, j.w, j.h, j.kind === 'sheet' ? KEY : undefined, inner, edge, dust));

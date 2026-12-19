@@ -40,10 +40,6 @@ const SUBJECTS: Record<string, string> = {
   'bomber-death': BOMBER + ' Here it plays the knock-out gags of a slapstick cartoon (scorched by fire, popped into flying parts, melted, squashed flat...): keep every effect, flame, smoke and flying part as it is.',
   'bomber-head': BOMBER + ' Here only its head is shown, from many angles, as a large animated portrait.',
   bombs: 'The sprites are cartoon bombs: round shiny bombs with a short capped fuse stub (a small red tip, not lit: no spark), in their animation frames (pulsing, a jelly bomb, a trigger bomb, a dud).',
-  flames:
-    'The sprites are the parts of a cross-shaped cartoon blast in their animation frames: its centre, its arms and their tips. They are drawn in green, which the game recolours: ' +
-    'each is a beam of glowing energy, a white-hot core fading through bright green into a dark green edge, with soft flickering tongues of flame along its sides. ' +
-    'Draw them as smooth glowing fire and plasma with soft gradients and wispy edges, never as blocks or speckles of pixels; keep each part\'s shape, length, width and place.',
   powerups: 'The sprites are square power-up tiles: each a small framed panel with an icon (bomb, flame, skate, kick glove, punch, jelly, skull disease and more). Keep each icon and its frame exactly; make them crisp.',
   extras: 'The sprites are floor features of an arena: arrows painted on tiles, a warp hole, a trampoline, conveyor belt sections.',
   aliens: 'The sprites are small enemy creatures (a ghost, a rover robot, a face) seen in four directions.',
@@ -169,6 +165,20 @@ const BRICK_BURST =
   'Draw it as a stylised cartoon explosion in a modern animated film: the fireball made of distinct round billows of flame, each with a crisp clean edge, white-hot and yellow at the core, deep orange at the rim; ' +
   'every brick piece a crisp solid chunk of stone with sharp corners. Never a soft airbrushed glow, blob, smudge or haze.';
 
+/**
+ * The blast's flames: not a sheet of the 1997 cels but the guide of flames.ts (per state, the blast's centre and one
+ * arm), which the model paints as fire and flames.ts cuts up. Drawn from the 1997 cels, the model kept their thin
+ * plasma beam, which broke off at every cell's edge.
+ */
+const FLAMES =
+  'Use case: game visual effects. This picture is a guide for the five frames of one looping animation, one per row: the blast of a cartoon bomb in a top-down arcade game. ' +
+  'In each row the blast\'s centre is the square on the left, and from it a straight jet of fire shoots to the right along a corridor and ends in a rounded tip. The guide only shows where the fire is and how thick it is: ' +
+  'paint each row as a terrifying, roaring blast of fire as in a modern animated film: a blinding white-hot core, turbulent billowing flames with sharp licking tongues streaming outward along the jet, darker smoky rims, a few glowing embers and sparks; crisp clean shapes, high contrast, intense and dangerous. ' +
+  'Paint it only in shades of green (from near-black dark green through deep green and vivid bright green to pale green, white-hot at the core), never yellow, orange, red or blue: the game recolours the green into each player\'s colour. ' +
+  'Each row is the same blast a split second later (it flickers): the same size and place, different tongues and billows. Fill the guide\'s shape exactly: the same length, thickness and place, the jet as thick as the guide all along it, ' +
+  'the centre a ball of fire filling its square, with fire running out of it to the left, up and down to the square\'s edges. ' +
+  'The background is a perfectly flat pure magenta (#FF00FF) and stays exactly that colour everywhere outside the fire, with clean edges (no glow or haze over it). No text, no grid, no frames.';
+
 /** One more line for a job whose takes got something wrong, saying what the picture really shows. */
 const NOTES: Record<string, string> = {
   'powerups-0': 'The skulls (the disease panels) are plain, smooth, sun-bleached bone: their foreheads have no dot, gem, jewel, eye, hole or spot of any colour (the pale pinkish smudge in the middle of the 1997 skull is only shading), and nothing on them is red.',
@@ -233,6 +243,7 @@ export const ANCHORED = new Set<string>(['bomber-idle-6']);
  * reference is blurred.
  */
 export function promptFor(job: { id: string; subject: string }, anchored = false, blurred = false, context = false): string {
+  if (job.subject === 'flames') return FLAMES;
   return prompt(job, anchored, context) + (blurred ? BLURRED : '') + (blurred && DUST[job.id] ? DUSTY : '');
 }
 

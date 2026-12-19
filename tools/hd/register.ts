@@ -33,7 +33,7 @@ import { takes } from './takes.ts';
 import { gridScore, GRID_MAX, LINES } from './grid.ts';
 import { fringed, isFringe, magenta, unfringe } from './fringe.ts';
 import { RECOLOURED } from './prompts.ts';
-import { flameFrames, flameCel, armShapes } from './flames.ts';
+import { flameFrames, flameCel, paintedFire, hdBox } from './flames.ts';
 
 const argOf = (name: string) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
 const only = argOf('--only');
@@ -41,7 +41,7 @@ const onlyIds = only?.includes(',') ? new Set(only.split(',')) : undefined;
 const wanted = (id: string) => !only || (onlyIds ? onlyIds.has(id) : id.startsWith(only));
 const OUT = argOf('--out') ?? CACHE;
 const m = manifest();
-const FLAMES = flameFrames(m), ARMS = armShapes(m);
+const FLAMES = flameFrames(m);
 const pal = gamePalette();
 const players = playerIndices();
 const GEN = argOf('--gen') ?? join(CACHE, 'gen');
@@ -544,10 +544,8 @@ function sheet(j: Job, take: string | null): void {
     const chosenImg = chosenPath === undefined ? undefined : others().find((o) => o.path === chosenPath)?.img;
     if (chosenPath !== undefined && !chosenImg && chosenPath !== take) throw new Error(`${j.id}: pick.json names take ${chosen} of cel ${c.frame}, which is not there or turned down`);
     const flat = isFlat(j.id, c.frame);
-    // the blast's flames: drawn by flames.ts, one field across all their cels
-    const drawn = j.subject === 'flames' ? FLAMES.get(c.frame) : undefined;
-    const given = flat ? blockFrame(f).rgba : drawn ? flameCel(m, c.frame, drawn, ARMS) : undefined;
-    let r = given ? { best: { iou: 1, dx: 0, dy: 0 }, tol: undefined, core: undefined, diff: 0, filled: 0, grid: 0, rawGrid: 0, cut: 0, kept: true, hd: given, scale: 1 } : fit(chosenImg ?? img), from = flat ? 'flat' : drawn ? 'flames.ts' : chosenImg ? chosenPath : take;
+    const given = flat ? blockFrame(f).rgba : undefined;
+    let r = given ? { best: { iou: 1, dx: 0, dy: 0 }, tol: undefined, core: undefined, diff: 0, filled: 0, grid: 0, rawGrid: 0, cut: 0, kept: true, hd: given, scale: 1 } : fit(chosenImg ?? img), from = flat ? 'flat' : chosenImg ? chosenPath : take;
     for (const other of r.kept ? [] : others()) {
       const r2 = fit(other.img);
       if (r2.kept) { r = r2; from = other.path; break; }
@@ -580,7 +578,6 @@ function sheet(j: Job, take: string | null): void {
     // original's pixel for pixel: their edge would stay green on every bomber)
     // (in a RECOLOURED job, only green pixels: its flames, yellow-white at their core, cover the original's green pixels)
     const player = (o: number): boolean => {
-      if (drawn) return true;
       if (recoloured && !(hd[o * 4 + 1] > hd[o * 4] + 8 && hd[o * 4 + 1] > hd[o * 4 + 2] + 8)) return false;
       if (players.has(under[o])) return true;
       if (!players.has(nearestAny(hd[o * 4], hd[o * 4 + 1], hd[o * 4 + 2]))) return false;
@@ -664,6 +661,45 @@ function field(j: Job, take: string): void {
   console.log(`${j.id}: colour difference ${diff.toFixed(1)} (before the correction), ${measure().toFixed(1)} after; on the pixel grid ${grid.toFixed(2)}${grid > GRID_MAX ? ' (BLOCKS: draw it again)' : ''}`);
 }
 
+/**
+ * The blast's flames (flames.ts): the model's painting of the fire cut up into cels, each its whole cell (hdBox), all
+ * of the player's colour. QA: a blast in each state, arms of 3, 2, 2 and 1 cells, on a checkered floor.
+ */
+function flames(j: Job, take: string): void {
+  const fire = paintedFire(keyOut(resized(take, j.w * S, j.h * S)));
+  const cel = new Map<number, Uint8Array>();
+  for (const c of j.cels) {
+    const p = FLAMES.get(c.frame)!;
+    const { w, h } = hdBox(m, c.frame, FLAMES);
+    const hd = flameCel(p, fire);
+    cel.set(c.frame, hd);
+    writeFileSync(join(CELS_TC, `${c.frame}.bin`), encodeTc(hd, () => true));
+    const idx = new Uint8Array(w * S * h * S);
+    diffuse(hd, w * S, h * S, nearestSprite, (o) => (hd[o * 4 + 3] < 128 ? -1 : 0), pal, idx);
+    writeFileSync(join(CELS, `${c.frame}.bin`), idx);
+  }
+  const ARM: Record<string, number> = { east: 3, west: 2, north: 2, south: 1 };
+  const GX = 9, GY = 7, CX = 4, CY = 3, CW = 40 * S, CH = 36 * S, PW = GX * CW, PH = GY * CH;
+  const qa = new Uint8Array(PW * 5 * PH * 4);
+  const frameOf = (kind: string, dir: string, st: number) => [...FLAMES.entries()].find(([, p]) => p.kind === kind && p.dir === dir && p.state === st)![0];
+  for (let st = 0; st < 5; st++) for (let gy = 0; gy < GY; gy++) for (let gx = 0; gx < GX; gx++) {
+    const ex = gx - CX, ey = gy - CY;
+    const dir = !ex && !ey ? '' : !ey ? (ex > 0 ? 'east' : 'west') : !ex ? (ey > 0 ? 'south' : 'north') : 'x';
+    const k = Math.abs(ex) + Math.abs(ey);
+    const hd = dir === 'x' || (dir && k > ARM[dir]) ? undefined : cel.get(frameOf(dir ? (k === ARM[dir] ? 'tip' : 'mid') : 'center', dir, st));
+    for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) {
+      const o = ((gy * CH + y) * PW * 5 + st * PW + gx * CW + x) * 4;
+      const bg = (gx + gy) % 2 ? [190, 160, 112] : [176, 146, 100], a = hd ? hd[(y * CW + x) * 4 + 3] / 255 : 0;
+      for (let i = 0; i < 3; i++) qa[o + i] = Math.round((hd ? hd[(y * CW + x) * 4 + i] : 0) * a + bg[i] * (1 - a));
+      qa[o + 3] = 255;
+    }
+  }
+  writeRgbaPng(join(QA, `${j.id}.png`), PW * 5, PH, qa);
+  report[j.id] = { cels: j.cels.map((c) => ({ frame: c.frame, iou: 1, from: 'flames.ts', diff: 0, dx: 0, dy: 0, kept: true })), take };
+  mine.add(j.id);
+  console.log(`${j.id}: ${j.cels.length} cels cut from the painted fire`);
+}
+
 for (const j of jobs()) {
   if (!wanted(j.id)) continue;
   const take = takeOf(j);
@@ -672,7 +708,8 @@ for (const j of jobs()) {
     if (j.kind === 'sheet' && takes(GEN, j.id).length) sheet(j, null), saveReport();
     continue;
   }
-  if (j.kind === 'sheet') sheet(j, take);
+  if (j.subject === 'flames') flames(j, take);
+  else if (j.kind === 'sheet') sheet(j, take);
   else field(j, take);
   saveReport();
 }

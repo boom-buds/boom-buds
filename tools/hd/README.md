@@ -52,7 +52,7 @@ generated pictures; it is in the project folder, so it is backed up with it).
    enlarged 3x four ways: with xBR (`cache/ref/`: smooth shapes), as blocks (`cache/ref-nn/`: the original's pixels
    only), blurred over half an original pixel (`cache/ref-blur/`), and the one sent, `cache/ref-soft/` (`soft.ts`):
    the colours blurred within the outline over more than an original pixel (3.5 pixels at 3x), the outline itself
-   only over half of one (1.6), a full-screen picture blurred over 3.5 throughout, the flames as in `ref-blur` (5).
+   only over half of one (1.6), a full-screen picture blurred over 3.5 throughout, the flames `flameGuide()` (below).
    Given the blocks, the model copies them one by one, the bomber's dust, the fields' grain and the pictures'
    starfields included; given xBR's, it keeps their smoothed, posterised look; given `ref-blur`, it traces the
    dithered shading as flat facets (a helmet of polygons) and the grain as a maze of specks; given `ref-soft`, told
@@ -71,11 +71,7 @@ generated pictures; it is in the project folder, so it is backed up with it).
    among sparks): in their neighbours' colours, or the model, whose background is that very magenta, drew them as
    holes and as cracks glowing magenta, however the prompt called them flaws. A few jobs are sent `ref-blur` instead
    (`prompts.ts` `REF_OF`: arenas 0, 1 and 6, whose fireballs and goo the model drew as soft as `ref-soft`'s blur,
-   whatever the prompt said). The blast's flames are not the model's: drawn cel by cel, by it or in 1997, their
-   tongues broke off at every cell's edge and the arms changed width from one cel to the next, so `flames.ts` draws
-   every cel as a window onto one field in the arena's coordinates (a plasma beam along each arm, white-hot core,
-   tongues and streaks flowing outwards, rounded tips, a burst at the centre), repeating with the cells, each arm on
-   the line its 1997 cels leave room for; `register.ts` takes them as they are. Each arena's field is one job,
+   whatever the prompt said). The blast's flames are not cut from the model's cels: drawn cel by cel, by it or in 1997, their tongues broke off at every cell's edge and the arms changed width from one cel to the next. Instead `plan.ts` sends `flameGuide()`, five rows (the five flicker states), each a soft green beam on magenta: a burst, three cells of arm and a tip; the model paints each row as a roaring blast of fire (`prompts.ts` `FLAMES`), and `flames.ts` cuts every cel out of that painting as a window onto one fire in the arena's coordinates: an arm is one period of the painted beam, joined to itself along a least-difference seam so that it repeats with the cells, the tip and the burst are the painting's own, each arm on the line its 1997 cels leave room for. A flame cel fills its whole cell, so `pack.ts` gives it its own box (`sprites.json`: `[page, x, y, w, h, ox, oy]`). `register.ts` takes them as they are. Each arena's field is one job,
    and each full-screen picture (`PICTURES`; the publishers' logos and the pictures the game never shows are left out).
 2. `node tools/hd/generate.ts [--only <prefix>] [--again <job>,<job>...] [--api]`: asks Antigravity (`tools/dev/agy-image.mjs`, Nano
    Banana 3, free but about 50 pictures a week) or, with `--api`, the paid Gemini API (`tools/dev/gemini-image.mjs`, the same

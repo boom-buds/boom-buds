@@ -8,8 +8,10 @@ import { join } from 'node:path';
 import { SCALE as S, CACHE, jobs, manifest, screen } from './lib.ts';
 import { readPng } from '../lib/png.ts';
 import { gridScore, GRID_MAX, LINES } from './grid.ts';
+import { flameFrames, hdBox } from './flames.ts';
 
 const m = manifest();
+const FLAMES = flameFrames(m);
 const report: Record<string, { cels: { frame: number; kept: boolean; from?: string }[] }> = JSON.parse(readFileSync(join(CACHE, 'qa', 'report.json'), 'utf8'));
 const bad: string[] = [];
 for (const j of jobs()) {
@@ -21,7 +23,7 @@ for (const j of jobs()) {
       // (flat bands, taken from the original on purpose: register.ts FLAT)
       if (!existsSync(f) || report[j.id]?.cels.find((r) => r.frame === c.frame)?.from === 'flat') continue;
       const d = readFileSync(f);
-      const [, , , w, h] = m.frames[c.frame];
+      const { w, h } = hdBox(m, c.frame, FLAMES);
       // (the true-colour cel: alpha in 7 bits, the player's flag in the 8th)
       const rgba = new Uint8Array(d.length);
       for (let o = 0; o < d.length / 4; o++) rgba.set([d[o * 4], d[o * 4 + 1], d[o * 4 + 2], Math.round(((d[o * 4 + 3] & 127) * 255) / 127)], o * 4);

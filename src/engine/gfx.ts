@@ -33,12 +33,19 @@ export interface ScreenImage {
  * in the game palette like the original's (256 colours), or in true colour (public/data/hd/tc, laid out alike). Frames
  * without an HD version are drawn as they are.
  */
+/** where an HD frame is: [page, x, y], with its own box [w, h, ox, oy] when it has one (HdManifest.frames) */
+type HdFrame = [number, number, number] | [number, number, number, number, number, number, number];
+
 export interface HdManifest {
   scale: number;
   pageSize: number;
   pages: number;
-  /** original frame number -> [page, x, y] of its HD version (scale times the frame's size) */
-  frames: Record<string, [number, number, number]>;
+  /**
+   * original frame number -> [page, x, y] of its HD version (scale times the frame's size), or [page, x, y, w, h, ox,
+   * oy] for one drawn in a box of its own (a flame fills its whole cell): its size and its top left from the
+   * original frame's, in the game's pixels
+   */
+  frames: Record<string, HdFrame>;
   /** the same for Boom Buds' own frames, by their number in its page (src/engine/sprites.ts mergeBoomBudsPage) */
   own?: Record<string, [number, number, number]>;
   /** screens with an HD version */
@@ -97,7 +104,7 @@ export class Gfx {
   /** Raw .RMP files (10 x 259 bytes). */
   rmp: Uint8Array = new Uint8Array(0);
   /** the HD artwork while it is on (setHd) */
-  private hd: { m: HdManifest; atlas: TextureHandle; frames: ([number, number, number] | undefined)[]; tc: boolean } | null = null;
+  private hd: { m: HdManifest; atlas: TextureHandle; frames: (HdFrame | undefined)[]; tc: boolean } | null = null;
   private hdLoading: Promise<boolean> | null = null;
   /** the HD text while the HD artwork is on (none when its files could not be loaded: the original's then) */
   private hdText: { tex: TextureHandle; glyphs: ([number, number] | undefined)[]; icons: HdTextJson['icons'] } | null = null;
@@ -298,7 +305,7 @@ export class Gfx {
         }
         atlas.scale = m.scale;
         this.hdText = text;
-        const frames: ([number, number, number] | undefined)[] = [];
+        const frames: (HdFrame | undefined)[] = [];
         for (const [k, v] of Object.entries(m.frames)) frames[Number(k)] = v;
         if (this.ownBase >= 0) for (const [k, v] of Object.entries(m.own ?? {})) frames[this.ownBase + Number(k)] = v;
         this.hd = { m, atlas, frames, tc };
@@ -419,7 +426,8 @@ export class Gfx {
     const f = this.sprites.frames[frame];
     if (!f || f[3] === 0) return;
     const h = this.hd?.frames[frame];
-    if (h) this.r.draw(this.hd!.atlas, h[0], h[1], h[2], f[3], f[4], x - f[5], y - f[6], remap, mode);
+    if (h && h.length > 3) this.r.draw(this.hd!.atlas, h[0], h[1], h[2], h[3]!, h[4]!, x - f[5] + h[5]!, y - f[6] + h[6]!, remap, mode);
+    else if (h) this.r.draw(this.hd!.atlas, h[0], h[1], h[2], f[3], f[4], x - f[5], y - f[6], remap, mode);
     else this.r.draw(this.atlas, f[0], f[1], f[2], f[3], f[4], x - f[5], y - f[6], remap, mode);
   }
 
@@ -435,7 +443,8 @@ export class Gfx {
     const f = this.sprites.frames[frame];
     if (!f || f[3] === 0) return;
     const h = this.hd?.frames[frame];
-    if (h) this.r.drawMask(this.hd!.atlas, h[0], h[1], h[2], f[3], f[4], x - f[5], y - f[6], color);
+    if (h && h.length > 3) this.r.drawMask(this.hd!.atlas, h[0], h[1], h[2], h[3]!, h[4]!, x - f[5] + h[5]!, y - f[6] + h[6]!, color);
+    else if (h) this.r.drawMask(this.hd!.atlas, h[0], h[1], h[2], f[3], f[4], x - f[5], y - f[6], color);
     else this.r.drawMask(this.atlas, f[0], f[1], f[2], f[3], f[4], x - f[5], y - f[6], color);
   }
 
