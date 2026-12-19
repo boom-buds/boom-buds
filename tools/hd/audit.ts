@@ -7,14 +7,15 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { SCALE as S, CACHE, jobs, manifest, screen } from './lib.ts';
 import { readPng } from '../lib/png.ts';
-import { gridScore, GRID_MAX } from './grid.ts';
+import { gridScore, GRID_MAX, LINES } from './grid.ts';
 
 const m = manifest();
 const report: Record<string, { cels: { frame: number; kept: boolean; from?: string }[] }> = JSON.parse(readFileSync(join(CACHE, 'qa', 'report.json'), 'utf8'));
 const bad: string[] = [];
 for (const j of jobs()) {
   let worst = 0, over = 0, n = 0;
-  if (j.kind === 'sheet') {
+  // (line drawings, on the grid by design: grid.ts LINES)
+  if (j.kind === 'sheet' && !LINES.has(j.id)) {
     for (const c of j.cels) {
       const f = join(CACHE, 'cels-tc', `${c.frame}.bin`);
       // (flat bands, taken from the original on purpose: register.ts FLAT)

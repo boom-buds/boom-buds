@@ -11,9 +11,11 @@
 //   ... --out <dir>   (the takes and their log there, not in cache/gen: to try a prompt or reference on a few jobs first)
 //   ... --refs ref-blur   (the references from another folder of cache/: by default ref-soft, the original's colours
 //       blurred within a less blurred outline (soft.ts), from which the model draws every edge and detail itself;
-//       ref-blur, all blurred a little, whose dithered shading it traces as facets; ref-nn, its pixels only repeated,
+//       ref-blur, all blurred a little, whose dithered shading it traces as facets (prompts.ts REF_OF: for some jobs the
+//       better one); ref-nn, its pixels only repeated,
 //       it copies block for block, dust and dithering included; ref, smoothly enlarged with xBR, it copies, grain and all)
 //   ... --anchor   (every job with its subject's style anchor, not only those of prompts.ts ANCHORED)
+//   ... --no-context   (without prompts.ts CONTEXT's screenshot of the game)
 //
 // Goes through curl; the house proxy (for Google's location gate), when it runs, only to create the batch.
 // --all: every job again (the Antigravity takes were 1K; the API's 2K takes are sharper and more faithful).
@@ -25,7 +27,7 @@ import { createInterface } from 'node:readline';
 import { join } from 'node:path';
 import net from 'node:net';
 import { CACHE, ensureDir, jobs } from './lib.ts';
-import { promptFor, subjectOf, ANCHORED } from './prompts.ts';
+import { promptFor, subjectOf, ANCHORED, CONTEXT, REF_OF } from './prompts.ts';
 import { takes as takesIn, nextTake } from './takes.ts';
 
 const args = process.argv.slice(2);
@@ -80,14 +82,21 @@ function curl(method: string, url: string, opts: { body?: string; headers?: stri
 
 const PROMPTS_FILE: string[] | Record<string, string[]> | undefined = opt('--prompts') ? JSON.parse(readFileSync(opt('--prompts')!, 'utf8')) : undefined;
 const promptsOf = (id: string): string[] | undefined => (Array.isArray(PROMPTS_FILE) ? PROMPTS_FILE : PROMPTS_FILE?.[id]);
-const REFS = opt('--refs') ?? 'ref-soft';
+/** the folder of a job's reference: --refs's, else prompts.ts REF_OF's, else ref-soft */
+const refsDir = (id: string) => opt('--refs') ?? REF_OF[id] ?? 'ref-soft';
+const contextOf = (j: { id: string }) => (CONTEXT[j.id] && !args.includes('--no-context') ? join(CACHE, 'context', `${CONTEXT[j.id]}.png`) : undefined);
 const refsOf = (j: { id: string; subject: string }) => {
-  // the style anchor only where prompts.ts asks for it (given one, the model took poses and layout from it too)
-  if (args.includes('--no-anchor') || (!ANCHORED.has(j.id) && !args.includes('--anchor'))) return [join(CACHE, REFS, `${j.id}.png`)];
+  // the style anchor only where prompts.ts asks for it (given one, the model took poses and layout from it too); else
+  // a screenshot of the game, where prompts.ts gives one (CONTEXT)
+  if (args.includes('--no-anchor') || (!ANCHORED.has(j.id) && !args.includes('--anchor'))) {
+    const c = contextOf(j);
+    if (c && !existsSync(c)) throw new Error(`${c} is missing: make it with tools/hd/context.mjs`);
+    return [join(CACHE, refsDir(j.id), `${j.id}.png`), ...(c ? [c] : [])];
+  }
   const anchor = join(CACHE, `anchor-${subjectOf(j).startsWith('bomber') ? 'bomber' : subjectOf(j)}.png`);
-  return [join(CACHE, REFS, `${j.id}.png`), ...(existsSync(anchor) ? [anchor] : [])];
+  return [join(CACHE, refsDir(j.id), `${j.id}.png`), ...(existsSync(anchor) ? [anchor] : [])];
 };
-const promptOf = (j: { id: string; subject: string }, refs: string[], k?: number) => (k !== undefined ? promptsOf(j.id)![k] : promptFor(j, refs.length > 1, /^ref-(blur|soft|dust)/.test(REFS)));
+const promptOf = (j: { id: string; subject: string }, refs: string[], k?: number) => (k !== undefined ? promptsOf(j.id)![k] : promptFor(j, refs.length > 1 && !refs[1].includes('context'), /^ref-(blur|soft|dust)/.test(refsDir(j.id)), refs.length > 1 && refs[1].includes('context')));
 // a request's key is its job's id, with #<n> when --prompts sends the job several times
 const keyOf = (id: string, k?: number) => (k === undefined ? id : `${id}#${k}`);
 const parseKey = (key: string) => {

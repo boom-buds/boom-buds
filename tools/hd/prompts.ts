@@ -90,10 +90,50 @@ const PICTURES: Record<string, string> = {
     'in front of a burst of colourful sparks; behind it a second toy robot has been knocked over, a slapstick gag. Every robot keeps exactly its colours.',
 };
 
-/** Tiles of arena n: blocks and bricks of that arena's theme (the theme comes from the reference itself). */
+/** Tiles of an arena: blocks of its theme (the theme comes from the reference itself; what a block does when it is
+ *  blown up, from the job's note in NOTES: "a brick bursting into flames" for all of them, arena 3's burst of light
+ *  came out as squares and arena 6's dissolving egg as a smudge). */
 function tiles(): string {
-  return 'The sprites are the square tiles of one game arena: its indestructible solid blocks, its destructible bricks, and the frames of a brick bursting into flames. Keep the material and colours of each tile exactly, as a crisp high-definition texture.';
+  return 'The sprites are the square tiles of one game arena, seen from above at a slight angle: its indestructible solid blocks, its destructible blocks, ' +
+    'and the frames of a destructible block being blown up by a bomb, in order. Keep the material and colours of each tile exactly, as a crisp high-definition texture.';
 }
+
+/**
+ * The arenas' tiles: their magenta fringe is given in its neighbours' colours (fringe.ts); this line keeps the
+ * model from drawing new magenta, a glow fading into the background, on them.
+ */
+const FRINGE_LINE =
+  ' Nothing on a tile is pink, violet or magenta: that colour is only the background, around the tiles and in a large empty middle where a frame clearly shows one (a burnt-out ring), ' +
+  'the flames and stone ending in a clean edge against it, without a pink or violet glow.';
+
+/**
+ * A second picture for a job, to say what its sprites are for (cache/context/<name>.png, made by context.mjs: the
+ * remastered game in play on that arena): given a sheet alone, the model could not tell what a tile's frames show.
+ */
+export const CONTEXT: Record<string, string> = {
+  'arena0-tiles-0': 'arena0',
+  'arena1-tiles-0': 'arena1',
+  'arena2-tiles-0': 'arena2',
+  'arena3-tiles-0': 'arena3',
+  'arena6-tiles-0': 'arena6',
+  'bomber-death-5': 'arena3',
+  'bomber-death-6': 'arena3',
+  'bomber-death-8': 'arena3',
+};
+/**
+ * Jobs whose reference is ref-blur (blurred a little), not ref-soft: given ref-soft, the model drew their fireballs
+ * and goo as soft as the blur, whatever the prompt said (pilots W and X, December 2026); given the original's pixels
+ * (ref-nn), it copied the blocks. The bomber's pale fire stays on ref-soft: on ref-blur it traced the speckles.
+ */
+export const REF_OF: Record<string, string> = {
+  'arena0-tiles-0': 'ref-blur',
+  'arena1-tiles-0': 'ref-blur',
+  'arena6-tiles-0': 'ref-blur',
+};
+const CONTEXT_LINE =
+  ' The second picture is a screenshot of the finished, remastered game in play, given only so you know what these sprites are and how the game looks: ' +
+  'draw the sprites in that same style, lighting and level of detail, but take nothing else from it. Every shape, frame and position comes from the first picture only, ' +
+  'and the result is a sprite sheet exactly like the first picture, on its magenta background, never a game screen.';
 
 /** A job whose sheet is not what its subject says: only flying bits (the robot is not drawn; the second picture, a
  *  whole robot, made the model draw robots there), only the head (asked as a death, it is refused). */
@@ -108,14 +148,33 @@ const SUBJECT_OF: Record<string, string> = {
 /** The subject a job is asked for as (tools/hd/plan.ts gives each job its subject). */
 export const subjectOf = (job: { id: string; subject: string }): string => SUBJECT_OF[job.id] ?? job.subject;
 
+/** The burning robot's fire (bomber-death-5, 6): asked as translucent, it was a pink haze over a blurred robot. */
+const FIRE =
+  'The pale flames that rise over the robot are stylised cartoon fire as in a modern animated film, in exactly those pale peach, pink and white colours: ' +
+  'layered, distinct, licking tongues of flame, each a clear solid shape with a crisp clean edge and smooth cel-like shading, white-hot at their base and pale peach and pink towards their tips; ' +
+  'never a soft airbrushed glow, haze, fog, mist, cloud or smudge. Where the robot shows among the flames (its helmet, gloves, boots and coils), it is drawn as crisply as anywhere else.';
+
+/** The brick of arenas 0 and 1 blown up: asked only as "bursting into flames", soft fireballs among smudges. */
+const BRICK_BURST =
+  'The destructible block is a wall of bricks. When it is blown up, glowing orange fire shows through its cracks, then it bursts into a fireball with a white-hot core and rolling orange flames, ' +
+  'chunks of brick flying out; the fireball breaks into a ring of separate small fireballs with brick fragments among them, which shrink to a few last embers. ' +
+  'Draw it as a stylised cartoon explosion in a modern animated film: the fireball made of distinct round billows of flame, each with a crisp clean edge, white-hot and yellow at the core, deep orange at the rim; ' +
+  'every brick piece a crisp solid chunk of stone with sharp corners. Never a soft airbrushed glow, blob, smudge or haze.';
+
 /** One more line for a job whose takes got something wrong, saying what the picture really shows. */
 const NOTES: Record<string, string> = {
+  'arena6-tiles-0': 'The destructible block is a blue and green alien egg wrapped in green slime tendrils. When it is blown up, it cracks along its middle, splits open with yellow goo inside, bursts into a cluster of glossy yellow-green slime blobs, which spatter into smaller drops and at last into a thin scatter of tiny dark green droplets that fade away. Draw it as in a modern animated film: the goo as glossy wet slime, every blob a distinct shape with a crisp clean edge, a bright white highlight and a darker rim, and the drops and droplets as small, round, crisp, shiny drops: never a soft airbrushed blur, smudge, haze or noise.',
+  'arena3-tiles-0': 'The destructible block is a sandstone slab carved with an eye glyph. When it is blown up, a spark lights in its middle, dark cracks spread from it, red-hot glowing cracks web across the stone, and it bursts in a blinding yellow and white starburst of light rays that fills the tile; the burst then breaks up into a ring of sharp yellow rays and sparks around a dark hole, and at last into a small, tight cluster of yellow sparks around a dark centre, exactly as small as drawn in the last two frames (not spreading wider), with a few grains of sand drifting away. Draw the rays as clean, sharp, tapered beams of light and the sparks as crisp glowing points: never squares, blocks, dots in a grid or stair-stepped lines.',
+  'arena2-tiles-0': 'The destructible block is a round dark tub, exactly as drawn in its first frames. When it is blown up, a small flame lights inside it and grows into a blaze filling the tub; then the tub is gone and only a ring of fire is left, widening, with the empty background (magenta) in its middle, and it thins into a faint ring of flame. Draw the fire as stylised cartoon fire in a modern animated film: distinct licking tongues of orange, yellow and white flame, each with a crisp clean edge, never a soft airbrushed glow, haze or smudge.',
+  'arena1-tiles-0': BRICK_BURST,
+  'arena0-tiles-0': BRICK_BURST,
+  'bomber-death-8': 'The robot\'s head has just been blown off: a few torn wires stick out of its neck. Its chest is its usual green chest box with its plain front panel, small red light and yellow belt, solid and crisp; the checker of green and grey pixels in the picture is only how the 1997 art showed it shaking apart, not a pattern, picture or figure to draw. The flying bits, shards and specks around it are each crisp with clean edges. Nothing is hazy, ghostly, see-through or blurred.',
   'bomber-idle-2': 'In this sheet its eyes are shut tight: the face plate shows two thin dark horizontal lines, never the open vertical eye slits.',
-  'bomber-death-5': 'In the first frames its face plate has burnt away: where the picture shows the magenta background inside the helmet, it is an empty hole that stays exactly that magenta; draw no face plate, eyes, logo or mark there. The pale flames that then rise over it are crisp cartoon fire in exactly those pale peach, pink and white colours, like a campfire: distinct tongues of flame, each with a clean outline, white-hot at their base and pale peach and pink towards their tips, without holes, not a haze, fog or smudge; the robot under them stays as crisp as everywhere else, seen through the translucent flames.',
+  'bomber-death-5': 'In the first frames its face plate has burnt away: where the picture shows the magenta background inside the helmet, it is an empty hole that stays exactly that magenta; draw no face plate, eyes, logo or mark there. ' + FIRE,
   'effects-0': 'The big HURRY sign is only an outline, a thin pale lemon-yellow line edged with a thin black line on each side, flat, not gold, not a tube: its letters are hollow, and the magenta inside them stays exactly that magenta. The little stars are the same pale lemon yellow and white. The big ring is flat too, a flat dark red band edged with a thin bright yellow line on each side, exactly those colours, not a metal, copper or gold tube.',
-  'arena-1-tiles-0': 'The two patterned tiles are flat, high-contrast black and white patterns exactly as drawn (small white dashes scattered on black; a white tile woven with black strokes), in the same proportion of black to white, crisp and flat: not metal plates, no relief or shading.',
+  'arena-1-tiles-0': 'These are flat line drawings for a level editor, not textures. Each of the three tiles is framed by a thin pure white line along all four of its edges, exactly as drawn. The first tile is plain pure black inside its frame; the second has small white dashes scattered on black; the third is white woven with black strokes, in the same proportion of black to white. Everything is pure black and pure white, crisp and flat: not metal plates, no relief, no shading, no grey.',
   'extras-0': 'The four flat rings (a trampoline seen from above) are thin pale pink-violet lines, exactly that colour, not white or grey. The conveyor belt tiles are flat bands of blue exactly as drawn: the same number of bands, the same widths and shades, no extra stripes.',
-  'bomber-death-6': 'In the first frames pale flames rise over the fallen robot: crisp cartoon fire in exactly those pale peach, pink and white colours, like a campfire: distinct tongues of flame, each with a clean outline, white-hot at their base and pale peach and pink towards their tips, without holes, not a haze, fog or smudge. The flames are translucent: the robot under them is drawn as crisply as everywhere else, its helmet, limbs and coils sharp, seen through the flames.',
+  'bomber-death-6': FIRE + ' The third figure of the second row is bursting apart from the inside: its head and chest have become a spray of crisp, sharp-edged green, white and grey shards and flecks flying upward, while its gloves and boots are still whole. In the last row only such shards and flecks are left, each crisp and sharp-edged, never smudged or blurred.',
   'bomber-death-1': 'Where the robot\'s body is blown away it shows its white inner frame, a toy robot skeleton of polished white plastic: a round white skull with two dark eye sockets, a ribcage of white horizontal ribs, thin white rods for arms and legs, white hands and feet. Every part of it is crisp and sharp, cleanly shaded, with clear edges: never soft, hazy, spotted or mottled.',
   'bomber-death-2': 'Where the robot\'s body is blown away it shows its white inner frame, a toy robot skeleton of polished white plastic: a round white skull with two dark eye sockets, a ribcage of white horizontal ribs, thin white rods for arms and legs, white hands and feet. Every part of it is crisp and sharp, cleanly shaded, with clear edges: never soft, hazy, spotted or mottled.',
   'bomber-death-52': 'In this sheet a little red devil melts into a heap of glossy red goo: draw the goo as smooth, shiny, wet red jelly with crisp edges, clear highlights and deep red shadows, never a smudge, blur or rough rock.',
@@ -160,14 +219,15 @@ const DUSTY =
 export const ANCHORED = new Set<string>(['bomber-idle-6']);
 
 /**
- * The prompt of a job: its subject's text, its note if any, the anchor's line when a second picture is given, and
- * the blurred reference's line when the reference is blurred.
+ * The prompt of a job: its subject's text, its note if any, the anchor's line when a second picture is the style
+ * anchor, the context's when it is a screenshot of the game (CONTEXT), and the blurred reference's line when the
+ * reference is blurred.
  */
-export function promptFor(job: { id: string; subject: string }, anchored = false, blurred = false): string {
-  return prompt(job, anchored) + (blurred ? BLURRED : '') + (blurred && DUST[job.id] ? DUSTY : '');
+export function promptFor(job: { id: string; subject: string }, anchored = false, blurred = false, context = false): string {
+  return prompt(job, anchored, context) + (blurred ? BLURRED : '') + (blurred && DUST[job.id] ? DUSTY : '');
 }
 
-function prompt(job: { id: string; subject: string }, anchored: boolean): string {
+function prompt(job: { id: string; subject: string }, anchored: boolean, context: boolean): string {
   const subject = subjectOf(job);
   if (PICTURES[subject]) return `Use case: identity-preserve. ${PICTURE} ${PICTURES[subject]}${NOTES[job.id] ? ` ${NOTES[job.id]}` : ''}`;
   const what = subject.startsWith('arena') ? tiles() : SUBJECTS[subject];
@@ -175,5 +235,6 @@ function prompt(job: { id: string; subject: string }, anchored: boolean): string
   const note = NOTES[job.id] ? ` ${NOTES[job.id]}` : '';
   if (subject === 'field') return `Use case: identity-preserve. ${what}${note} ${LOOK} No text.`;
   const smooth = subject.startsWith('bomber') || subject === 'bombs' ? SMOOTH : '';
-  return `Use case: identity-preserve. This picture is a sprite sheet. ${what}${note} ${LOOK} ${COMMON}${anchored ? ANCHOR : ''}${smooth}`;
+  const fringe = /^arena\d/.test(subject) ? FRINGE_LINE : '';
+  return `Use case: identity-preserve. This picture is a sprite sheet. ${what}${note} ${LOOK} ${COMMON}${fringe}${anchored ? ANCHOR : context ? CONTEXT_LINE : ''}${smooth}`;
 }

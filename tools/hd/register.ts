@@ -30,7 +30,8 @@ import { keyOut, type Rgba } from '../lib/cutout.ts';
 import { nearestOf, diffuse, bleedEdges, encodeTc } from './colour.ts';
 import { readPng, writeRgbaPng } from '../lib/png.ts';
 import { takes } from './takes.ts';
-import { gridScore, GRID_MAX } from './grid.ts';
+import { gridScore, GRID_MAX, LINES } from './grid.ts';
+import { fringed, isFringe, magenta, unfringe } from './fringe.ts';
 
 const argOf = (name: string) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
 const only = argOf('--only');
@@ -124,10 +125,12 @@ const SPARSE = 0.6, MIN_TOL = 0.7, CORE_REACH = 1;
  *  redrawn chips: 0.74 to 0.76 where the whole cel overlapped 0.1 to 0.2) */
 const MIN_CORE = 0.72;
 
-/** how magenta a colour is (red and blue over green, 0..255) */
-const magenta = (r: number, g: number, b: number) => Math.min(r, b) - g;
 /** a generated pixel this magenta, where the original's is not half as much, is the key left between particles */
 const STRAY = 48;
+/** an arena tile's original pixel tinted by the magenta it was rendered over (fringe.ts): the colours are not pulled
+ *  back towards it, a generated pixel that magenta over it is the key, and where the original fills in, it does so
+ *  in its neighbours' colours */
+const fringe = (v: number) => isFringe(v, pal);
 
 // ---------------------------------------------------------------------------------------------- palette
 
@@ -180,10 +183,12 @@ function scaledAround(im: Rgba, cx: number, cy: number, scale: number, rect: num
   return { w: im.w, h: im.h, rgba: out };
 }
 
-function smoothFrame(f: { w: number; h: number; px: Uint8Array }): Rgba {
+function smoothFrame(f: { w: number; h: number; px: Uint8Array }, skip?: (v: number) => boolean): Rgba {
   const tmp = join(tmpdir(), `boombuds-hd-${process.pid}-f.png`), tmp2 = join(tmpdir(), `boombuds-hd-${process.pid}-g.png`);
   const rgba = new Uint8Array(f.w * f.h * 4);
   for (let i = 0; i < f.px.length; i++) if (f.px[i]) rgba.set([pal[f.px[i] * 3], pal[f.px[i] * 3 + 1], pal[f.px[i] * 3 + 2], 255], i * 4);
+  // the pixels skip() names (an arena tile's magenta fringe) in the colours of their neighbours (fringe.ts)
+  if (skip) unfringe(rgba, f.w, f.h, Uint8Array.from(f.px, (v) => (v && skip(v) ? 1 : 0)), (k) => !!f.px[k]);
   writeRgbaPng(tmp, f.w, f.h, rgba);
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', tmp, '-vf', `xbr=${S}`, '-pix_fmt', 'rgba', tmp2]);
   const out = readPng(readFileSync(tmp2));
@@ -215,15 +220,16 @@ function blockFrame(f: { w: number; h: number; px: Uint8Array }): Rgba {
  * and the original, smoothed over (2 RADIUS + 1) original pixels and enlarged, is taken out (PULL of it), so the
  * model's detail and shading stay but not a drift of hue (a grey slab turned lavender, a white ring turned pink).
  * The original's outline pixels are left out of the difference: they are its anti-aliasing against black (a dark
- * rim the remake rightly has not).
+ * rim the remake rightly has not), and so are those skip() names (an arena tile's magenta fringe).
  */
 const PULL = 0.5, RADIUS = 3;
-function correct(hd: Uint8Array, fw: number, fh: number, f: { w: number; h: number; px: Uint8Array }, p: Uint8Array = pal, all = false): void {
+function correct(hd: Uint8Array, fw: number, fh: number, f: { w: number; h: number; px: Uint8Array }, p: Uint8Array = pal, all = false, skip?: (v: number) => boolean): void {
   const d = new Float32Array(f.w * f.h * 3);
   const ok = new Uint8Array(f.w * f.h);
   for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) {
     const v = f.px[y * f.w + x];
     if (!v && !all) continue;
+    if (v && skip?.(v)) continue;
     if (!all && (x === 0 || y === 0 || x === f.w - 1 || y === f.h - 1 || !f.px[y * f.w + x - 1] || !f.px[y * f.w + x + 1] || !f.px[(y - 1) * f.w + x] || !f.px[(y + 1) * f.w + x])) continue;
     const sum = [0, 0, 0];
     let cnt = 0;
@@ -299,7 +305,8 @@ function sheet(j: Job, take: string | null): void {
     // the original's outline at 3x, in the frame's box
     const om = new Uint8Array(fw * fh);
     for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) om[y * fw + x] = f.px[((y / S) | 0) * f.w + ((x / S) | 0)] ? 1 : 0;
-    const smooth = smoothFrame(f);
+    const arena = fringed(j.subject);
+    const smooth = smoothFrame(f, arena ? fringe : undefined);
     // a take's cel, checked against the original
     const evaluate = (img: Rgba, reach = 16) => {
       // the generated cel's alpha at a shift (dx, dy): sheet pixel of frame pixel (x, y)
@@ -429,7 +436,7 @@ function sheet(j: Job, take: string | null): void {
         let ga = k >= 0 ? img.rgba[k * 4 + 3] : 0;
         const v1 = f.px[((y / S) | 0) * f.w + ((x / S) | 0)];
         if (ga >= 128 && magenta(img.rgba[k * 4], img.rgba[k * 4 + 1], img.rgba[k * 4 + 2]) > STRAY &&
-          (!v1 || magenta(pal[v1 * 3], pal[v1 * 3 + 1], pal[v1 * 3 + 2]) < STRAY / 2)) ga = 0;
+          (!v1 || (arena && fringe(v1)) || magenta(pal[v1 * 3], pal[v1 * 3 + 1], pal[v1 * 3 + 2]) < STRAY / 2)) ga = 0;
         ta[y * fw + x] = ga;
       }
       // its specks (patches of any alpha, 8-connected, of at most SPECK_AREA pixels, not touching the cel's edge): 1
@@ -493,7 +500,7 @@ function sheet(j: Job, take: string | null): void {
         if (k >= 0 && ta[o]) raw.set(img.rgba.subarray(k * 4, k * 4 + 3), o * 4), (raw[o * 4 + 3] = ta[o]);
       }
       const rawGrid = gridScore(noTiny(raw), fw, fh);
-      const kept = (best.iou >= MIN_IOU || (tol ?? 0) >= MIN_TOL || (core ?? 0) >= MIN_CORE) && diff <= MAX_DIFF && filled <= MAX_FILLED && grid <= GRID_MAX;
+      const kept = (best.iou >= MIN_IOU || (tol ?? 0) >= MIN_TOL || (core ?? 0) >= MIN_CORE) && diff <= MAX_DIFF && filled <= MAX_FILLED && (grid <= GRID_MAX || LINES.has(j.id));
       // the take beyond the frame's box (within the sheet's gap around the cel, not a neighbour's), against within it
       let inBox = 0, outBox = 0;
       const gx0 = cx * S - CUT_BAND - 1, gy0 = cy * S - CUT_BAND - 1, gx1 = (cx + cw) * S + CUT_BAND + 1, gy1 = (cy + ch) * S + CUT_BAND + 1;
@@ -540,7 +547,7 @@ function sheet(j: Job, take: string | null): void {
       if (r2.kept) { r = r2; from = other.path; break; }
     }
     const { best, tol, core, diff, filled, grid, rawGrid, cut, kept, hd, scale } = r;
-    if (kept) { if (!flat) bleedEdges(hd, fw, fh), correct(hd, fw, fh, f); }
+    if (kept) { if (!flat) bleedEdges(hd, fw, fh), correct(hd, fw, fh, f, pal, false, arena ? fringe : undefined); }
     // a dropped cel: the original smoothly enlarged, so its animation stays HD throughout (and does not flicker)
     else for (let o = 0; o < fw * fh; o++) {
       if (om[o]) hd.set(smooth.rgba.subarray(o * 4, o * 4 + 3), o * 4), (hd[o * 4 + 3] = 255);
