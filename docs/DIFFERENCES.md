@@ -149,13 +149,15 @@ None of these is in 1997 mode, whose rounds stay the original's to the last rand
   line at random each time it starts; that stays.
 * **HD artwork** (Options > Display, off by default; not in 1997 mode): the game is drawn at three times its size
   (1920 x 1440) with the original's pictures remastered: the bomber in its animations, idles, deaths and heads, bombs,
-  flames, power-ups, extras, the aliens, the effects, every arena's tiles and fields, the clock's digits, and the full-screen pictures:
+  flames, power-ups (the Angel too), extras, the aliens, the effects, every arena's tiles and fields, the clock's digits, the
+  original menus' cursor, and the full-screen pictures:
   the original menus' title and main menu, the backdrops of their screens (and of the campaign and the editor), the
   results, a draw, the bonus wheel and the winners. Each was redrawn by an image model from the original enlarged
   and blurred (so that it draws every edge, material and detail itself instead of copying the pixels; the dust a
   figure crumbles into given as fine round grains, the headings striped in 256 colours as smooth gradients, the
   magenta the arenas' tiles were rendered over taken off their edges; each arena's tiles with a screenshot of the
-  remastered game, so that it knows what they are), as a definitive edition remakes a classic game (redrawn at full resolution, not upscaled, nothing added), then
+  remastered game, so that it knows what they are; the robot as the hero of a modern 3D animated film is rendered, every
+  part clean and well defined), as a definitive edition remakes a classic game (redrawn at full resolution, not upscaled, nothing added), then
   checked against it: its outline must cover the original's, its colours are pulled back to the original's, and it
   must not follow the original's pixel grid (`tools/hd/`). The burning bomber's pale, see-through flames are bright,
   opaque cartoon fire. The blast's flames are painted by the model as one roaring fire along each arm and cut

@@ -577,9 +577,16 @@ function sheet(j: Job, take: string | null): void {
     // player-colour index) with one within an original pixel (the HD outline of the bomber's green parts is not the
     // original's pixel for pixel: their edge would stay green on every bomber)
     // (in a RECOLOURED job, only green pixels: its flames, yellow-white at their core, cover the original's green pixels)
+    // In the robot's and the bombs' sheets, any greenish pixel too (green over red and blue by 6 or more: the grey
+    // coils and rims tinted by the green beside them too), however far from the original's: none of their
+    // 1997 frames has a green that is not the player's, and the model's glossy edges and rim lights reach further out
+    // than an original pixel (they stayed green fringes on every other bomber).
+    const green = (o: number): boolean => { const r = hd[o * 4], g = hd[o * 4 + 1], b = hd[o * 4 + 2], m = Math.max(r, b); return g > m * 1.08 && g - m > 6; };
+    const anyGreen = (j.subject.startsWith('bomber') || j.subject === 'bombs') && f.px.some((v) => players.has(v));
     const player = (o: number): boolean => {
       if (recoloured && !(hd[o * 4 + 1] > hd[o * 4] + 8 && hd[o * 4 + 1] > hd[o * 4 + 2] + 8)) return false;
       if (players.has(under[o])) return true;
+      if (anyGreen && green(o)) return true;
       if (!players.has(nearestAny(hd[o * 4], hd[o * 4 + 1], hd[o * 4 + 2]))) return false;
       const X = ((o % fw) / S) | 0, Y = ((o / fw / S) | 0);
       for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {

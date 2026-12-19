@@ -3,6 +3,8 @@
 import { readFileSync, existsSync, mkdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { join } from 'node:path';
+import { addBoomBudsSprites, paintBoomBudsSprites } from '../../src/engine/sprites.ts';
+import type { SpriteManifest } from '../../src/engine/assets.ts';
 
 /** the HD pictures are this many times the original's size, both ways */
 export const SCALE = 3;
@@ -47,13 +49,20 @@ export interface Manifest {
   seqs: Record<string, [number, number, number][][]>;
 }
 
+/** The original's sprites as the game loads them: with Boom Buds' Angel power-up tile after the last frame
+ *  (src/engine/sprites.ts), which is redrawn in HD like the other power-ups. */
 export function manifest(): Manifest {
-  return JSON.parse(readFileSync('public/data/sprites/sprites.json', 'utf8'));
+  const m = JSON.parse(readFileSync('public/data/sprites/sprites.json', 'utf8'));
+  addBoomBudsSprites(m as SpriteManifest);
+  return m;
 }
 
 let pagesCache: Uint8Array[] | null = null;
 export function atlasPages(m: Manifest): Uint8Array[] {
-  if (!pagesCache) pagesCache = Array.from({ length: m.pages }, (_, i) => new Uint8Array(gunzipSync(readFileSync(`public/data/sprites/atlas${i}.bin.gz`))));
+  if (!pagesCache) {
+    pagesCache = Array.from({ length: m.pages }, (_, i) => new Uint8Array(gunzipSync(readFileSync(`public/data/sprites/atlas${i}.bin.gz`))));
+    paintBoomBudsSprites(m as SpriteManifest, pagesCache);
+  }
   return pagesCache;
 }
 
