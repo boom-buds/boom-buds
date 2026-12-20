@@ -148,7 +148,8 @@ None of these is in 1997 mode, whose rounds stay the original's to the last rand
   (alternate takes, lines the game never used, effects) can be listened to, and the *Extended* set (the default)
   lets the 304 alternate takes of lines the game does use play too. The original keeps only a few takes of each
   line at random each time it starts; that stays.
-* **HD artwork** (Options > Display, off by default; not in 1997 mode): the game is drawn at three times its size
+* **HD artwork** (Options > Display; on by default on a device with 1 GB of memory or more whose browser is not
+  saving data, settings stored before 1.0.36 included; not in 1997 mode): the game is drawn at three times its size
   (1920 x 1440) with the original's pictures remastered: the bomber in its animations, idles, deaths and heads, bombs,
   flames, power-ups (the Angel too), extras, the aliens, the effects, every arena's tiles and fields, the clock's digits, the
   original menus' cursor, and the full-screen pictures:

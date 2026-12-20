@@ -1,6 +1,7 @@
 // Persistent options: the original options.ini fields plus the web version's own.
 
 import { addMissingBuiltins, defaultControlPrefs, type ControlPrefs } from './controls.ts';
+import { roomForHd } from './hdColours.ts';
 
 export interface KeyDefs {
   /** keydef[set][action] = DIK scancode; actions: up, right, down, left, action1, action2 (+4 unused) */
@@ -70,6 +71,9 @@ export interface Settings {
   hd: number;
   /** its colours (src/app/hdColours.ts): 0 as the device suits, 1 true colour, 2 the game's 256 colours */
   hdColours: number;
+  /** 1 once `hd` has been set as the device suits (src/app/hdColours.ts roomForHd): on by default from 1.0.36, for
+   *  settings stored before too; from then on as the player leaves it */
+  hdDefault: number;
   /** the arenas' tracks that may play during rounds (SOUNDLST ids, src/app/music.ts) */
   roundTracks: number[];
   /** 1: rounds play any ticked track at random; 0: each arena its own (a random ticked one when its own is not) */
@@ -159,6 +163,7 @@ export function defaultSettings(): Settings {
     rumble: 1,
     hd: 0,
     hdColours: 0,
+    hdDefault: 0,
     revengeCarts: 0,
     soundTicks: {},
     diagnostics: 0,
@@ -217,6 +222,11 @@ export function loadSettings(): Settings {
     if (!s.botsOriginal) {
       if (s.localBots.length === 1 && s.localBots[0] === 3) s.localBots = [0];
       s.botsOriginal = 1;
+    }
+    // the HD artwork on by default where the device has room for it (before 1.0.36, off by default)
+    if (!s.hdDefault) {
+      if (!s.hd) s.hd = roomForHd() ? 1 : 0;
+      s.hdDefault = 1;
     }
     if (!s.localLooks || !Array.isArray(s.localLooks.players) || !Array.isArray(s.localLooks.bots)) s.localLooks = { players: [], bots: [] };
   } catch {

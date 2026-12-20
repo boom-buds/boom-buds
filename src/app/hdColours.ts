@@ -49,6 +49,16 @@ export function roomForTrueColour(): boolean {
   return mem === undefined || mem >= 1;
 }
 
+/**
+ * The HD artwork comes on by itself (Settings.hdDefault): on a device with 1 GB of memory or more (or that does not
+ * say), unless the browser is asked to save data (it downloads 16 MB at once, 19 MB more as the game goes).
+ */
+export function roomForHd(): boolean {
+  if (typeof navigator === 'undefined') return true;
+  const conn = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  return roomForTrueColour() && !conn?.saveData;
+}
+
 /** True colour stopped the game while loading, the last time it was tried. */
 export function trueColourFailed(): boolean {
   if (!startedHere && get(LOADING)) {
