@@ -38,7 +38,9 @@ GPU has no room for them, the game takes 256 colours.
 (remap tables), the palette fades, the "you" glow, fonts and dialogs. Its index buffer is 3x the game's size, every
 quad 3x as large; an HD texture is read texel for texel, any other one (an original frame without an HD version, a
 font, a dialog) each texel 3 x 3 times. `src/engine/gfx.ts` (`setHd`) loads `public/data/hd/` and draws a frame's HD
-version when there is one, the original's otherwise.
+version when there is one, the original's otherwise. It does not wait for all of it: the game goes on, and each page's
+frames turn HD as soon as that page is on the GPU (the pages download together, each is put on the GPU as it comes),
+with no reload.
 
 ## Making it
 

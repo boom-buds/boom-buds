@@ -109,8 +109,9 @@ export class Gfx {
   lut555: Uint8Array = new Uint8Array(32768);
   /** Raw .RMP files (10 x 259 bytes). */
   rmp: Uint8Array = new Uint8Array(0);
-  /** the HD artwork while it is on (setHd) */
-  private hd: { m: HdManifest; atlas: TextureHandle; frames: (HdFrame | undefined)[]; tc: boolean } | null = null;
+  /** the HD artwork while it is on (setHd); `pages`: those of its pages already on the GPU (a frame on another is drawn as
+   *  the original's until its page comes) */
+  private hd: { m: HdManifest; atlas: TextureHandle; frames: (HdFrame | undefined)[]; tc: boolean; pages: boolean[] } | null = null;
   private hdLoading: Promise<boolean> | null = null;
   /** the HD text while the HD artwork is on (none when its files could not be loaded: the original's then) */
   private hdText: { tex: TextureHandle; glyphs: ([number, number] | undefined)[]; icons: HdTextJson['icons'] } | null = null;
@@ -273,8 +274,8 @@ export class Gfx {
         return true;
       }
     }
-    if (this.hd) return true;
     if (this.hdLoading && this.hdLoadingTc === tc) return this.hdLoading;
+    if (this.hd) return true;
     const gen = ++this.hdGen;
     this.hdLoadingTc = tc;
     this.hdTcFailed = false;
@@ -293,36 +294,52 @@ export class Gfx {
           }),
         );
         files.forEach((p) => p.catch(() => {}));
-        let atlas: TextureHandle | null;
-        if (tc) {
-          atlas = await this.r.createRgbaTexture(m.pageSize, m.pageSize, m.pages, async (i) => webpPicture(await files[i]));
-          if (!atlas) {
-            // no room on the GPU: the HD artwork in 256 colours instead
-            this.hdTcFailed = true;
-            if (gen === this.hdGen) this.hdLoading = null;
-            return gen === this.hdGen ? this.setHd(true, false) : false;
-          }
-        } else atlas = this.r.createIndexedTexture(m.pageSize, m.pageSize, await Promise.all(files.map(async (p) => gunzip(await p))));
-        const text = await this.loadHdText(tc).catch(() => null);
+        // The texture first, empty; then each page as soon as it comes, in the order they come, each frame of it in HD
+        // from then on: the game goes on meanwhile, and does not wait for the last of the 16 MB to show the first.
+        const atlas = tc ? this.r.allocRgbaTexture(m.pageSize, m.pageSize, m.pages) : this.r.allocIndexedTexture(m.pageSize, m.pageSize, m.pages);
+        if (!atlas) return this.noRoomForTc(gen);
         if (gen !== this.hdGen) {
           this.r.deleteTexture(atlas);
-          if (text) this.r.deleteTexture(text.tex);
           return false;
         }
         atlas.scale = m.scale;
-        this.hdText = text;
         const frames: (HdFrame | undefined)[] = [];
         for (const [k, v] of Object.entries(m.frames)) frames[Number(k)] = v;
         if (this.ownBase >= 0) for (const [k, v] of Object.entries(m.own ?? {})) frames[this.ownBase + Number(k)] = v;
-        this.hd = { m, atlas, frames, tc };
+        const hd = { m, atlas, frames, tc, pages: new Array<boolean>(m.pages).fill(false) };
+        this.hd = hd;
         this.r.setHdScale(m.scale, tc);
         this.r.setBasePalette(this.basePalette ?? this.gamePalette, this.fade);
+        const waiting = new Map(files.map((p, i) => [i, p.then(() => i)] as const));
+        while (waiting.size) {
+          const i = await Promise.race(waiting.values());
+          waiting.delete(i);
+          const data = tc ? await webpPicture(await files[i]) : await gunzip(await files[i]);
+          if (gen !== this.hdGen) {
+            if (data instanceof ImageBitmap) data.close();
+            return false;
+          }
+          if (data instanceof Uint8Array && !tc) this.r.updateIndexedLayer(atlas, i, data);
+          else if (!this.r.uploadRgbaLayer(atlas, i, data)) return this.noRoomForTc(gen);
+          hd.pages[i] = true;
+        }
+        const text = await this.loadHdText(tc).catch(() => null);
+        if (gen !== this.hdGen) {
+          if (text) this.r.deleteTexture(text.tex);
+          return false;
+        }
+        this.hdText = text;
         this.status({ ready: true });
         this.onHdChange?.();
         void this.prefetchScreens(m, tc, gen);
         return true;
       } catch {
-        if (gen === this.hdGen) this.status({ on: false, ready: false });
+        if (gen === this.hdGen) {
+          this.dropHd();
+          this.r.setHdScale(1);
+          this.status({ on: false, ready: false });
+          this.onHdChange?.();
+        }
         return false;
       } finally {
         if (gen === this.hdGen) this.hdLoading = null;
@@ -333,6 +350,15 @@ export class Gfx {
   }
 
   private hdLoadingTc = false;
+
+  /** No room on the GPU for the true-colour HD artwork: in 256 colours instead. */
+  private noRoomForTc(gen: number): Promise<boolean> | false {
+    this.hdTcFailed = true;
+    if (gen !== this.hdGen) return false;
+    this.dropHd();
+    this.hdLoading = null;
+    return this.setHd(true, false);
+  }
 
   /** The HD text (public/data/hd/text): in true colour its coverage, drawn blended; in 256 colours where it is at least half. */
   private async loadHdText(tc: boolean): Promise<Gfx['hdText']> {
@@ -434,7 +460,8 @@ export class Gfx {
   drawFrame(frame: number, x: number, y: number, remap = 0, mode: DrawMode = DrawMode.Sprite, variant = -1): void {
     const f = this.sprites.frames[frame];
     if (!f || f[3] === 0) return;
-    const h = (variant >= 0 ? this.hd?.m.variants?.[frame]?.[variant] : undefined) ?? this.hd?.frames[frame];
+    const h0 = (variant >= 0 ? this.hd?.m.variants?.[frame]?.[variant] : undefined) ?? this.hd?.frames[frame];
+    const h = h0 && this.hd!.pages[h0[0]] ? h0 : undefined;
     if (h && h.length > 3) this.r.draw(this.hd!.atlas, h[0], h[1], h[2], h[3]!, h[4]!, x - f[5] + h[5]!, y - f[6] + h[6]!, remap, mode);
     else if (h) this.r.draw(this.hd!.atlas, h[0], h[1], h[2], f[3], f[4], x - f[5], y - f[6], remap, mode);
     else this.r.draw(this.atlas, f[0], f[1], f[2], f[3], f[4], x - f[5], y - f[6], remap, mode);
@@ -451,7 +478,8 @@ export class Gfx {
   drawFrameMask(frame: number, x: number, y: number, color: number): void {
     const f = this.sprites.frames[frame];
     if (!f || f[3] === 0) return;
-    const h = this.hd?.frames[frame];
+    const h0 = this.hd?.frames[frame];
+    const h = h0 && this.hd!.pages[h0[0]] ? h0 : undefined;
     if (h && h.length > 3) this.r.drawMask(this.hd!.atlas, h[0], h[1], h[2], h[3]!, h[4]!, x - f[5] + h[5]!, y - f[6] + h[6]!, color);
     else if (h) this.r.drawMask(this.hd!.atlas, h[0], h[1], h[2], f[3], f[4], x - f[5], y - f[6], color);
     else this.r.drawMask(this.atlas, f[0], f[1], f[2], f[3], f[4], x - f[5], y - f[6], color);

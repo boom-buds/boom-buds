@@ -595,6 +595,19 @@ export class Renderer {
    * no room for it.
    */
   async createRgbaTexture(w: number, h: number, layers: number, fill: (layer: number) => Promise<Uint8Array | ImageBitmap>): Promise<TextureHandle | null> {
+    const handle = this.allocRgbaTexture(w, h, layers);
+    if (!handle) return null;
+    for (let i = 0; i < layers; i++) {
+      if (!this.uploadRgbaLayer(handle, i, await fill(i))) {
+        this.deleteTexture(handle);
+        return null;
+      }
+    }
+    return handle;
+  }
+
+  /** An RGBA texture array of `layers` layers, empty (uploadRgbaLayer fills them); null when the GPU has no room for it. */
+  allocRgbaTexture(w: number, h: number, layers: number): TextureHandle | null {
     const gl = this.gl;
     this.flush();
     while (gl.getError() !== gl.NO_ERROR) { /* earlier errors are not this one's */ }
@@ -602,26 +615,38 @@ export class Renderer {
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
     gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, w, h, layers);
     this.setNearest(gl.TEXTURE_2D_ARRAY);
-    if (gl.getError() === gl.OUT_OF_MEMORY) {
+    const oom = gl.getError() === gl.OUT_OF_MEMORY;
+    if (this.curTex) gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.curTex.tex);
+    if (oom) {
       gl.deleteTexture(tex);
       return null;
     }
-    for (let i = 0; i < layers; i++) {
-      const data = await fill(i);
-      this.flush();
-      gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
-      if (data instanceof Uint8Array) gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, w, h, 1, gl.RGBA, gl.UNSIGNED_BYTE, data);
-      else {
-        gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, w, h, 1, gl.RGBA, gl.UNSIGNED_BYTE, data);
-        data.close();
-      }
-      if (gl.getError() === gl.OUT_OF_MEMORY) {
-        gl.deleteTexture(tex);
-        return null;
-      }
-    }
-    if (this.curTex) gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.curTex.tex);
     return { tex, w, h, layers, tc: true };
+  }
+
+  /** One layer of an RGBA texture array (a w * h * 4 array, or a picture, closed once on the GPU); false: no room. */
+  uploadRgbaLayer(handle: TextureHandle, layer: number, data: Uint8Array | ImageBitmap): boolean {
+    const gl = this.gl;
+    this.flush();
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, handle.tex);
+    if (data instanceof Uint8Array) gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, handle.w, handle.h, 1, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    else gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, handle.w, handle.h, 1, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    if (!(data instanceof Uint8Array)) data.close();
+    const oom = gl.getError() === gl.OUT_OF_MEMORY;
+    if (this.curTex) gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.curTex.tex);
+    return !oom;
+  }
+
+  /** An indexed texture array (R8) of `layers` layers, empty (updateIndexedLayer fills them). */
+  allocIndexedTexture(w: number, h: number, layers: number): TextureHandle {
+    const gl = this.gl;
+    this.flush();
+    const tex = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.R8, w, h, layers);
+    this.setNearest(gl.TEXTURE_2D_ARRAY);
+    if (this.curTex) gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.curTex.tex);
+    return { tex, w, h, layers };
   }
 
   updateIndexedLayer(handle: TextureHandle, layer: number, data: Uint8Array): void {
@@ -629,6 +654,7 @@ export class Renderer {
     this.flush();
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, handle.tex);
     gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, layer, handle.w, handle.h, 1, gl.RED, gl.UNSIGNED_BYTE, data);
+    if (this.curTex) gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.curTex.tex);
   }
 
   deleteTexture(handle: TextureHandle): void {
