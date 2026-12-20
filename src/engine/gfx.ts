@@ -54,6 +54,12 @@ export interface HdManifest {
   tcScreens?: string[];
   /** the files' sizes, in bytes */
   bytes?: { sprites: number; screens: number; tcSprites: number; tcScreens: number };
+  /**
+   * frames drawn otherwise as the game asks (drawFrame's variant): the blast's centre without the arms that do not go
+   * on into the next cell (tools/hd/flames.ts), [frame][arms] (arms: a bit for each of north, east, south, west); an
+   * arm's middle ended as its tip, [frame][0]
+   */
+  variants?: Record<string, (HdFrame | null)[]>;
 }
 
 /** How far the HD artwork has loaded (Options > Display shows it). */
@@ -421,11 +427,14 @@ export class Gfx {
     return this.seqList[seq].length;
   }
 
-  /** Draw a single atlas frame with its hotspot at (x, y). */
-  drawFrame(frame: number, x: number, y: number, remap = 0, mode: DrawMode = DrawMode.Sprite): void {
+  /**
+   * Draw a single atlas frame with its hotspot at (x, y). `variant`: which of the HD artwork's versions of it, if it
+   * has several (HdManifest.variants: the blast's centre by its arms); -1, or without the HD artwork, the frame.
+   */
+  drawFrame(frame: number, x: number, y: number, remap = 0, mode: DrawMode = DrawMode.Sprite, variant = -1): void {
     const f = this.sprites.frames[frame];
     if (!f || f[3] === 0) return;
-    const h = this.hd?.frames[frame];
+    const h = (variant >= 0 ? this.hd?.m.variants?.[frame]?.[variant] : undefined) ?? this.hd?.frames[frame];
     if (h && h.length > 3) this.r.draw(this.hd!.atlas, h[0], h[1], h[2], h[3]!, h[4]!, x - f[5] + h[5]!, y - f[6] + h[6]!, remap, mode);
     else if (h) this.r.draw(this.hd!.atlas, h[0], h[1], h[2], f[3], f[4], x - f[5], y - f[6], remap, mode);
     else this.r.draw(this.atlas, f[0], f[1], f[2], f[3], f[4], x - f[5], y - f[6], remap, mode);

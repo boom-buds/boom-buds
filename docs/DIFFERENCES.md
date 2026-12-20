@@ -160,8 +160,9 @@ None of these is in 1997 mode, whose rounds stay the original's to the last rand
   part clean and well defined), as a definitive edition remakes a classic game (redrawn at full resolution, not upscaled, nothing added), then
   checked against it: its outline must cover the original's, its colours are pulled back to the original's, and it
   must not follow the original's pixel grid (`tools/hd/`). The burning bomber's pale, see-through flames are bright,
-  opaque cartoon fire. The blast's flames are painted by the model as one roaring fire along each arm and cut
-  into cels by a program (`tools/hd/flames.ts`), so that its tongues run on from cell to cell without a seam. The bomber's shadow is a soft ellipse, the conveyor
+  opaque cartoon fire. The blast's flames are drawn by a program with no asset (`tools/hd/flames.ts`): one fire
+  that runs on from cell to cell without a seam, with the original's black charred rim and white-hot core in every
+  player's colour, and a centre drawn for each set of arms, so that nothing stops square at a wall. The bomber's shadow is a soft ellipse, the conveyor
   belts the original's flat bands; every line of the game's letters is drawn in a real typeface (Saira), fitted to
   the original letters, the score lines' icons enlarged to smooth outlines. It is shown in true colour, with
   smooth shading and soft edges, the player colours (one colour transform per player fitted to the original's colour

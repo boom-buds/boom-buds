@@ -33,7 +33,7 @@ import { takes } from './takes.ts';
 import { gridScore, GRID_MAX, LINES } from './grid.ts';
 import { fringed, isFringe, magenta, unfringe } from './fringe.ts';
 import { RECOLOURED } from './prompts.ts';
-import { flameFrames, flameCel, paintedFire, hdBox } from './flames.ts';
+import { flameFrames, flameCel, flamePlayer, hdBox, ARMS } from './flames.ts';
 
 const argOf = (name: string) => (process.argv.includes(name) ? process.argv[process.argv.indexOf(name) + 1] : undefined);
 const only = argOf('--only');
@@ -47,6 +47,9 @@ const players = playerIndices();
 const GEN = argOf('--gen') ?? join(CACHE, 'gen');
 const CELS = ensureDir(join(OUT, 'cels'));
 const CELS_TC = ensureDir(join(OUT, 'cels-tc'));
+/** frames the HD artwork draws in several versions (the blast's centre by its arms: <frame>-<arms>.bin) */
+const CELS_VAR = ensureDir(join(OUT, 'cels-var'));
+const CELS_VAR_TC = ensureDir(join(OUT, 'cels-var-tc'));
 const SCR = ensureDir(join(OUT, 'screens'));
 const SCR_TC = ensureDir(join(OUT, 'screens-tc'));
 const QA = ensureDir(join(OUT, 'qa'));
@@ -118,6 +121,75 @@ function distanceTo(m: Uint8Array, w: number, h: number, max: number): Float32Ar
   }
   for (let i = 0; i < w * h; i++) d[i] /= 3;
   return d;
+}
+/**
+ * The holes of a cel (clear patches not reaching its sides: the burning pit's ring), their edges rounded: the model
+ * drew them in the stair steps of the original's hole. Within a few pixels of one, the alpha is blurred and sharpened
+ * again, so that its outline runs smoothly; a pixel it covers more takes its colour from beside it (bleedEdges).
+ */
+function roundHoles(hd: Uint8Array, w: number, h: number): void {
+  const clear = new Uint8Array(w * h), hole = new Uint8Array(w * h);
+  for (let o = 0; o < w * h; o++) clear[o] = hd[o * 4 + 3] < 128 ? 1 : 0;
+  const seen = new Uint8Array(w * h);
+  for (let s0 = 0; s0 < w * h; s0++) {
+    if (!clear[s0] || seen[s0]) continue;
+    const patch = [s0];
+    seen[s0] = 1;
+    let edge = false;
+    for (let i = 0; i < patch.length; i++) {
+      const q = patch[i], x = q % w, y = (q / w) | 0;
+      if (!x || !y || x === w - 1 || y === h - 1) edge = true;
+      for (const n of [q - 1, q + 1, q - w, q + w]) if (n >= 0 && n < w * h && Math.abs((n % w) - x) <= 1 && clear[n] && !seen[n]) (seen[n] = 1), patch.push(n);
+    }
+    if (!edge) for (const q of patch) hole[q] = 1;
+  }
+  const near = distanceTo(hole, w, h, 8);
+  // the alpha blurred (a box of 7, three times over: about a Gaussian of 3.5 pixels)
+  let a = new Float32Array(w * h), b = new Float32Array(w * h);
+  for (let o = 0; o < w * h; o++) a[o] = hd[o * 4 + 3] / 255;
+  const R = 3;
+  for (let pass = 0; pass < 3; pass++) {
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let t = 0, n = 0; for (let k = -R; k <= R; k++) { const X = x + k; if (X >= 0 && X < w) (t += a[y * w + X]), n++; } b[y * w + x] = t / n; }
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { let t = 0, n = 0; for (let k = -R; k <= R; k++) { const Y = y + k; if (Y >= 0 && Y < h) (t += b[Y * w + x]), n++; } a[y * w + x] = t / n; }
+  }
+  const old = hd.slice();
+  for (let o = 0; o < w * h; o++) {
+    if (near[o] > 6) continue;
+    const v = Math.max(0, Math.min(1, (a[o] - 0.5) * 2.5 + 0.5)), k = Math.min(1, (6 - near[o]) / 3);
+    const na = Math.round((old[o * 4 + 3] / 255) * (1 - k) * 255 + v * k * 255);
+    if (na > old[o * 4 + 3] && old[o * 4 + 3] < 250) {
+      // covered more: the colour of the nearest solid pixel (within 6), or else left as it was
+      const x = o % w, y = (o / w) | 0;
+      let best = -1, bd = 99;
+      for (let v2 = -6; v2 <= 6; v2++) for (let u = -6; u <= 6; u++) {
+        const X = x + u, Y = y + v2, d = u * u + v2 * v2;
+        if (X < 0 || Y < 0 || X >= w || Y >= h || d >= bd || old[(Y * w + X) * 4 + 3] < 250) continue;
+        (best = Y * w + X), (bd = d);
+      }
+      if (best < 0) continue;
+      hd.set(old.subarray(best * 4, best * 4 + 3), o * 4);
+    }
+    hd[o * 4 + 3] = na;
+  }
+}
+/** A frame's outline at S times its size (fw by fh), rounded: its mask softened ([1 2 1]) and smoothly enlarged, set
+ *  where at least half covered, so that its stair steps become curves and slants. */
+function roundOutline(f: { w: number; h: number; px: Uint8Array }, fw: number, fh: number): Uint8Array {
+  const on = (x: number, y: number) => (x >= 0 && y >= 0 && x < f.w && y < f.h && f.px[y * f.w + x] ? 1 : 0);
+  const soft = new Float32Array(f.w * f.h);
+  for (let y = 0; y < f.h; y++) for (let x = 0; x < f.w; x++) {
+    let s = 0;
+    for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) s += on(x + a, y + b) * (2 - Math.abs(a)) * (2 - Math.abs(b));
+    soft[y * f.w + x] = s / 16;
+  }
+  const at = (x: number, y: number) => soft[Math.min(f.h - 1, Math.max(0, y)) * f.w + Math.min(f.w - 1, Math.max(0, x))];
+  const m = new Uint8Array(fw * fh);
+  for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
+    const u = (x + 0.5) / S - 0.5, v = (y + 0.5) / S - 0.5, x0 = Math.floor(u), y0 = Math.floor(v), a = u - x0, b = v - y0;
+    const s = (at(x0, y0) * (1 - a) + at(x0 + 1, y0) * a) * (1 - b) + (at(x0, y0 + 1) * (1 - a) + at(x0 + 1, y0 + 1) * a) * b;
+    m[y * fw + x] = s >= 0.5 ? 1 : 0;
+  }
+  return m;
 }
 /** a cel of specks (dust, sparks, flying bits: most of its pixels on an edge), which no redrawing puts back pixel for
  *  pixel, is kept when its specks and the original's lie within one original pixel of each other, both ways, this well */
@@ -310,6 +382,8 @@ function sheet(j: Job, take: string | null): void {
     for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) om[y * fw + x] = f.px[((y / S) | 0) * f.w + ((x / S) | 0)] ? 1 : 0;
     const arena = fringed(j.subject);
     const smooth = smoothFrame(f, arena ? fringe : undefined);
+    // (an arena's tiles: the outline rounded, which the generated picture is measured from)
+    const round = arena ? roundOutline(f, fw, fh) : undefined;
     // a take's cel, checked against the original
     const evaluate = (img: Rgba, reach = 16) => {
       // the generated cel's alpha at a shift (dx, dy): sheet pixel of frame pixel (x, y)
@@ -418,7 +492,9 @@ function sheet(j: Job, take: string | null): void {
       // where the model left a hole well inside the original's shape (a speck it lost: an original pixel with every
       // pixel within DEEP of it there too), the original smoothly enlarged fills in. Not nearer the outline: where a
       // take drawn a little smaller lies inside it, a fill there showed the original's stair steps around the remake.
-      const dist = distanceTo(om, fw, fh, REACH + FADE);
+      // In an arena's tiles, measured from the outline smoothly enlarged: their holes (the burning pit's ring) were
+      // cut in the original's stair steps.
+      const dist = distanceTo(round ?? om, fw, fh, REACH + FADE);
       const inner = new Uint8Array(fw * fh);
       for (let y = 0; y < fh; y++) for (let x = 0; x < fw; x++) {
         const X = (x / S) | 0, Y = (y / S) | 0;
@@ -552,7 +628,7 @@ function sheet(j: Job, take: string | null): void {
     }
     const { best, tol, core, diff, filled, grid, rawGrid, cut, kept, hd, scale } = r;
     const recoloured = RECOLOURED.has(j.id);
-    if (kept) { if (!given) { bleedEdges(hd, fw, fh); if (!recoloured) correct(hd, fw, fh, f, pal, false, arena ? fringe : undefined); } }
+    if (kept) { if (!given) { if (arena) roundHoles(hd, fw, fh); bleedEdges(hd, fw, fh); if (!recoloured) correct(hd, fw, fh, f, pal, false, arena ? fringe : undefined); } }
     // a dropped cel: the original smoothly enlarged, so its animation stays HD throughout (and does not flicker)
     else for (let o = 0; o < fw * fh; o++) {
       if (om[o]) hd.set(smooth.rgba.subarray(o * 4, o * 4 + 3), o * 4), (hd[o * 4 + 3] = 255);
@@ -669,21 +745,29 @@ function field(j: Job, take: string): void {
 }
 
 /**
- * The blast's flames (flames.ts): the model's painting of the fire cut up into cels, each its whole cell (hdBox), all
- * of the player's colour. QA: a blast in each state, arms of 3, 2, 2 and 1 cells, on a checkered floor.
+ * The blast's flames, drawn by flames.ts (no take): each cel its whole cell (hdBox), its greens of the player's colour,
+ * its soot black and its core white. QA: a blast in each state, arms of 3, 2, 2 and 1 cells, on a checkered floor.
  */
-function flames(j: Job, take: string): void {
-  const fire = paintedFire(keyOut(resized(take, j.w * S, j.h * S)));
+function flames(j: Job): void {
   const cel = new Map<number, Uint8Array>();
+  /** a cel in true colour and in indices: its greens of the player's colour */
+  const write = (hd: Uint8Array, w: number, h: number, tcPath: string, idxPath: string) => {
+    const player = (o: number) => flamePlayer(hd[o * 4], hd[o * 4 + 1], hd[o * 4 + 2]);
+    writeFileSync(tcPath, encodeTc(hd, player));
+    const idx = new Uint8Array(w * S * h * S);
+    diffuse(hd, w * S, h * S, nearestSprite, (o) => (hd[o * 4 + 3] < 128 ? -1 : player(o) ? 0 : 1), pal, idx);
+    writeFileSync(idxPath, idx);
+  };
   for (const c of j.cels) {
     const p = FLAMES.get(c.frame)!;
     const { w, h } = hdBox(m, c.frame, FLAMES);
-    const hd = flameCel(p, fire);
+    const hd = flameCel(p);
     cel.set(c.frame, hd);
-    writeFileSync(join(CELS_TC, `${c.frame}.bin`), encodeTc(hd, () => true));
-    const idx = new Uint8Array(w * S * h * S);
-    diffuse(hd, w * S, h * S, nearestSprite, (o) => (hd[o * 4 + 3] < 128 ? -1 : 0), pal, idx);
-    writeFileSync(join(CELS, `${c.frame}.bin`), idx);
+    write(hd, w, h, join(CELS_TC, `${c.frame}.bin`), join(CELS, `${c.frame}.bin`));
+    // the centre without some of its arms (all four: the frame itself)
+    // an arm's middle where nothing burns beyond it (a power-up burnt there, another blast's edge): ended as the tip ends
+    if (p.kind === 'mid') write(flameCel({ ...p, kind: 'tip' }), w, h, join(CELS_VAR_TC, `${c.frame}-0.bin`), join(CELS_VAR, `${c.frame}-0.bin`));
+    if (p.kind === 'center') for (let arms = 0; arms < ARMS; arms++) write(flameCel(p, arms), w, h, join(CELS_VAR_TC, `${c.frame}-${arms}.bin`), join(CELS_VAR, `${c.frame}-${arms}.bin`));
   }
   const ARM: Record<string, number> = { east: 3, west: 2, north: 2, south: 1 };
   const GX = 9, GY = 7, CX = 4, CY = 3, CW = 40 * S, CH = 36 * S, PW = GX * CW, PH = GY * CH;
@@ -702,21 +786,26 @@ function flames(j: Job, take: string): void {
     }
   }
   writeRgbaPng(join(QA, `${j.id}.png`), PW * 5, PH, qa);
-  report[j.id] = { cels: j.cels.map((c) => ({ frame: c.frame, iou: 1, from: 'flames.ts', diff: 0, dx: 0, dy: 0, kept: true })), take };
+  report[j.id] = { cels: j.cels.map((c) => ({ frame: c.frame, iou: 1, from: 'flames.ts', diff: 0, dx: 0, dy: 0, kept: true })), take: 'flames.ts' };
   mine.add(j.id);
-  console.log(`${j.id}: ${j.cels.length} cels cut from the painted fire`);
+  console.log(`${j.id}: ${j.cels.length} cels drawn by flames.ts`);
 }
 
 for (const j of jobs()) {
   if (!wanted(j.id)) continue;
+  // the flames are drawn here, not by the model
+  if (j.subject === 'flames') {
+    flames(j);
+    saveReport();
+    continue;
+  }
   const take = takeOf(j);
   if (!take) {
     // every take turned down: each cel is dropped, the original smoothly enlarged (so its animation stays HD)
     if (j.kind === 'sheet' && takes(GEN, j.id).length) sheet(j, null), saveReport();
     continue;
   }
-  if (j.subject === 'flames') flames(j, take);
-  else if (j.kind === 'sheet') sheet(j, take);
+  if (j.kind === 'sheet') sheet(j, take);
   else field(j, take);
   saveReport();
 }

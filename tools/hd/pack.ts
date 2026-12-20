@@ -27,7 +27,7 @@ const webp = (png: string, out: string, q: number) => execFileSync('ffmpeg', ['-
 const m = manifest();
 const own = JSON.parse(readFileSync('public/data/sprites/boombuds.json', 'utf8')) as { frames: number[][] };
 
-interface Item { key: string; w: number; h: number; px: Uint8Array; tc: Uint8Array; box?: number[] }
+interface Item { key: string; w: number; h: number; px: Uint8Array; tc: Uint8Array; box?: number[]; variant?: [number, number] }
 const FLAMES = flameFrames(m);
 const items: Item[] = [];
 const dir = (d: string) => (existsSync(join(CACHE, d)) ? readdirSync(join(CACHE, d)).filter((f) => f.endsWith('.bin')) : []);
@@ -50,6 +50,13 @@ for (const f of dir('cels')) {
   const box = b.w !== w || b.h !== h || b.ox || b.oy ? [b.w, b.h, b.ox, b.oy] : undefined;
   items.push({ key: String(id), w: b.w * S, h: b.h * S, px: readFileSync(join(CACHE, 'cels', f)), tc: readFileSync(join(CACHE, 'cels-tc', f)), box });
 }
+// the versions of a frame the game may ask for instead (the blast's centre by its arms: flames.ts), with the frame
+for (const f of dir('cels-var')) {
+  const [id, v] = f.slice(0, -4).split('-').map(Number);
+  if (!whole.has(id)) continue;
+  const b = hdBox(m, id, FLAMES);
+  items.push({ key: `v${id}-${v}`, w: b.w * S, h: b.h * S, px: readFileSync(join(CACHE, 'cels-var', f)), tc: readFileSync(join(CACHE, 'cels-var-tc', f)), box: [b.w, b.h, b.ox, b.oy], variant: [id, v] });
+}
 for (const f of dir('cels-own')) {
   const k = Number(f.slice(0, -4));
   const fr = own.frames[k];
@@ -58,18 +65,54 @@ for (const f of dir('cels-own')) {
 }
 for (const it of items) if (it.px.length !== it.w * it.h || it.tc.length !== it.w * it.h * 4) throw new Error(`${it.key}: ${it.px.length} and ${it.tc.length} bytes for ${it.w}x${it.h}`);
 
-const { placements, pages } = packRects(items.map((it, id) => ({ id, w: it.w, h: it.h })), PAGE, PAGE, 1);
+// Every frame at even coordinates, with sizes rounded up to even and a gap of 2: lossy WebP keeps one colour (chroma)
+// for every 2x2 pixels, and one shared between a frame's edge and the gap or the next frame showed as a line where two
+// flame cels meet.
+const even = (n: number) => n + (n & 1);
+const { placements, pages } = packRects(items.map((it, id) => ({ id, w: even(it.w), h: even(it.h) })), PAGE, PAGE, 2);
+if (placements.some((p) => (p.x | p.y) & 1)) throw new Error('a frame was placed at odd coordinates');
 const data = Array.from({ length: pages }, () => new Uint8Array(PAGE * PAGE));
 const tc = Array.from({ length: pages }, () => new Uint8Array(PAGE * PAGE * 4));
 const frames: Record<string, number[]> = {};
 const ownFrames: Record<string, [number, number, number]> = {};
+const variants: Record<string, (number[] | null)[]> = {};
 for (const p of placements) {
   const it = items[p.id];
   const page = p.page;
   for (let y = 0; y < it.h; y++) data[page].set(it.px.subarray(y * it.w, (y + 1) * it.w), (p.y + y) * PAGE + p.x);
   for (let y = 0; y < it.h; y++) tc[page].set(it.tc.subarray(y * it.w * 4, (y + 1) * it.w * 4), ((p.y + y) * PAGE + p.x) * 4);
   if (it.key.startsWith('own')) ownFrames[it.key.slice(3)] = [page, p.x, p.y];
-  else frames[it.key] = [page, p.x, p.y, ...(it.box ?? [])];
+  else if (it.variant) {
+    const [id, v] = it.variant;
+    const list = (variants[id] ??= []);
+    while (list.length <= v) list.push(null);
+    list[v] = [page, p.x, p.y, ...it.box!];
+  } else frames[it.key] = [page, p.x, p.y, ...(it.box ?? [])];
+}
+
+/**
+ * The colour of a clear pixel (its coverage, alpha's low 7 bits, 0) next to a frame's pixels: theirs, two pixels out, so
+ * that the WebP's shared colours at a frame's outline are its own, not black's.
+ */
+function fillClear(d: Uint8Array, W: number, H: number): void {
+  const set = new Uint8Array(W * H);
+  for (let o = 0; o < W * H; o++) if (d[o * 4 + 3] & 127) set[o] = 1;
+  for (let pass = 1; pass <= 2; pass++) {
+    const add: number[] = [];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const o = y * W + x;
+      if (set[o]) continue;
+      let n = 0, r = 0, g = 0, b = 0;
+      for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) {
+        const X = x + u, Y = y + v;
+        if (X < 0 || Y < 0 || X >= W || Y >= H || !set[Y * W + X] || set[Y * W + X] > pass) continue;
+        const q = (Y * W + X) * 4;
+        r += d[q]; g += d[q + 1]; b += d[q + 2]; n++;
+      }
+      if (n) add.push(o, Math.round(r / n), Math.round(g / n), Math.round(b / n));
+    }
+    for (let k = 0; k < add.length; k += 4) d.set(add.slice(k + 1, k + 4), add[k] * 4), (set[add[k]] = pass + 1);
+  }
 }
 
 // the last pack's files go (one by one: Dropbox may hold the folders)
@@ -78,6 +121,7 @@ ensureDir(join(OUT, 'tc', 'screens'));
 for (const d of [OUT, join(OUT, 'screens'), join(OUT, 'tc'), join(OUT, 'tc', 'screens')]) for (const f of readdirSync(d)) if (/\.(gz|json|webp)$/.test(f)) rmSync(join(d, f));
 data.forEach((d, i) => writeFileSync(join(OUT, `atlas${i}.bin.gz`), gzipSync(d, { level: 9 })));
 tc.forEach((d, i) => {
+  fillClear(d, PAGE, PAGE);
   const png = join(tmpdir(), `boombuds-hd-${process.pid}-${i}.png`);
   writeRgbaPng(png, PAGE, PAGE, d);
   webp(png, join(OUT, 'tc', `atlas${i}.webp`), WEBP_QUALITY_SPRITES);
@@ -103,5 +147,5 @@ const bytes = {
   tcSprites: size(join(OUT, 'tc'), /^atlas\d+\.webp$/),
   tcScreens: size(join(OUT, 'tc', 'screens'), /\.webp$/),
 };
-writeFileSync(join(OUT, 'sprites.json'), JSON.stringify({ scale: S, pageSize: PAGE, pages, frames, own: ownFrames, screens, tcScreens, bytes }));
+writeFileSync(join(OUT, 'sprites.json'), JSON.stringify({ scale: S, pageSize: PAGE, pages, frames, own: ownFrames, variants, screens, tcScreens, bytes }));
 console.log(`${partial} animations left original (not every frame HD); ${Object.keys(frames).length} original frames and ${Object.keys(ownFrames).length} of Boom Buds' own on ${pages} pages, ${screens.length} screens: ${OUT}`);

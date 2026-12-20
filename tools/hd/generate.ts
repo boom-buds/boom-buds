@@ -51,6 +51,8 @@ const rank = (s: string) => {
   return i < 0 ? ORDER.length : i;
 };
 const all = jobs()
+  // (the flames are drawn by flames.ts)
+  .filter((j) => j.subject !== 'flames')
   .filter((j) => (!only || j.id.startsWith(only)) && (again.has(j.id) || !takes(j.id).length))
   .sort((a, b) => rank(a.subject) - rank(b.subject));
 console.log(`${all.length} jobs to do, with ${api ? 'the Gemini API' : 'Antigravity'}`);

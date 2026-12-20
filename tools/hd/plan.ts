@@ -17,7 +17,6 @@ import { softRef, fillGaps, FIRE, FIRE_BLUR, INNER, EDGE } from './soft.ts';
 import { DUST, dustOf } from './dust.ts';
 import { GRADIENTS, deband } from './deband.ts';
 import { fringed, isFringe, unfringe } from './fringe.ts';
-import { flameGuide } from './flames.ts';
 
 const only = process.argv.includes('--only') ? process.argv[process.argv.indexOf('--only') + 1] : undefined;
 const onlyIds = only?.includes(',') ? new Set(only.split(',')) : undefined;
@@ -131,12 +130,11 @@ ensureDir(join(CACHE, 'ref'));
 // the same, its pixels only repeated (cache/ref-nn): the original as it is, for batch.ts --refs ref-nn
 ensureDir(join(CACHE, 'ref-nn'));
 // blurred over half an original pixel (cache/ref-blur, batch.ts --refs ref-blur): the model traces the original's
-// dithered shading as facets, its grain as a maze; the flames, whose edges are all specks, over nearly two
+// dithered shading as facets, its grain as a maze
 ensureDir(join(CACHE, 'ref-blur'));
-const blurOf = (j: Job) => (j.subject === 'flames' ? 5 : 1.6);
+const BLUR = 1.6;
 // and the reference batch.ts gives by default (cache/ref-soft, soft.ts): the colours blurred over more than an
-// original pixel within the outline, the outline over half of one; a job with dust, its dust as grains (dust.ts); for
-// the flames, the guide the model paints the fire from (flames.ts)
+// original pixel within the outline, the outline over half of one; a job with dust, its dust as grains (dust.ts)
 ensureDir(join(CACHE, 'ref-soft'));
 const tmp = join(tmpdir(), `boombuds-hd-${process.pid}-p.png`);
 for (const j of jobs) {
@@ -172,9 +170,8 @@ for (const j of jobs) {
   writeRgbaPng(tmp, j.w, j.h, rgba);
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', tmp, '-vf', `xbr=${SCALE}`, out]);
   execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', tmp, '-vf', `scale=iw*${SCALE}:ih*${SCALE}:flags=neighbor`, join(CACHE, 'ref-nn', `${j.id}.png`)]);
-  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', tmp, '-vf', `scale=iw*${SCALE}:ih*${SCALE}:flags=bicubic,gblur=sigma=${blurOf(j)}`, join(CACHE, 'ref-blur', `${j.id}.png`)]);
-  if (j.subject === 'flames') writeRgbaPng(join(CACHE, 'ref-soft', `${j.id}.png`), j.w * SCALE, j.h * SCALE, flameGuide());
-  else {
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', tmp, '-vf', `scale=iw*${SCALE}:ih*${SCALE}:flags=bicubic,gblur=sigma=${BLUR}`, join(CACHE, 'ref-blur', `${j.id}.png`)]);
+  {
     const [inner, edge] = FIRE.has(j.id) ? FIRE_BLUR : [INNER, EDGE];
     writeRgbaPng(join(CACHE, 'ref-soft', `${j.id}.png`), j.w * SCALE, j.h * SCALE, softRef(FIRE.has(j.id) ? fillGaps(rgba, j.w, j.h, KEY) : rgba, j.w, j.h, j.kind === 'sheet' ? KEY : undefined, inner, edge, dust));
   }

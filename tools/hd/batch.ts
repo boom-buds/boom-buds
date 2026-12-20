@@ -112,6 +112,8 @@ if (!name) {
   const skip = new Set((opt('--skip') ?? '').split(',').filter(Boolean));
   const max = Number(opt('--max') ?? Infinity);
   const todo = jobs()
+    // (the flames are drawn by flames.ts)
+    .filter((j) => j.subject !== 'flames')
     .filter((j) => (!only || only.split(',').some((o) => j.id === o || (!only.includes(',') && j.id.startsWith(o)))) && !skip.has(j.id) && (all || again.has(j.id) || !takes(j.id).length))
     .slice(0, max);
   if (!todo.length) throw new Error('nothing to do');

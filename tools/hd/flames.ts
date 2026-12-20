@@ -1,25 +1,27 @@
-// HD pipeline: the blast's flames (flames-0). A blast is a row of separate cels (its centre, the middle of each arm,
-// the arms' tips) side by side, and drawn one by one, from the 1997 art or by the model, their tongues broke off at
-// every cell's edge and the arms changed width from one cel to the next. So the model paints the fire once, from a
-// guide (flameGuide: per state of the animation, a row with the blast's centre and its east arm, three middles and a
-// tip, the arm nearly as thick as the cell), and this cuts it up so that every cel meets its neighbours:
-//   - the arm's middle is one period of the painted jet (a cell long), its two ends joined along the path where the
-//     painting and its own continuation differ least (image quilting), so middle follows middle, and the last middle
-//     the tip, without a seam;
-//   - the tip is the painted jet's end, as it follows that period;
-//   - the centre is the painted fireball, scaled to fit its cell, over the four arms' jets, each in step with the
-//     arm's first cel at the cell's edge.
-// Every arm takes another row (state) of the painting at a time, so that the four do not flicker alike. The vertical
-// arms are the jet turned, its period scaled to the cell's height. Every cel is its whole cell (40 x 36 pixels of
-// the original), bigger than the 1997 frame, whose arms were thinner (sprites.json carries the box: hdBox). Painted in
-// green, which the game turns into the player's colour.
+// HD pipeline: the blast's flames (flames-0), drawn by this program, not by the model. A blast is a row of separate
+// cels (its centre, the middle of each arm, the arms' tips) side by side; drawn one by one, from the 1997 art or by the
+// model, their tongues broke off at every cell's edge and the arms changed width from one cel to the next, and a fire
+// the model painted came out a smooth tube, the white player's all white and grey (steam, not fire). So the fire is a
+// field of turbulence, as the 1997 cels are drawn: hottest on the arm's axis, cooling across it through the player's
+// colour in flat bands (a smooth ramp made a cloud), its tongues long along the jet and thin across, its width swelling
+// and narrowing, to a black, charred rim with ragged flicks and specks of soot, a crackling white-hot line along the axis and a
+// white star at the centre. Every cel is a window onto it in the arena's coordinates:
+//   - along an arm the field repeats once a cell (every middle cel of an arm is one frame), so middle follows middle
+//     and the tip follows the last middle without a seam;
+//   - the centre is the four arms' starts with a fireball over them; drawn too without each set of its arms, and an
+//     arm's middle as its tip, for where the fire does not go on (register.ts: cels-var);
+//   - the five states of the animation are five moments of the fire: it streams outward, a fifth of a cell each, and
+//     churns, the fifth state leading back to the first; each arm another state at a time, so that the four do not
+//     flicker alike.
+// The colours are the 1997 cels' own: the body in the bomber's greens (which the game turns into the player's colour),
+// the core white and the rim black (which stay white and black for every player, as in 1997). Every cel is its whole
+// cell (40 x 36 pixels of the original), bigger than the 1997 frame (sprites.json carries the box: hdBox).
 //
 // Where a cel sits: anchor = (cell centre x + dx, cell feet y - 18 + dy) and its top left at anchor - hotspot (the
 // flames' per-state offsets of the sequence: docs/re/graphics.md), so the cell's top left lies at (-20, -18) from the
 // cell's centre, (-20 - dx + hx, -18 - dy + hy) from the frame's top left.
 
 import { SCALE as S, type Manifest } from './lib.ts';
-import type { Rgba } from '../lib/cutout.ts';
 
 /** the cells' pitch, in the original's pixels */
 const CELL_W = 40, CELL_H = 36;
@@ -50,175 +52,187 @@ export function hdBox(m: Manifest, id: number, flames = flameFrames(m)): { w: nu
   return p ? { w: CELL_W, h: CELL_H, ox: -CELL_W / 2 - p.dx + hx, oy: -CELL_H / 2 - p.dy + hy } : { w, h, ox: 0, oy: 0 };
 }
 
-// ---------------------------------------------------------------------------------------------- the guide
+// ---------------------------------------------------------------------------------------------- the fire
 
-/** the guide's size (the model's square picture at the sheets' HD size), its rows and where a row's cell 0 starts */
-const GW = 1023, ROW = 190, TOP = 50, LEFT = 210;
-/** the guide's arm: its half-thickness and the centre's, per state, and where the tip ends (from the centre's centre) */
-const HALF = [14, 15.5, 14.5, 15, 14], BURST = [16, 17.5, 16.5, 17, 16], END = 177;
-const smooth = (a: number, b: number, x: number) => {
-  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
+const hash = (i: number, j: number, k: number, seed: number) => {
+  let h = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(k, 1440662683) ^ Math.imul(seed, 2246822519);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
 };
+const fade = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
+const mod = (a: number, n: number) => ((a % n) + n) % n;
+/** gradient noise in 3D, periodic in x (px lattice cells) and z (pz), about -1..1 */
+function pnoise(x: number, y: number, z: number, px: number, pz: number, seed: number): number {
+  const x0 = Math.floor(x), y0 = Math.floor(y), z0 = Math.floor(z);
+  const fx = x - x0, fy = y - y0, fz = z - z0;
+  const g = (i: number, j: number, k: number, dx: number, dy: number, dz: number) => {
+    const h = hash(mod(i, px), j, mod(k, pz), seed);
+    // a gradient on the unit sphere from the hash
+    const th = h * 6.283185, ph = Math.acos(2 * hash(mod(i, px), j, mod(k, pz), seed + 7) - 1);
+    return Math.sin(ph) * Math.cos(th) * dx + Math.sin(ph) * Math.sin(th) * dy + Math.cos(ph) * dz;
+  };
+  const u = fade(fx), v = fade(fy), w = fade(fz);
+  const l = (a: number, b: number, t: number) => a + (b - a) * t;
+  return 1.6 * l(
+    l(l(g(x0, y0, z0, fx, fy, fz), g(x0 + 1, y0, z0, fx - 1, fy, fz), u), l(g(x0, y0 + 1, z0, fx, fy - 1, fz), g(x0 + 1, y0 + 1, z0, fx - 1, fy - 1, fz), u), v),
+    l(l(g(x0, y0, z0 + 1, fx, fy, fz - 1), g(x0 + 1, y0, z0 + 1, fx - 1, fy, fz - 1), u), l(g(x0, y0 + 1, z0 + 1, fx, fy - 1, fz - 1), g(x0 + 1, y0 + 1, z0 + 1, fx - 1, fy - 1, fz - 1), u), v),
+    w);
+}
+/** fbm of pnoise: s in [0,1) periodic along (n lattice cells a period), y in lattice units, t in [0,1) periodic (2 cells) */
+function pfbm(s: number, y: number, t: number, n: number, seed: number, oct = 5, gain = 0.5): number {
+  let sum = 0, amp = 1, norm = 0, f = 1;
+  for (let o = 0; o < oct; o++) {
+    sum += amp * pnoise(s * n * f + o * 0.381 + 0.217, y * f + o * 0.613 + 0.29, t * 2 * f + o * 0.47 + 0.13, n * f, 2 * f, seed + o * 131);
+    norm += amp; amp *= gain; f *= 2;
+  }
+  return sum / norm;
+}
+const smooth = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+/** the fire at a point: how much of it is there (0..1), how hot (0: black soot, 1: the brightest green), and how much
+ * of the white-hot core and of its pale glow */
+interface Fld { body: number; heat: number; core: number; halo: number }
+const NONE: Fld = { body: 0, heat: 0, core: 0, halo: 0 };
+
+/** the fire's measures, in HD pixels: the arm's half-width, the fireball's radius, where the fire stops short of the
+ *  cell's sides along an arm; and how strong its turbulence and streaks are, how steeply it cools across, how many cells
+ *  it streams over the five states */
+const W_IN = 50, CHAR = 0.72, BALL = 44, HOT = 0.7, TURB = 1.4, STREAK = 0.6, CONE = 1.4, FLOW = 1, BANDS = 8;
 
 /**
- * The guide the model paints the fire from (cache/ref-soft/flames-0.png, plan.ts): per state, a row with the blast's
- * centre (its cell, stubs to its four edges) and its east arm (three middles and a tip) as one soft green beam with a
- * white core, on magenta.
+ * An arm at s (0..1 along one cell, outward; the fire repeats once a cell) and d (across, HD pixels from the axis), in
+ * state st; edge: how far the cell reaches across (the fire fades out before it); tipU: in the tip cel, how far into it
+ * (0..1), where the arm rounds off.
  */
-export function flameGuide(): Uint8Array {
-  const o = new Uint8Array(GW * GW * 4);
-  for (let i = 0; i < GW * GW; i++) o.set([255, 0, 255, 255], i * 4);
-  for (let st = 0; st < 5; st++) for (let Y = 0; Y < CELL_H * S; Y++) for (let X = 0; X < 200 * S; X++) {
-    const x = -20 + (X + 0.5) / S, y = -18 + (Y + 0.5) / S;
-    // 0 at the core, 1 at the edge
-    let d = Math.hypot(x, y) / BURST[st];
-    if (x >= 0) d = Math.min(d, x > END - HALF[st] ? Math.hypot(x - (END - HALF[st]), y) / HALF[st] : Math.abs(y) / HALF[st]);
-    if (x < 20) d = Math.min(d, x < 0 ? Math.abs(y) / HALF[st] : 99, Math.abs(x) / (HALF[st] + 1));
-    const a = smooth(1.08, 0.92, d);
-    if (!a) continue;
-    const core = Math.exp(-3 * d * d);
-    const col = [40 + 200 * core, 170 + 85 * core, 50 + 190 * core];
-    const q = ((TOP + st * ROW + Y) * GW + LEFT + X) * 4;
-    const K = [255, 0, 255];
-    for (let c = 0; c < 3; c++) o[q + c] = Math.round(col[c] * a + K[c] * (1 - a));
+function arm(s: number, d: number, st: number, seed: number, edge: number, tipU = -1): Fld {
+  // the fire streams outward and churns (t: the state, its noise looping over the five)
+  const t = st / 5, f = s - t * FLOW;
+  // the turbulence pushes the fire about (domain warp), and breaks it up
+  const wx = pfbm(f, d / 30, t, 3, seed + 1, 3), wy = pfbm(f, d / 30 + 5.2, t, 3, seed + 2, 3);
+  const fs = f + wx * 0.08, dv = d + wy * 12;
+  // (half of it long tongues along the jet, thin across: a cloud without them)
+  const turb = 0.5 * pfbm(fs, dv / 20, t, 4, seed + 3, 5, 0.55) + 0.5 * pfbm(fs, dv / 8, t, 2, seed + 17, 4, 0.5);
+  // each side a little wider or narrower here and there
+  let W = W_IN * (1 + 0.22 * pfbm(f, d < 0 ? 11.3 : 17.9, t, 3, seed + 13, 4, 0.6));
+  let coreK = 1, tipK = 1;
+  if (tipU >= 0) {
+    // the tip: rounding off by e, cooler towards its end, its core gone before it
+    const e = 0.78, a0 = 0.15;
+    W *= Math.max(0.001, tipU <= a0 ? 1 : Math.sqrt(Math.max(0, 1 - ((tipU - a0) / (e - a0)) ** 2)));
+    coreK = smooth(e - 0.12, a0 + 0.1, tipU);
+    tipK = 0.55 + 0.45 * smooth(e + 0.05, a0, tipU);
   }
-  return o;
-}
-
-// ---------------------------------------------------------------------------------------------- the painting cut up
-
-/** the arm's period along it (a cell, at 3x: across the vertical arms' cells, scaled), the quilting's overlap */
-const P = CELL_W * S, PV = CELL_H * S, L = 48;
-/** the painted jet's thickness in the cel, against the painting's: the model paints it nearly as thick as the cell,
- * and at that the centre's four stubs filled its whole cell, a square of fire where an arm is blocked */
-const CROSS = 0.66;
-/** the fireball at the centre: its radius in the cel (its billows reach a quarter further, fading out before the
- * cell's edges) */
-const BALL = 46;
-/** the tip a little shorter than painted, so that its rounded end clears the cell's far edge */
-const TIP_K = 1.1;
-/** where the painting's tip cell starts (the canvas x of the guide's fifth cell) */
-const TIP_X = LEFT + 160 * S, XA = TIP_X - P;
-/** the rows each arm takes, from the state's: so that the four do not flicker alike */
-const SHIFT: Record<Dir, number> = { east: 0, west: 2, north: 1, south: 3 };
-
-type Px = [number, number, number, number];
-const mix = (a: Px, b: Px, t: number): Px => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t];
-const over = (t: Px, b: Px): Px => [t[0] + b[0] * (1 - t[3]), t[1] + b[1] * (1 - t[3]), t[2] + b[2] * (1 - t[3]), t[3] + b[3] * (1 - t[3])];
-
-/** The painted fire (a take of flames-0, keyed out, at the guide's size) cut up for the cels. */
-export interface Fire {
-  /** the arm's middle at u (0..P, outward from the centre) and v (across, from the axis): premultiplied, colour 0..255, alpha 0..1 */
-  mid(st: number, u: number, v: number): Px;
-  tip(st: number, u: number, v: number): Px;
-  /** the centre's fireball at (x, y) from the cell's centre */
-  ball(st: number, x: number, y: number): Px;
-}
-
-export function paintedFire(img: Rgba): Fire {
-  if (img.w !== GW || img.h !== GW) throw new Error(`the flames' take is ${img.w}x${img.h}, not ${GW}x${GW}`);
-  const get = (x: number, y: number): Px => {
-    const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
-    const r: Px = [0, 0, 0, 0];
-    for (const [dx, dy, wt] of [[0, 0, (1 - fx) * (1 - fy)], [1, 0, fx * (1 - fy)], [0, 1, (1 - fx) * fy], [1, 1, fx * fy]] as const) {
-      const X = x0 + dx, Y = y0 + dy;
-      if (!wt || X < 0 || Y < 0 || X >= GW || Y >= GW) continue;
-      const q = (Y * GW + X) * 4, a = img.rgba[q + 3] / 255;
-      r[0] += img.rgba[q] * a * wt; r[1] += img.rgba[q + 1] * a * wt; r[2] += img.rgba[q + 2] * a * wt; r[3] += a * wt;
-    }
-    return r;
-  };
-  // per state: the jet's axis (where its period is) and the fireball's centre and radius
-  const rows = [0, 1, 2, 3, 4].map((st) => {
-    const top = TOP + st * ROW;
-    let sy = 0, sa = 0, bx = 0, by = 0, ba = 0;
-    for (let y = Math.max(0, top - 40); y < Math.min(GW, top + 148); y++) {
-      for (let x = XA; x < TIP_X; x++) { const a = img.rgba[(y * GW + x) * 4 + 3]; sy += y * a; sa += a; }
-      for (let x = LEFT - 40; x < LEFT + 110; x++) { const a = img.rgba[(y * GW + x) * 4 + 3]; bx += x * a; by += y * a; ba += a; }
-    }
-    if (!sa || !ba) throw new Error(`the flames' take has no fire in row ${st}`);
-    return { axis: sy / sa, bx: bx / ba, by: by / ba, br: Math.sqrt(ba / 255 / Math.PI) };
-  });
-  // the seam of each state's period: over u < L, the cell's start (B = the painting at XA + u) and what follows the
-  // period's end (A = at XA + P + u); a path down the rows where they differ least, A before it, B after
-  const V0 = -64, V1 = 64;
-  const cuts = rows.map((r) => {
-    const n = V1 - V0, cost: number[][] = [], from: number[][] = [];
-    for (let j = 0; j < n; j++) {
-      cost.push([]); from.push([]);
-      for (let u = 2; u < L - 2; u++) {
-        const y = r.axis + (V0 + j) / CROSS, a = get(XA + P + u, y), b = get(XA + u, y);
-        const e = (a[0] - b[0]) ** 2 + (a[1] - b[1]) ** 2 + (a[2] - b[2]) ** 2 + ((a[3] - b[3]) * 255) ** 2;
-        if (!j) { cost[j][u] = e; from[j][u] = u; continue; }
-        let best = Infinity, bu = u;
-        for (const du of [-1, 0, 1]) { const p = cost[j - 1][u + du]; if (p !== undefined && p < best) (best = p), (bu = u + du); }
-        cost[j][u] = e + best; from[j][u] = bu;
-      }
-    }
-    let u = 2, best = Infinity;
-    for (let k = 2; k < L - 2; k++) if (cost[n - 1][k] < best) (best = cost[n - 1][k]), (u = k);
-    const cut = new Array<number>(n);
-    for (let j = n - 1; j >= 0; j--) { cut[j] = u; u = from[j][u]; }
-    return cut;
-  });
+  // hottest on the axis, cooling across, the turbulence strongest at the sides; ragged flicks near the edge; faded out
+  // before the cell's side
+  const q = Math.abs(dv) / W;
+  const H = HOT - Math.pow(q, CONE) + turb * TURB * (0.7 + 0.3 * Math.min(1, q)) - smooth(edge - 12, edge, Math.abs(d)) * 1.6 + pfbm(f, d / 4, t, 36, seed + 12, 3) * 0.6 * smooth(0.55, 1, q);
+  // specks of soot flying off beyond the edge
+  if (H < -0.02) {
+    if (H < -0.35) return NONE;
+    const sp = smooth(0.3, 0.42, pfbm(f, d / 3, t, 48, seed + 16, 2)) * smooth(-0.35, -0.12, H) * smooth(edge, edge - 6, Math.abs(d));
+    return sp ? { body: sp, heat: 0, core: 0, halo: 0 } : NONE;
+  }
+  // streaks along the jet: ridged noise, long along it and thin across
+  const rid = 1 - Math.abs(pfbm(fs + 0.3, dv / 5, t, 2, seed + 14, 4, 0.5)) * 2.2;
+  // a charred black rim inside the edge, its inner side jagged too
+  const char = smooth(CHAR + 0.06, CHAR - 0.06, q + 0.22 * pfbm(f, d / 4, t, 30, seed + 15, 3) - 0.25 * Math.max(0, H - 0.6));
+  const heat = Math.max(0, Math.min(1, (H / 1.05) * (0.8 + STREAK * rid))) * tipK * char;
+  // the white-hot core: a crackling line along the axis, flaring and dimming
+  const cd = Math.abs(d - pfbm(f, 3.3, t, 3, seed + 8, 4) * 8);
+  const brk = 0.6 + 0.4 * smooth(-0.2, 0.2, pfbm(f + wx * 0.1, 6.6, t, 3, seed + 10, 4));
+  const cw = 3.2 + (pfbm(f, 5.5, t, 9, seed + 11, 2) + 0.5) * 2.4;
   return {
-    mid(st, u, v) {
-      const y = rows[st].axis + v / CROSS;
-      u = ((u % P) + P) % P;
-      if (u >= L) return get(XA + u, y);
-      const c = cuts[st][Math.max(0, Math.min(V1 - V0 - 1, Math.round(v) - V0))];
-      return mix(get(XA + P + u, y), get(XA + u, y), smooth(c - 1.5, c + 1.5, u));
-    },
-    tip: (st, u, v) => get(TIP_X + u * TIP_K, rows[st].axis + v / CROSS),
-    ball(st, x, y) {
-      const r0 = rows[st], sc = r0.br / BALL, sx = x * sc, sy = y * sc, r = Math.hypot(sx, sy);
-      if (r > r0.br * 1.25) return [0, 0, 0, 0];
-      const c = get(r0.bx + sx, r0.by + sy), f = smooth(r0.br * 1.25, r0.br * 1.05, r);
-      return [c[0] * f, c[1] * f, c[2] * f, c[3] * f];
-    },
+    body: smooth(-0.02, 0.02, H) * smooth(edge, edge - 6, Math.abs(d)),
+    heat,
+    core: Math.exp(-((cd / cw) ** 2)) * brk * coreK,
+    halo: Math.exp(-((cd / 10) ** 2)) * (0.5 + 0.5 * brk) * coreK,
   };
 }
+
+/** heat to colour: black soot, then the 1997 cels' greens from the darkest to the brightest */
+const RAMP: [number, number, number, number][] = [
+  [0, 0, 0, 0], [0.15, 0, 0, 0], [0.19, 0, 16, 0], [0.22, 12, 32, 0], [0.26, 4, 64, 0], [0.31, 4, 108, 0], [0.4, 4, 168, 0], [0.53, 0, 208, 0], [0.68, 0, 236, 0], [0.85, 0, 252, 0], [1, 48, 252, 48],
+];
+function ramp(h: number): [number, number, number] {
+  for (let i = 1; i < RAMP.length; i++) if (h <= RAMP[i][0]) {
+    const a = RAMP[i - 1], b = RAMP[i], t = (h - a[0]) / (b[0] - a[0]);
+    return [a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t];
+  }
+  return [48, 252, 48];
+}
+/** heat in BANDS steps, each with a narrow soft edge: flat tones as in the 1997 cels, which a smooth ramp made a cloud */
+const bands = (h: number) => { const v = h * BANDS, i = Math.floor(v); return Math.min(1, (i + smooth(0.35, 0.65, v - i)) / BANDS); };
+/** premultiplied colour and coverage: the core's glow pale green (the player's colour, paler), the core white (white
+ *  for every player, as the 1997 cels' index 72) */
+function colourOf(F: Fld): [number, number, number, number] {
+  if (!F.body) return [0, 0, 0, 0];
+  let c = ramp(bands(F.heat));
+  const hl = [150, 252, 140], wh = [240, 248, 252];
+  const h = Math.min(1, F.halo) * smooth(0.25, 0.6, F.heat), k = Math.min(1, F.core) * smooth(0.3, 0.6, F.heat);
+  c = c.map((v, i) => v + (hl[i] - v) * h) as typeof c;
+  c = c.map((v, i) => v + (wh[i] - v) * k) as typeof c;
+  return [c[0] * F.body, c[1] * F.body, c[2] * F.body, F.body];
+}
+
+/** A pixel of the cel takes the player's colour: a green (the soot's black and the core's white stay as they are). */
+export function flamePlayer(r: number, g: number, b: number): boolean {
+  const m = Math.max(r, b);
+  return g > m * 1.08 && g - m > 6;
+}
+
+/** each arm a fire of its own, and another state at a time, so that the four do not flicker alike */
+const SEED: Record<Dir, number> = { east: 1000, west: 2000, north: 3000, south: 4000 };
+const SHIFT: Record<Dir, number> = { east: 0, west: 2, north: 1, south: 3 };
+function armAt(d: Dir, u: number, v: number, state: number, tip: boolean): Fld {
+  const vert = d === 'north' || d === 'south';
+  const P = vert ? CELL_H * S : CELL_W * S, edge = ((vert ? CELL_W : CELL_H) * S) / 2 - 2;
+  const st = (state + SHIFT[d]) % 5;
+  return arm(tip ? u / P : mod(u, P) / P, v, st, SEED[d], edge, tip ? u / P : -1);
+}
+const max = (a: Fld, b: Fld): Fld => ({ body: Math.max(a.body, b.body), heat: a.body * a.heat >= b.body * b.heat ? a.heat : b.heat, core: Math.max(a.core, b.core), halo: Math.max(a.halo, b.halo) });
+
+/** the centre's arms (flameCel): north, east, south, west */
+export const ARM_N = 1, ARM_E = 2, ARM_S = 4, ARM_W = 8, ARMS = 15;
 
 /**
  * The HD cel (its whole cell, hdBox, at 3x: RGBA, straight colours) of one frame of the blast: the arm's middle or
- * tip, or the centre (the four arms' jets to its edges, the fireball over them).
+ * tip, or the centre. The centre with `arms`: those of its four arms that go on into the next cell (the game draws
+ * the one without the others where a wall or the arena's edge stops an arm, so that its fire does not end in a
+ * straight cut at the cell's side: the 1997 centre always had all four).
  */
-export function flameCel(part: Part, fire: Fire): Uint8Array {
-  const fw = CELL_W * S, fh = CELL_H * S, hw = fw / 2, hh = fh / 2;
-  const out = new Uint8Array(fw * fh * 4);
+export function flameCel(part: Part, arms = ARMS): Uint8Array {
   const { kind, dir, state } = part;
-  /** an arm's jet at u (along, outward, in the cel's pixels from the centre's edge: 0 where its first cel starts) */
-  const arm = (d: Dir, u: number, v: number, tip: boolean): Px => {
-    const st = (state + SHIFT[d]) % 5;
-    const uu = d === 'north' || d === 'south' ? (u * P) / PV : u;
-    return tip ? fire.tip(st, uu, v) : fire.mid(st, uu, v);
-  };
-  for (let Y = 0; Y < fh; Y++) for (let X = 0; X < fw; X++) {
-    // from the cell's centre
+  const CW = CELL_W * S, CH = CELL_H * S;
+  const out = new Uint8Array(CW * CH * 4), hw = CW / 2, hh = CH / 2;
+  for (let Y = 0; Y < CH; Y++) for (let X = 0; X < CW; X++) {
     const x = X + 0.5 - hw, y = Y + 0.5 - hh;
-    let c: Px;
+    let F: Fld;
     if (kind === 'center') {
-      // the jets in step with the arms' first cels: at the cell's edge the middle's start
-      const h = x >= 0 ? arm('east', x + hw, y, false) : arm('west', hw - x, y, false);
-      const v = y >= 0 ? arm('south', y + hh, x, false) : arm('north', hh - y, x, false);
-      const b = fire.ball(state, x, y), f = smooth(hw, hw - 8, Math.abs(x)) * smooth(hh, hh - 8, Math.abs(y));
-      c = over([b[0] * f, b[1] * f, b[2] * f, b[3] * f], over(h, v));
+      const h = x >= 0 ? (arms & ARM_E ? armAt('east', x + hw, y, state, false) : NONE) : arms & ARM_W ? armAt('west', hw - x, y, state, false) : NONE;
+      const v = y >= 0 ? (arms & ARM_S ? armAt('south', y + hh, x, state, false) : NONE) : arms & ARM_N ? armAt('north', hh - y, x, state, false) : NONE;
+      F = max(h, v);
+      // the burst: a ball of the same fire, a white star at its heart
+      const r = Math.hypot(x, y), t = state / 5;
+      const turb = pfbm(x / 132 + 0.5, y / 22, t, 6, 77, 5, 0.55);
+      // (faded out before the cell's sides)
+      const fade = smooth(hw - 2, hw - 10, Math.abs(x)) * smooth(hh - 2, hh - 10, Math.abs(y));
+      const H = 1 - Math.pow(r / BALL, CONE) + turb * TURB * (0.45 + 0.55 * Math.min(1, r / BALL)) - (1 - fade) * 1.6;
+      if (H > -0.02 && fade > 0) {
+        const star = Math.max(Math.exp(-((r / 11) ** 2)), Math.exp(-((x / 3.5) ** 2) - (y / 34) ** 2), Math.exp(-((y / 3.5) ** 2) - (x / 38) ** 2));
+        const b = smooth(-0.02, 0.02, H) * fade;
+        F = max(F, { body: b, heat: Math.max(0, Math.min(1, H / 1.05)), core: star, halo: Math.exp(-((r / 26) ** 2)) });
+      }
     } else {
       const d = dir as Dir, horiz = d === 'east' || d === 'west';
       const u = d === 'east' ? x + hw : d === 'west' ? hw - x : d === 'south' ? y + hh : hh - y;
-      c = arm(d, u, horiz ? y : x, kind === 'tip');
-      // its tongues fade before the cell's sides along it, instead of ending in a straight cut
-      const f = smooth(0, 5, horiz ? hh - Math.abs(y) : hw - Math.abs(x));
-      c = [c[0] * f, c[1] * f, c[2] * f, c[3] * f];
+      F = armAt(d, u, horiz ? y : x, state, kind === 'tip');
     }
-    const a = Math.min(1, c[3]);
-    if (a < 1 / 255) continue;
-    const o = (Y * fw + X) * 4;
-    out[o] = Math.min(255, Math.round(c[0] / a));
-    out[o + 1] = Math.min(255, Math.round(c[1] / a));
-    out[o + 2] = Math.min(255, Math.round(c[2] / a));
-    out[o + 3] = Math.round(a * 255);
+    const c = colourOf(F);
+    if (c[3] < 1 / 255) continue;
+    const o = (Y * CW + X) * 4;
+    out[o] = Math.round(Math.min(255, c[0] / c[3])); out[o + 1] = Math.round(Math.min(255, c[1] / c[3])); out[o + 2] = Math.round(Math.min(255, c[2] / c[3])); out[o + 3] = Math.round(c[3] * 255);
   }
   return out;
 }
+

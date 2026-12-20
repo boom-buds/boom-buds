@@ -127,6 +127,7 @@ export const REF_OF: Record<string, string> = {
   'arena0-tiles-0': 'ref-blur',
   'arena1-tiles-0': 'ref-blur',
   'arena6-tiles-0': 'ref-blur',
+  'arena8-tiles-0': 'ref-blur',
 };
 const CONTEXT_LINE =
   ' The second picture is a screenshot of the finished, remastered game in play, given only so you know what these sprites are and how the game looks: ' +
@@ -160,26 +161,13 @@ const FIRE =
  * original's, and gives the player's colour only to pixels that are the bomber's green (a flame over its chest stays fire) */
 export const RECOLOURED = new Set(['bomber-death-5', 'bomber-death-6']);
 
-/** The brick of arenas 0 and 1 blown up: asked only as "bursting into flames", soft fireballs among smudges. */
+/** The brick of arenas 0 and 1 blown up: asked only as "bursting into flames", soft fireballs among smudges; asked as
+ *  billows with crisp edges, still airbrushed; asked for hard cel shading in flat bands, crisp (pilot BB, December 2026). */
 const BRICK_BURST =
   'The destructible block is a wall of bricks. When it is blown up, glowing orange fire shows through its cracks, then it bursts into a fireball with a white-hot core and rolling orange flames, ' +
   'chunks of brick flying out; the fireball breaks into a ring of separate small fireballs with brick fragments among them, which shrink to a few last embers. ' +
-  'Draw it as a stylised cartoon explosion in a modern animated film: the fireball made of distinct round billows of flame, each with a crisp clean edge, white-hot and yellow at the core, deep orange at the rim; ' +
-  'every brick piece a crisp solid chunk of stone with sharp corners. Never a soft airbrushed glow, blob, smudge or haze.';
-
-/**
- * The blast's flames: not a sheet of the 1997 cels but the guide of flames.ts (per state, the blast's centre and one
- * arm), which the model paints as fire and flames.ts cuts up. Drawn from the 1997 cels, the model kept their thin
- * plasma beam, which broke off at every cell's edge.
- */
-const FLAMES =
-  'Use case: game visual effects. This picture is a guide for the five frames of one looping animation, one per row: the blast of a cartoon bomb in a top-down arcade game. ' +
-  'In each row the blast\'s centre is the square on the left, and from it a straight jet of fire shoots to the right along a corridor and ends in a rounded tip. The guide only shows where the fire is and how thick it is: ' +
-  'paint each row as a terrifying, roaring blast of fire as in a modern animated film: a blinding white-hot core, turbulent billowing flames with sharp licking tongues streaming outward along the jet, darker smoky rims, a few glowing embers and sparks; crisp clean shapes, high contrast, intense and dangerous. ' +
-  'Paint it only in shades of green (from near-black dark green through deep green and vivid bright green to pale green, white-hot at the core), never yellow, orange, red or blue: the game recolours the green into each player\'s colour. ' +
-  'Each row is the same blast a split second later (it flickers): the same size and place, different tongues and billows. Fill the guide\'s shape exactly: the same length, thickness and place, the jet as thick as the guide all along it, ' +
-  'the centre a ball of fire filling its square, with fire running out of it to the left, up and down to the square\'s edges. ' +
-  'The background is a perfectly flat pure magenta (#FF00FF) and stays exactly that colour everywhere outside the fire, with clean edges (no glow or haze over it). No text, no grid, no frames.';
+  'Draw the fire the way a modern high-end 2D game paints an explosion, with hard cel shading in flat bands: each fireball is a cluster of bold flame shapes with jagged, licking, pointed tongues at its rim (never round balls, beads or bubbles), ' +
+  'a white-hot centre, then a flat yellow band, a flat orange band and a thin dark red rim, every band ending in a sharp crisp edge with no gradient, no glow and no blur; thin dark smoke streaks and sharp-cornered brick chunks among the flames.';
 
 /** One more line for a job whose takes got something wrong, saying what the picture really shows. */
 const NOTES: Record<string, string> = {
@@ -187,6 +175,8 @@ const NOTES: Record<string, string> = {
   'arena6-tiles-0': 'The destructible block is a blue and green alien egg wrapped in green slime tendrils. When it is blown up, it cracks along its middle, splits open with yellow goo inside, bursts into a cluster of glossy yellow-green slime blobs, which spatter into smaller drops and at last into a thin scatter of tiny dark green droplets that fade away. Draw it as in a modern animated film: the goo as glossy wet slime, every blob a distinct shape with a crisp clean edge, a bright white highlight and a darker rim, and the drops and droplets as small, round, crisp, shiny drops: never a soft airbrushed blur, smudge, haze or noise.',
   'arena3-tiles-0': 'The destructible block is a sandstone slab carved with an eye glyph. When it is blown up, a spark lights in its middle, dark cracks spread from it, red-hot glowing cracks web across the stone, and it bursts in a blinding yellow and white starburst of light rays that fills the tile; the burst then breaks up into a ring of sharp yellow rays and sparks around a dark hole, and at last into a small, tight cluster of yellow sparks around a dark centre, exactly as small as drawn in the last two frames (not spreading wider), with a few grains of sand drifting away. Draw the rays as clean, sharp, tapered beams of light and the sparks as crisp glowing points: never squares, blocks, dots in a grid or stair-stepped lines.',
   'arena2-tiles-0': 'The destructible block is a round dark tub, exactly as drawn in its first frames. When it is blown up, a small flame lights inside it and grows into a blaze filling the tub; then the tub is gone and only a ring of fire is left, widening, with the empty background (magenta) in its middle, and it thins into a faint ring of flame. Draw the fire as stylised cartoon fire in a modern animated film: distinct licking tongues of orange, yellow and white flame, each with a crisp clean edge, never a soft airbrushed glow, haze or smudge.',
+  // (the flash was a soft white cloud like cotton; with this line, a burst of light: pilot B8, December 2026, taken for its frames only)
+  'arena8-tiles-0': 'The destructible block is a giant clam with a wavy blue and violet lip. When it is blown up, its shell cracks and bursts open in a blinding flash of white light that fills the tile, then the two halves of the shell fly apart, up and down, and shrink away. Draw the flash as a dazzling burst of light, not as a cloud: a pure white-hot core with crisp, pointed rays and a few sharp sparkles, a thin pale lavender and pearly blue iridescent rim, its silhouette exactly as drawn; never a soft cloud, cotton, wool, smoke, steam or fog. The flying shell halves are crisp, glossy, ribbed pieces of shell.',
   'arena1-tiles-0': BRICK_BURST,
   'arena0-tiles-0': BRICK_BURST,
   'bomber-death-8': 'The robot\'s head has just been blown off: a few torn wires stick out of its neck. Its chest is its usual green chest box with its plain front panel, small red light and yellow belt, solid and crisp; the checker of green and grey pixels in the picture is only how the 1997 art showed it shaking apart, not a pattern, picture or figure to draw. The flying bits, shards and specks around it are each crisp with clean edges. Nothing is hazy, ghostly, see-through or blurred.',
@@ -254,7 +244,6 @@ export const ANCHORED = new Set<string>(['bomber-idle-6']);
  * reference is blurred.
  */
 export function promptFor(job: { id: string; subject: string }, anchored = false, blurred = false, context = false): string {
-  if (job.subject === 'flames') return FLAMES;
   return prompt(job, anchored, context) + (blurred ? BLURRED : '') + (blurred && DUST[job.id] ? DUSTY : '') + (subjectOf(job).startsWith('bomber') ? RENDER : '');
 }
 

@@ -20,6 +20,12 @@ export interface DrawCmd {
   who: number;
   /** a bomb laid during a Poops disease: its animation state (the renderer may draw a poop instead); -1 otherwise */
   poop: number;
+  /**
+   * which of the HD artwork's versions of the frame (src/engine/gfx.ts drawFrame's variant): the centre of a blast,
+   * which of its arms go on into the next cell (a bit each for north, east, south and west: it draws the others not
+   * at all); the middle of an arm, 0 where nothing burns beyond it (drawn as its tip); -1 otherwise, the frame
+   */
+  arms: number;
 }
 
 export const SoundKind = {
@@ -59,13 +65,13 @@ export class FrameCtx {
     this.events.length = 0;
   }
 
-  draw(frame: number, x: number, y: number, remap = 0, who = -1, poop = -1): void {
+  draw(frame: number, x: number, y: number, remap = 0, who = -1, poop = -1, arms = -1): void {
     if (this.draws.length >= 400) return; // the original's display list limit (fatal error 10)
-    this.draws.push({ kind: DrawKind.SPRITE, frame, x, y, remap, who, poop });
+    this.draws.push({ kind: DrawKind.SPRITE, frame, x, y, remap, who, poop, arms });
   }
 
   drawMask(frame: number, x: number, y: number, colour: number): void {
-    this.draws.push({ kind: DrawKind.MASK, frame, x, y, remap: colour, who: -1, poop: -1 });
+    this.draws.push({ kind: DrawKind.MASK, frame, x, y, remap: colour, who: -1, poop: -1, arms: -1 });
   }
 
   /** Draw state `state % nstates` of `seq` (frame only, the ANI per-state offsets are ignored). */

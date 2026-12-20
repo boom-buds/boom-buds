@@ -160,7 +160,7 @@ export class GameRenderer {
         g.drawFrame(states[d.poop % states.length][0][0], d.x, d.y, 0);
         continue;
       }
-      g.drawFrame(d.frame, d.x + (o?.[0] ?? 0), d.y + (o?.[1] ?? 0), d.remap);
+      g.drawFrame(d.frame, d.x + (o?.[0] ?? 0), d.y + (o?.[1] ?? 0), d.remap, undefined, d.arms);
     }
     if (you >= 0 && s.players[you].alive) this.drawYou(s.players[you].x + (off[you]?.[0] ?? 0), s.players[you].y + (off[you]?.[1] ?? 0), now);
   }

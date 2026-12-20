@@ -64,7 +64,10 @@ export function flamesUpdate(s: GameState, ctx: FrameCtx): void {
           if (brick && f.frame >= n) f.frame = n - 1;
           const ref = ctx.anims.ref(seq, f.frame % n);
           if (!brick) {
-            ctx.draw(ref.frame, cellCenterX(x) + ref.dx, cellFeetY(y) + ref.dy - 18, remapOf(f.colour));
+            // (for the HD artwork, which draws some cels otherwise: a blast's centre by which of its arms go on into the
+            // next cell; an arm's middle with nothing burning beyond it, 0, as its tip)
+            const arms = f.type === FLAME_CENTER ? armBit(s, x, y - 1, 1) | armBit(s, x + 1, y, 2) | armBit(s, x, y + 1, 4) | armBit(s, x - 1, y, 8) : f.type >= 4 && f.type < 8 ? (armBit(s, x + OUT_X[f.type - 4], y + OUT_Y[f.type - 4], 1) ? -1 : 0) : -1;
+            ctx.draw(ref.frame, cellCenterX(x) + ref.dx, cellFeetY(y) + ref.dy - 18, remapOf(f.colour), -1, -1, arms);
           } else {
             ctx.draw(ref.frame, cellCenterX(x), cellFeetY(y), remapOf(f.colour));
           }
@@ -78,6 +81,16 @@ export function flamesUpdate(s: GameState, ctx: FrameCtx): void {
       }
     }
   }
+}
+
+/** the cell beyond an arm's middle, outward: north, east, south, west (FLAME_NAMES 4..7) */
+const OUT_X = [0, 1, 0, -1], OUT_Y = [-1, 0, 1, 0];
+
+/** `bit` if cell (x, y) is on fire (not a brick burning away). */
+function armBit(s: GameState, x: number, y: number, bit: number): number {
+  if (!inBounds(x, y)) return 0;
+  const f = s.flames[y * W + x];
+  return f.state !== 0 && f.type !== FLAME_BRICK ? bit : 0;
 }
 
 /** Colour byte (0..9) to renderer remap table index (table 0 is identity). */
