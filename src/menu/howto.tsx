@@ -47,7 +47,7 @@ export function HowTo(): JSX.Element {
           ))}
           <p><b>Gamepad:</b> stick or d-pad, A bomb, B special. Two players can share one, a half each: on the left side the left stick or d-pad, LB bomb, LT special; on the right side the right stick, A or RB bomb, B or RT special. The Controls menu draws every controller with its buttons marked.</p>
           <p><b>TV remote:</b> arrows, OK bomb, hold OK for the special. <b>Touch:</b> on-screen stick, A bomb, B special. <b>Mouse:</b> point where to walk, left button bomb, right button special.</p>
-          <p class="muted">During a round: Esc (or a gamepad's Start) pauses · F10 ends the round in a draw · Ctrl-Q leaves the match. Between rounds, Esc asks whether to leave the match. When only computer players are left: ← → (or the d-pad) change the speed, ↑ ↓ pause.</p>
+          <p class="muted">During a round: Esc (or a gamepad's Start) pauses, and the pause menu opens Options too · F10 ends the round in a draw · Ctrl-Q leaves the match. Between rounds, Esc asks whether to leave the match. When only computer players are left: ← → (or the d-pad) change the speed, ↑ ↓ pause.</p>
           <h3>Diseases</h3>
           <p>Slow legs, too fast, no bombs, bombs everywhere, short flame, short fuse, reversed controls, swapped places… Touch another bud to pass it on, wait for it to wear off, or grab an Angel.</p>
           <h3>Arenas</h3>

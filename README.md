@@ -182,7 +182,8 @@ Gamepads have no such limit.
 
 **Special** stops a bomb you kicked, punches the bomb in front of you (with the boxing glove) and sets off
 trigger bombs. **Esc** pauses a round, in a network game for everybody: anyone can resume, and a 3, 2, 1
-countdown starts everybody at once.
+countdown starts everybody at once. The pause menu also opens Options (sound, display, HD artwork) without
+leaving the round. In Local Game and a network game's lobby, the grey cog next to Start opens them too.
 
 - To join a local game, press your bomb key, or hold any button of your gamepad (OK on a TV remote) for a
   moment: a short press only works the menus. A gamepad joins whole; hold a button on it again and two players

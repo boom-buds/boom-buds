@@ -44,7 +44,7 @@ const TOUCH_HINTS = [
 const VOLUMES = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1];
 
 export function Options(): JSX.Element {
-  const { g, back, exit, save, go } = useMenu();
+  const { g, back, exit, save, go, inGame } = useMenu();
   const [schemes, setSchemes] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [privacy, setPrivacy] = useState(false);
@@ -87,7 +87,15 @@ export function Options(): JSX.Element {
           <h2>Sound</h2>
           <Stepper label="Music" value={st.musicVolume} wrap={false} options={VOLUMES.map(pct)} onChange={(v) => change(() => { st.musicVolume = v; app.audio.setMusicVolume(v); })} />
           <Stepper label="Sound effects" value={st.sfxVolume} wrap={false} options={VOLUMES.map(pct)} onChange={(v) => change(() => { st.sfxVolume = v; app.audio.setSfxVolume?.(v); app.audio.playGroup(20); })} />
-          <Toggle label="Music during rounds" value={!st.disable_game_music} onChange={(v) => change(() => (st.disable_game_music = v ? 0 : 1))} />
+          <Toggle
+            label="Music during rounds"
+            value={!st.disable_game_music}
+            onChange={(v) => change(() => {
+              st.disable_game_music = v ? 0 : 1;
+              // over a paused round: its music stops or starts now
+              if (inGame) g.runner?.playRoundMusic();
+            })}
+          />
           <Item label="Round music" hint={trackSummary(tickedTracks(st).length, !!st.trackShuffle)}>
             <button class="btn small" disabled={!!st.disable_game_music} onClick={() => setTracks(true)}>Choose…</button>
           </Item>
@@ -188,19 +196,24 @@ export function Options(): JSX.Element {
           )}
           <Toggle label="Computer takes over lost players" hint="In network games, when a player's connection is lost" value={!!st.lost_net_revert_ai} onChange={(v) => change(() => (st.lost_net_revert_ai = v ? 1 : 0))} />
           <h2>1997 mode</h2>
-          <p class="note">
-            Play exactly like the original game: its menus pixel for pixel, its hidden mouse, its waits between rounds
-            and its slippery ice. Only for this visit: your settings stay, and Back to today brings you back.
-          </p>
-          <button
-            class="btn"
-            onClick={() => {
-              enter1997();
-              exit({ kind: 'classic' });
-            }}
-          >
-            Play like it's 1997
-          </button>
+          {/* (over a paused round: nothing that leaves it) */}
+          {!inGame && (
+            <>
+              <p class="note">
+                Play exactly like the original game: its menus pixel for pixel, its hidden mouse, its waits between rounds
+                and its slippery ice. Only for this visit: your settings stay, and Back to today brings you back.
+              </p>
+              <button
+                class="btn"
+                onClick={() => {
+                  enter1997();
+                  exit({ kind: 'classic' });
+                }}
+              >
+                Play like it's 1997
+              </button>
+            </>
+          )}
           <details class="ways">
             <summary>Keep some of the original's ways</summary>
             <Toggle
@@ -234,12 +247,16 @@ export function Options(): JSX.Element {
               onChange={(v) => change(() => (st.introMovie = v ? 1 : 0))}
             />
           </details>
-          <h2>Extras</h2>
-          <div class="row">
-            <button class="btn small" onClick={() => exit({ kind: 'editor' })}>Scheme editor</button>
-            <button class="btn small" onClick={() => setSchemes(true)}>My schemes</button>
-            <button class="btn small" onClick={() => exit({ kind: 'campaign' })}>Campaign mode</button>
-          </div>
+          {!inGame && (
+            <>
+              <h2>Extras</h2>
+              <div class="row">
+                <button class="btn small" onClick={() => exit({ kind: 'editor' })}>Scheme editor</button>
+                <button class="btn small" onClick={() => setSchemes(true)}>My schemes</button>
+                <button class="btn small" onClick={() => exit({ kind: 'campaign' })}>Campaign mode</button>
+              </div>
+            </>
+          )}
           <h2>About</h2>
           <p class="note">
             Boom Buds is a fan remake of Atomic Bomberman (Interplay / Hudson Soft, 1997). It runs the original game data
@@ -270,7 +287,7 @@ export function Options(): JSX.Element {
               onChange={(v) => change(() => setUsageStats(v))}
             />
           )}
-          <Item label="Reset all settings" hint={hasUsageStats() ? 'All as it came, except schemes and statistics choice' : 'All as it came, except your schemes'}>
+          {!inGame && <Item label="Reset all settings" hint={hasUsageStats() ? 'All as it came, except schemes and statistics choice' : 'All as it came, except your schemes'}>
             <button
               class="btn small ghost"
               onClick={() => {
@@ -281,7 +298,7 @@ export function Options(): JSX.Element {
             >
               {resetting ? 'Sure? Reset' : 'Reset'}
             </button>
-          </Item>
+          </Item>}
         </div>
       </div>
       {schemes && (

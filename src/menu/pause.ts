@@ -1,21 +1,45 @@
 // The pause menu of a round (Esc, or the ESC button on touch screens). The round stands still while the game
 // is paused: in a network game for everybody (src/screens/round.ts), and whoever paused, anyone can resume.
+// A toy-block card over the dimmed round: PAUSED in the logo's letters with a lit bomb, a band of hazard tape, and
+// the choices as chunky blocks, each with its icon in a bomb badge (as the main menu's).
 
 import { connectedPads } from '../engine/input.ts';
 import { K, PadKeys } from '../ui/menuInput.ts';
 
 const ROOT_ID = 'pause-root';
 
+/** a choice's look: its block's paint and icon */
+export type PauseTone = 'resume' | 'options' | 'draw' | 'quit';
+
 export interface PauseChoice<T> {
   label: string;
   value: T;
-  danger?: boolean;
+  tone: PauseTone;
 }
 
 export interface PauseMenu {
   /** Close the menu without a choice (the game resumed, or the round ended). */
   close(): void;
 }
+
+const SVG = (body: string) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${body}</svg>`;
+const LINE = 'fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"';
+const ICONS: Record<PauseTone, string> = {
+  resume: SVG('<path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/>'),
+  options: SVG(`<g ${LINE}><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M5.5 18.5l1.8-1.8M16.7 7.3l1.8-1.8"/></g>`),
+  draw: SVG(`<g ${LINE}><path d="M6 21V4"/><path d="M6 4.5c4-2 7 2 12 0v9c-5 2-8-2-12 0"/></g>`),
+  quit: SVG(`<g ${LINE}><path d="M14 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4"/><path d="M10 8l-4 4 4 4M6 12h9"/></g>`),
+};
+
+/** the title's bomb: a glossy ball, its fuse and a spark that crackles (pause-spark) */
+const BOMB =
+  '<svg class="pause-bomb" viewBox="0 0 64 64" aria-hidden="true">' +
+  '<path class="fuse" d="M40 17c4-7 10-9 15-6"/>' +
+  '<rect class="cap" x="33" y="13" width="11" height="9" rx="2" transform="rotate(40 38.5 17.5)"/>' +
+  '<circle class="ball" cx="28" cy="38" r="20"/>' +
+  '<ellipse class="shine" cx="20" cy="29" rx="6" ry="3.6" transform="rotate(-35 20 29)"/>' +
+  '<g class="spark"><path d="M55 3v6M55 13v6M47 11h6M57 11h6M50 6l3 3M57 13l3 3M50 16l3-3M57 9l3-3"/><circle cx="55" cy="11" r="2.6"/></g>' +
+  '</svg>';
 
 /**
  * Show the menu; `onChoice` gets the choice, once the menu has closed. Escape / gamepad B pick the first
@@ -39,23 +63,37 @@ export function openPauseMenu<T>(
   }
   const host = root;
   const panel = document.createElement('div');
-  panel.className = 'panel';
+  panel.className = 'pause-card';
+  panel.setAttribute('role', 'dialog');
+  panel.setAttribute('aria-label', title);
+  const head = document.createElement('div');
+  head.className = 'pause-head';
+  head.innerHTML = BOMB;
   const h = document.createElement('h2');
   h.textContent = title;
-  panel.appendChild(h);
+  // (a long title, Paused by … or a question, in smaller letters)
+  if (title.length > 10) h.className = 'long';
+  head.appendChild(h);
+  panel.appendChild(head);
   if (note) {
     const p = document.createElement('div');
     p.className = 'note';
     p.textContent = note;
     panel.appendChild(p);
   }
-  const buttons = choices.map((c, i) => {
+  const list = document.createElement('div');
+  list.className = 'pause-list';
+  const buttons = choices.map((c) => {
     const b = document.createElement('button');
-    b.className = `btn ${i === 0 ? 'primary' : ''} ${c.danger ? 'danger' : ''}`;
-    b.textContent = c.label;
-    panel.appendChild(b);
+    b.className = `pbtn ${c.tone}`;
+    b.innerHTML = `<span class="badge">${ICONS[c.tone]}</span>`;
+    const label = document.createElement('b');
+    label.textContent = c.label;
+    b.appendChild(label);
+    list.appendChild(b);
     return b;
   });
+  panel.appendChild(list);
   host.appendChild(panel);
   host.classList.add('open');
   buttons[0].focus();

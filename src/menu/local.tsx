@@ -6,6 +6,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { useMenu } from './ctx.ts';
+import { OptionsCog } from './ui.tsx';
 import { RulesPanel, applyRules, rulesFromSettings, type Rules } from './rules.tsx';
 import { BotCard, ColorPicker, ControlPicker, PlayerCard, TeamBalance, joinHint, useDeviceChanges, useJoinListener, type Join } from './players.tsx';
 import {
@@ -69,7 +70,7 @@ export function quickMatchSlots(g: Game, apply: boolean): string {
 }
 
 export function LocalGame(): JSX.Element {
-  const { g, back, exit, save, toast, sound } = useMenu();
+  const { g, back, exit, save, toast, sound, go } = useMenu();
   const st = g.settings;
   const [initial] = useState(() => initialLineup(g));
   const [players, setPlayers] = useState<Human[]>(initial.players);
@@ -150,6 +151,7 @@ export function LocalGame(): JSX.Element {
       <div class="topbar">
         <button class="btn" onClick={back}>◀ Back</button>
         <h1>Local Game</h1>
+        <OptionsCog onClick={() => go('options')} />
         <button class="btn primary" data-autofocus="" onClick={start}>Start ▶</button>
       </div>
       <div class="body cols-2">

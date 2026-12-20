@@ -68,6 +68,8 @@
   inset: 0;
   background: radial-gradient(ellipse at 50% 30%, rgba(60, 25, 100, 0.25), rgba(12, 5, 24, 0.78));
 }
+/* (over a paused round: darker, so that its scores and timer do not show through the title bar) */
+#menu-root.over .backdrop { background: radial-gradient(ellipse at 50% 30%, rgba(40, 16, 70, 0.86), rgba(12, 5, 24, 0.94)); }
 
 /* ---------------------------------------------------------------- screen frame */
 .screen {
@@ -195,6 +197,9 @@
 }
 .btn.ghost { background: transparent; border-color: transparent; box-shadow: none; }
 .btn.icon { width: var(--tap); padding: 0; }
+/* the Options cog beside a screen's Start (OptionsCog): grey, so that it does not compete with Start */
+.btn.cog { background: linear-gradient(180deg, #8d8aa0 0%, #66627a 60%, #4f4b62 100%); color: #fff; box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.28), 0 4px 0 var(--ink); }
+.btn.cog .ico { width: 58%; height: 58%; filter: drop-shadow(0 1px 0 rgba(18, 6, 29, 0.6)); }
 .btn.danger { background: var(--crate-red); color: var(--text); }
 .btn.ghost.danger { background: transparent; color: var(--bad); }
 .btn.small { min-height: calc(var(--tap) * 0.78); font-size: var(--fs-small); padding: 0 12px; border-radius: 10px; box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.1), 0 3px 0 var(--ink); }
@@ -204,6 +209,7 @@
 /* Material Design 3 state layers: a veil of the label's colour over the control, 8% pointed at, 10% focused or
    pressed; the control itself does not move, nor does its shadow or edge change */
 .btn::after,
+.pbtn::after,
 .tile::after,
 .chipbtn::after,
 .pcard.add::after,
@@ -233,6 +239,7 @@
   .colour:not(:disabled):hover::after,
   .arena-tick:hover::after,
   .stepper button:hover::after,
+  .pbtn:hover::after,
   .linkish:hover::after { opacity: 0.08; }
 }
 .btn:focus-visible::after,
@@ -242,10 +249,11 @@
 .colour:focus-visible::after,
 .arena-tick:focus-visible::after,
 #menu-root.kbd .btn:focus::after,
-#pause-root.kbd .btn:focus::after,
+#pause-root.kbd .pbtn:focus::after,
 #menu-root.kbd .tile:focus::after,
 #menu-root.kbd .chipbtn:focus::after,
 .btn:not(:disabled):active::after,
+.pbtn:active::after,
 .tile:active::after,
 .chipbtn:active::after,
 .pcard.add:active::after,
@@ -1263,7 +1271,10 @@ details.ways > .item:first-of-type { border-top: 1px solid rgba(255, 231, 163, 0
 .prose p.muted { color: var(--support); }
 .prose h3 { margin: 0.4em 0; font: 400 calc(var(--fs) * 1.1) 'Lilita One', system-ui; color: var(--cyan); }
 
-/* pause overlay during a round */
+/* ---------------------------------------------------------------- the pause menu (src/menu/pause.ts) */
+/* over the dimmed round: a card of plum clay between two bands of hazard tape, PAUSED in the logo's letters beside a
+   lit bomb, and the choices as chunky toy blocks like the main menu's (yellow Resume, violet Options, blue draw, red
+   quit), each icon in a bomb badge that wiggles while the block has the focus; the card pops in, the spark crackles */
 #pause-root {
   position: fixed;
   inset: 0;
@@ -1271,25 +1282,113 @@ details.ways > .item:first-of-type { border-top: 1px solid rgba(255, 231, 163, 0
   display: none;
   align-items: center;
   justify-content: center;
-  background: rgba(10, 4, 20, 0.6);
+  background:
+    radial-gradient(ellipse at 50% 45%, rgba(255, 138, 42, 0.16), rgba(255, 138, 42, 0) 55%),
+    radial-gradient(ellipse at 50% 50%, rgba(10, 4, 20, 0.45), rgba(10, 4, 20, 0.85));
   font: 500 var(--fs)/1.3 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: var(--text);
   user-select: none;
 }
 #pause-root.open { display: flex; }
-#pause-root .panel { width: min(360px, 86vw); align-items: stretch; text-align: center; background: #2f1749; }
-#pause-root h2 {
-  justify-content: center;
-  margin-bottom: 4px;
-  font-size: calc(var(--fs) * 2);
-  color: var(--cream);
-  text-shadow:
-    2px 0 0 var(--plum), -2px 0 0 var(--plum), 0 2px 0 var(--plum), 0 -2px 0 var(--plum),
-    2px 2px 0 var(--plum), -2px 2px 0 var(--plum), 2px -2px 0 var(--plum), -2px -2px 0 var(--plum),
-    0 5px 0 var(--ink);
+.pause-card {
+  position: relative;
+  width: min(440px, 90vw);
+  max-height: 94vh;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: clamp(8px, 1.6vh, 14px);
+  padding: clamp(26px, 5vh, 40px) clamp(16px, 3vh, 26px) clamp(24px, 4.6vh, 38px);
+  border: 3px solid var(--ink);
+  border-radius: 22px;
+  background:
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.035) 0, rgba(255, 255, 255, 0.035) 14px, rgba(255, 255, 255, 0) 14px, rgba(255, 255, 255, 0) 28px),
+    linear-gradient(180deg, #4a2670 0%, #2f1749 60%, #241138 100%);
+  box-shadow: inset 0 4px 0 rgba(255, 231, 163, 0.14), 0 10px 0 var(--ink), 0 22px 60px rgba(0, 0, 0, 0.55);
+  text-align: center;
+  animation: pause-pop 260ms cubic-bezier(0.2, 1.5, 0.45, 1) both;
 }
-#pause-root .btn + .btn { margin-top: 4px; }
-
+/* the hazard tape along the card's top and bottom */
+.pause-card::before,
+.pause-card::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: clamp(10px, 1.8vh, 14px);
+  background: repeating-linear-gradient(-45deg, var(--accent-2) 0, var(--accent-2) 12px, var(--ink) 12px, var(--ink) 24px);
+  pointer-events: none;
+}
+.pause-card::before { top: 0; border-bottom: 3px solid var(--ink); }
+.pause-card::after { bottom: 0; border-top: 3px solid var(--ink); }
+@keyframes pause-pop { from { opacity: 0; transform: scale(0.82); } to { opacity: 1; transform: none; } }
+.pause-head { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.pause-head h2 {
+  margin: 0;
+  font: 400 clamp(34px, 7vh, 58px)/1 'Lilita One', system-ui;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--cream);
+  transform: rotate(-3deg);
+  text-shadow:
+    3px 0 0 var(--plum), -3px 0 0 var(--plum), 0 3px 0 var(--plum), 0 -3px 0 var(--plum),
+    2px 2px 0 var(--plum), -2px 2px 0 var(--plum), 2px -2px 0 var(--plum), -2px -2px 0 var(--plum),
+    0 7px 0 var(--ink);
+  animation: pause-title 420ms cubic-bezier(0.2, 1.6, 0.4, 1) both 60ms;
+}
+/* a long title (Paused by …, Quit the match?) in smaller letters */
+.pause-head h2.long { font-size: clamp(24px, 4.6vh, 40px); }
+@keyframes pause-title { from { opacity: 0; transform: translateY(-18px) rotate(-9deg) scale(1.2); } to { opacity: 1; transform: rotate(-3deg); } }
+.pause-bomb { width: clamp(44px, 8.5vh, 66px); height: auto; flex: none; overflow: visible; animation: pause-bob 900ms ease-in-out infinite alternate; }
+.pause-bomb .ball { fill: #231a3c; stroke: var(--ink); stroke-width: 3; }
+.pause-bomb .shine { fill: rgba(255, 255, 255, 0.4); }
+.pause-bomb .cap { fill: #8f7fb0; stroke: var(--ink); stroke-width: 2.5; }
+.pause-bomb .fuse { fill: none; stroke: #c9b48a; stroke-width: 3.5; stroke-linecap: round; }
+.pause-bomb .spark { stroke: #ffd23f; stroke-width: 2.4; stroke-linecap: round; fill: #fff7c2; transform-origin: 55px 11px; animation: pause-spark 260ms steps(2) infinite; }
+@keyframes pause-bob { from { transform: rotate(-6deg); } to { transform: rotate(6deg) translateY(-3px); } }
+@keyframes pause-spark { from { transform: scale(0.75) rotate(0deg); } to { transform: scale(1.25) rotate(22deg); } }
+.pause-card .note { margin: 0; font-size: var(--fs-note); color: var(--support); }
+.pause-list { display: flex; flex-direction: column; gap: clamp(10px, 1.8vh, 14px); margin-top: 4px; }
+/* a choice: a toy block (the paint lighter at the top, faint stripes, lit and dark lips, a hard shadow) */
+.pbtn {
+  appearance: none;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: clamp(50px, 8.5vh, 66px);
+  padding: 6px 18px 6px 10px;
+  border: 3px solid var(--ink);
+  border-radius: 18px;
+  color: #fff;
+  font: 400 clamp(19px, 3.4vh, 26px)/1 'Lilita One', system-ui;
+  letter-spacing: 0.03em;
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+  background:
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.08) 0, rgba(255, 255, 255, 0.08) 12px, rgba(255, 255, 255, 0) 12px, rgba(255, 255, 255, 0) 24px),
+    var(--paint);
+  box-shadow: inset 0 4px 0 rgba(255, 255, 255, 0.3), inset 0 -6px 0 rgba(0, 0, 0, 0.2), 0 6px 0 var(--ink);
+}
+.pbtn b { font-weight: 400; text-shadow: 2px 0 0 var(--ink), -2px 0 0 var(--ink), 0 2px 0 var(--ink), 0 -2px 0 var(--ink), 1.5px 1.5px 0 var(--ink), -1.5px 1.5px 0 var(--ink), 1.5px -1.5px 0 var(--ink), -1.5px -1.5px 0 var(--ink), 0 3px 0 var(--ink); }
+.pbtn .badge { width: clamp(38px, 6.4vh, 50px); height: clamp(38px, 6.4vh, 50px); }
+.pbtn.resume { --paint: linear-gradient(180deg, #fff59a 0%, var(--accent-2) 42%, #ff9f1a 100%); border-color: var(--plum); box-shadow: inset 0 4px 0 rgba(255, 255, 255, 0.55), inset 0 -6px 0 rgba(170, 70, 0, 0.25), 0 6px 0 var(--plum); }
+.pbtn.resume b { text-shadow: 2px 0 0 var(--plum), -2px 0 0 var(--plum), 0 2px 0 var(--plum), 0 -2px 0 var(--plum), 1.5px 1.5px 0 var(--plum), -1.5px 1.5px 0 var(--plum), 1.5px -1.5px 0 var(--plum), -1.5px -1.5px 0 var(--plum), 0 3px 0 var(--plum); }
+.pbtn.options { --paint: linear-gradient(180deg, #a77cf0 0%, #7447c9 60%, #55309c 100%); }
+.pbtn.draw { --paint: linear-gradient(180deg, #4d8be6 0%, var(--crate-blue) 55%, #1d4588 100%); }
+.pbtn.quit { --paint: linear-gradient(180deg, #e2563f 0%, var(--crate-red) 55%, #86241a 100%); }
+/* the block pointed at or with the focus: its badge wiggles */
+#pause-root .pbtn:focus-visible .badge,
+#pause-root.kbd .pbtn:focus .badge { animation: badge-wiggle 900ms ease-in-out infinite; }
+@media (hover: hover) {
+  .pbtn:hover .badge { animation: badge-wiggle 900ms ease-in-out infinite; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pause-card, .pause-head h2, .pause-bomb, .pause-bomb .spark, .pbtn .badge { animation: none !important; }
+}
 
 /* ---------------------------------------------------------------- curtain (src/menu/curtain.ts) */
 /* over the handover between a round and the menus: a lit fuse says the game is working, not stuck */

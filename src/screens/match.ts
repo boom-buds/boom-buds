@@ -1074,7 +1074,7 @@ async function waitScreen(g: Game, draw: () => void, key: number): Promise<void>
         ? ['End the match?', 'It ends for everyone.', 'End the match for everyone']
         : ['Leave the match?', '', 'Leave the match'];
     g.app.input.suspended = true;
-    const choices = [{ label: 'Keep playing', value: 'stay' as const }, { label: quit, value: 'quit' as const, danger: true }];
+    const choices = [{ label: 'Keep playing', value: 'stay' as const, tone: 'resume' as const }, { label: quit, value: 'quit' as const, tone: 'quit' as const }];
     return openPauseMenu(title, note, choices, (c) => (choice = c), 0, 300);
   };
   try {

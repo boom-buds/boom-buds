@@ -40,6 +40,10 @@ export class Menus {
   private opened = false;
   /** the menus are on screen (closed during matches: no screen is mounted then, so none listens to keys or devices) */
   isOpen = false;
+  /** the Options are open over a paused round (openOver) */
+  over = false;
+  private overDone: (() => void) | null = null;
+  private overWas: { screen: ScreenId; stack: ScreenId[] } | null = null;
 
   /** The menus, with their pictures made first (without holding the main thread: see MenuArt.prepare). */
   static async create(g: Game): Promise<Menus> {
@@ -113,6 +117,40 @@ export class Menus {
     return new Promise((res) => (this.resolve = res));
   }
 
+  /**
+   * The Options over a paused round (its pause menu's Options), until Back; the round shows dimmed behind them. The
+   * menus' own place (the screen a match was started from) is kept for when they open again.
+   */
+  openOver(): Promise<void> {
+    this.overDone?.();
+    this.over = true;
+    this.overWas = { screen: this.screen, stack: this.stack };
+    this.screen = 'options';
+    this.stack = [];
+    this.root.classList.add('open', 'over');
+    this.g.app.input.suspended = true;
+    this.redraw();
+    this.nav.start();
+    requestAnimationFrame(() => this.nav.focusFirst());
+    return new Promise((res) => (this.overDone = res));
+  }
+
+  /** The Options over a round closed (Back, or the round went on or ended). */
+  closeOver(): void {
+    if (!this.over) return;
+    this.nav.stop();
+    this.over = false;
+    this.root.classList.remove('open', 'over', 'kbd');
+    if (this.overWas) ({ screen: this.screen, stack: this.stack } = this.overWas);
+    this.overWas = null;
+    this.redraw();
+    this.g.app.input.suspended = false;
+    this.g.ui.flushInput();
+    const done = this.overDone;
+    this.overDone = null;
+    done?.();
+  }
+
   private show(screen: ScreenId, push: boolean): void {
     if (push && screen !== this.screen) this.stack.push(this.screen);
     this.screen = screen;
@@ -132,6 +170,7 @@ export class Menus {
 
   back(): void {
     this.g.ui.menuExit();
+    if (this.over) return this.closeOver();
     const prev = this.stack.pop() ?? 'home';
     this.show(prev === 'lobby' && !this.lobby ? 'network' : prev, false);
   }
@@ -229,6 +268,7 @@ export class Menus {
       },
       save: () => this.g.app.saveSettings(),
       setJoinHook: (h) => (this.nav.joinHook = h),
+      inGame: this.over,
     };
   }
 }
@@ -250,9 +290,9 @@ function App(props: { menus: Menus }): JSX.Element {
   }
   return (
     <Ctx.Provider value={ctx}>
-      <div class={`menu-art ${menus.screen === 'home' ? '' : 'blur'}`} style={{ backgroundImage: `url(${artUrl})` }} />
+      {!menus.over && <div class={`menu-art ${menus.screen === 'home' ? '' : 'blur'}`} style={{ backgroundImage: `url(${artUrl})` }} />}
       {menus.screen !== 'home' && <div class="backdrop" />}
-      {menus.isOpen && <div key={menus.screen} style={{ position: 'absolute', inset: 0 }}>{screen}</div>}
+      {(menus.isOpen || menus.over) && <div key={menus.screen} style={{ position: 'absolute', inset: 0 }}>{screen}</div>}
       {menus.toastMsg && <Toast text={menus.toastMsg.text} bad={menus.toastMsg.bad} />}
     </Ctx.Provider>
   );

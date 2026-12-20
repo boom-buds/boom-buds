@@ -184,9 +184,7 @@ export class MatchRunner {
     await this.gr.prepareLevel(this.s.opts.level);
     g.ui.gamePalette();
     this.presenter.reset();
-    const tune = roundMusic(g.settings, this.s.opts.level, () => g.app.audio.rand(), (id) => g.app.audio.hasSound(id));
-    if (tune < 0) g.app.audio.stopMusic();
-    else g.app.audio.playMusic(tune);
+    this.playRoundMusic();
     this.acc = 0;
     this.pacer.restart();
     this.gr.between = null;
@@ -366,9 +364,10 @@ export class MatchRunner {
       }
       this.syncPause();
       // the on-screen controls' drag-anywhere zones are for playing: not over a pause menu
-      g.app.touch.setRound(!this.menu);
+      g.app.touch.setRound(!this.menu && !this.optionsOpen);
       const box = this.menu?.box;
-      if (this.dirty || box) {
+      // (under the Options, the round drawn at every frame: the HD artwork may be turned on or off there)
+      if (this.dirty || box || this.optionsOpen) {
         this.gr.render(this.s, this.ctx);
         this.dirty = false;
         if (box) this.drawBox(box);
@@ -378,12 +377,12 @@ export class MatchRunner {
         const k = gnwCode(kr);
         if (k === -1) continue;
         if (this.menu) this.menuKey(k);
-        else await this.roundKey(k);
+        else if (!this.optionsOpen) await this.roundKey(k);
         break;
       }
       // a gamepad's Start (or Select) pauses (in the 1997 box, resumes; the modern menu reads the gamepads itself)
       // and ends a demo
-      if (this.padStart() && !this.menu?.html) {
+      if (this.padStart() && !this.menu?.html && !this.optionsOpen) {
         if (!this.menu) await this.roundKey(K.ESC);
         else if (performance.now() >= this.menu.padGraceUntil) this.menuKey(K.ESC);
       }
@@ -392,14 +391,14 @@ export class MatchRunner {
       for (const k of this.padKeys.poll(f.now)) {
         if (this.menu?.box) {
           if (performance.now() >= this.menu.padGraceUntil) this.menuKey(k);
-        } else if (this.menu) break;
+        } else if (this.menu || this.optionsOpen) break;
         else if (session.attract ? k === K.ENTER || k === K.ESC : (k === K.LEFT || k === K.RIGHT || k === K.UP || k === K.DOWN) && this.ffActive() && this.ffControl()) {
           await this.roundKey(k);
         }
       }
       // the on-screen controls: once every person here is out, their arrows set the fast-forward as the keyboard's
       // and a gamepad's do (← → speed, ↑ ↓ pause; ESC is its own key), whoever's keys they are
-      if (!this.menu && !session.attract && g.app.touch.visible && this.ffActive() && this.ffControl()) {
+      if (!this.menu && !this.optionsOpen && !session.attract && g.app.touch.visible && this.ffActive() && this.ffControl()) {
         for (const k of this.touchKeys.poll(g.app.touch.allBits(), f.now)) {
           if (k === K.LEFT || k === K.RIGHT || k === K.UP || k === K.DOWN) await this.roundKey(k);
         }
@@ -561,23 +560,27 @@ export class MatchRunner {
     if (!this.pauseAsked && !pausedNow) return null;
     const net = this.net;
     if (!net) {
-      return { title: 'Game paused', note: null, remote: false, items: [['Resume', 'resume'], ['End this round (draw)', 'draw'], ['Quit the match', 'quit']] };
+      return { title: 'Paused', note: null, remote: false, items: [['Resume', 'resume'], ['End this round (draw)', 'draw'], ['Options', 'options'], ['Quit the match', 'quit']] };
     }
     const mine = this.pauseAsked || !p || p.byId === net.myId;
     return {
-      title: mine ? 'Game paused' : `Paused by ${p.by}`,
+      title: mine ? 'Paused' : `Paused by ${p.by}`,
       note: 'Everybody waits until someone resumes.',
       remote: !mine,
       items:
         net.role === 'host'
-          ? [['Resume', 'resume'], ['End this round for everyone (draw)', 'draw'], ['End the match for everyone', 'quit']]
-          : [['Resume', 'resume'], ['Leave the match', 'quit']],
+          ? [['Resume', 'resume'], ['End this round for everyone (draw)', 'draw'], ['Options', 'options'], ['End the match for everyone', 'quit']]
+          : [['Resume', 'resume'], ['Options', 'options'], ['Leave the match', 'quit']],
     };
   }
 
   /** Each frame: the pause menu and the countdown, as the pause stands. */
   private syncPause(): void {
-    const want = this.wantedMenu();
+    const wanted = this.wantedMenu();
+    // Options over the paused round (the pause menu's): the menu comes back when they close, and they close when the
+    // round goes on (somebody else resumed) or ends
+    if (this.optionsOpen && !wanted) this.g.menus?.closeOver();
+    const want = this.optionsOpen ? null : wanted;
     const key = want ? `${want.title}|${want.items.map((i) => i[0]).join('|')}` : '';
     if (this.menu && this.menu.key !== key) this.closeMenu();
     if (want && !this.menu) this.openMenu(want, key);
@@ -589,22 +592,25 @@ export class MatchRunner {
 
   private openMenu(want: MenuSpec, key: string): void {
     const g = this.g;
-    const actions = want.items.map((i) => i[1]);
+    const box = originalMenus(g.settings) || !g.menus;
+    // (Options are the modern menus': not in the 1997 box)
+    const items = box ? want.items.filter((i) => i[1] !== 'options') : want.items;
+    const actions = items.map((i) => i[1]);
     // a menu opened by someone else's pause ignores this machine's keys, buttons and clicks for a moment (a bomb
     // button pressed just then must not resume); one opened here only the gamepads (another player's bomb button)
     const grace = want.remote ? 800 : 0;
     const padGrace = want.remote ? grace : 300;
-    if (originalMenus(g.settings) || !g.menus) {
-      const box = new MenuBox(g.dlg, want.title, want.note, want.items.map((i) => i[0]), g.ui.col.yellow, g.ui.col.black);
+    if (box) {
+      const b = new MenuBox(g.dlg, want.title, want.note, items.map((i) => i[0]), g.ui.col.yellow, g.ui.col.black);
       const now = performance.now();
-      this.menu = { key, box, html: null, actions, graceUntil: now + grace, padGraceUntil: now + padGrace };
+      this.menu = { key, box: b, html: null, actions, graceUntil: now + grace, padGraceUntil: now + padGrace };
       return;
     }
     g.app.input.suspended = true;
     const html = openPauseMenu(
       want.title,
       want.note ?? '',
-      want.items.map(([label, value]) => ({ label, value, danger: value === 'quit' })),
+      items.map(([label, value]) => ({ label, value, tone: value })),
       (action) => {
         this.closeMenu();
         this.pauseChoice(action);
@@ -635,6 +641,7 @@ export class MatchRunner {
   private pauseChoice(action: PauseAction): void {
     const session = this.g.session;
     if (action === 'resume') this.askResume();
+    else if (action === 'options') this.openOptions();
     else if (action === 'quit') {
       session.goldPlayer = -1;
       session.matchEnd = 2;
@@ -654,6 +661,28 @@ export class MatchRunner {
       this.s.roundOver = 1;
       this.pause = null;
     }
+  }
+
+  /** the pause menu's Options are open over the round (src/menu/index.tsx openOver) */
+  private optionsOpen = false;
+
+  /** Options over the paused round (the HD artwork, the sound...); the pause menu again once they close. */
+  private openOptions(): void {
+    const menus = this.g.menus;
+    if (!menus) return;
+    this.optionsOpen = true;
+    void menus.openOver().then(() => {
+      this.optionsOpen = false;
+      this.dirty = true;
+    });
+  }
+
+  /** The round's music as the settings say (at its start, and when Options over the paused round change them). */
+  playRoundMusic(): void {
+    const g = this.g;
+    const tune = roundMusic(g.settings, this.s.opts.level, () => g.app.audio.rand(), (id) => g.app.audio.hasSound(id));
+    if (tune < 0) g.app.audio.stopMusic();
+    else if (tune !== g.app.audio.currentMusic) g.app.audio.playMusic(tune);
   }
 
   /** A key while the pause menu is open. */
@@ -707,6 +736,7 @@ export class MatchRunner {
 
   /** The round (or the match) is over: no pause any more. */
   private endPause(): void {
+    if (this.optionsOpen) this.g.menus?.closeOver();
     this.closeMenu();
     this.showCountdown(null);
     this.pause = null;
@@ -1147,7 +1177,7 @@ export class MatchRunner {
   }
 }
 
-type PauseAction = 'resume' | 'draw' | 'quit';
+type PauseAction = 'resume' | 'options' | 'draw' | 'quit';
 
 /** The pause as the deciding machine has it (a new pause gets a new number). */
 interface PauseInfo {

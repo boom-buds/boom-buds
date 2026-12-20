@@ -28,7 +28,8 @@ New in the modern menus: every player picks a colour (the bomber picture on thei
 team; in network games everybody does it for their own players and the host for the computer players (the
 original tied colour and team to the player's row). In team games the players' cards are white or red, and the
 list shows how many play for each side. A pause
-menu during rounds (Esc: resume, end the round in a draw, quit the match); between rounds, where the original
+menu during rounds (Esc: resume, end the round in a draw, Options, quit the match; Options there are the
+menus' own, without what would leave the round); between rounds, where the original
 left the match at the first Esc, Esc asks first (keep playing, or quit). In a network game the pause stops
 the round for everybody: the host's command channel carries it, so every machine's simulation stops and goes
 on at the same tick, and the machines keep exchanging inputs meanwhile (nobody is given up on, however long the

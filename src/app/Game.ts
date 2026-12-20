@@ -1,6 +1,7 @@
 // The program: start-up, title sequence, main menu and everything reachable from it
 // (spec: screens §1 program flow).
 
+import type { MatchRunner } from '../screens/round.ts';
 import { leave1997, originalMenus } from './modes.ts';
 import type { App } from './App.ts';
 import { Ui } from '../ui/ui.ts';
@@ -29,8 +30,8 @@ export class Game {
   readonly gnw: Gnw;
   readonly dlg: Dialogs;
   readonly session = new Session();
-  /** the match being played (debugging / tests) */
-  runner: unknown = null;
+  /** the match being played (debugging / tests, the Options over a paused round) */
+  runner: MatchRunner | null = null;
 
   constructor(app: App) {
     this.app = app;

@@ -254,3 +254,77 @@ export function CodeInput(props: { onSubmit: (code: string) => void; autofocus?:
 export function Toast(props: { text: string; bad?: boolean }): JSX.Element {
   return <div class={`toast ${props.bad ? 'bad' : ''}`} role="status">{props.text}</div>;
 }
+
+/** The menus' line icons (the main menu's, the cog of OptionsCog). */
+export type IconName = 'couch' | 'network' | 'pad' | 'book' | 'gear' | 'play';
+
+export function Icon(props: { name: IconName; class?: string }): JSX.Element {
+  const p = { fill: 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' } as const;
+  let body: JSX.Element;
+  switch (props.name) {
+    case 'couch':
+      body = (
+        <g {...p}>
+          <path d="M5 11V8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3" />
+          <path d="M3 13a2 2 0 0 1 4 0v2h10v-2a2 2 0 0 1 4 0v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z" />
+          <path d="M6 18v2M18 18v2" />
+        </g>
+      );
+      break;
+    case 'network':
+      body = (
+        <g {...p}>
+          <circle cx="12" cy="12" r="8.5" />
+          <path d="M3.5 12h17M12 3.5c2.5 2.6 3.6 5.4 3.6 8.5s-1.1 5.9-3.6 8.5M12 3.5C9.5 6.1 8.4 8.9 8.4 12s1.1 5.9 3.6 8.5" />
+        </g>
+      );
+      break;
+    case 'pad':
+      body = (
+        <g {...p}>
+          <path d="M7.5 7h9a5 5 0 0 1 4.8 6.4l-1 3.5a2.5 2.5 0 0 1-4.2 1L14 16h-4l-2.1 1.9a2.5 2.5 0 0 1-4.2-1l-1-3.5A5 5 0 0 1 7.5 7z" />
+          <path d="M8 10.5v3M6.5 12h3" />
+          <circle cx="15.5" cy="11" r="0.6" fill="currentColor" />
+          <circle cx="17.5" cy="13" r="0.6" fill="currentColor" />
+        </g>
+      );
+      break;
+    case 'book':
+      body = (
+        <g {...p}>
+          <circle cx="12" cy="12" r="8.5" />
+          <path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.6" />
+          <circle cx="12" cy="16.6" r="0.6" fill="currentColor" />
+        </g>
+      );
+      break;
+    case 'gear':
+      body = (
+        <g {...p}>
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+        </g>
+      );
+      break;
+    default:
+      body = <path d="M8 5.5v13l10.5-6.5z" fill="currentColor" />;
+  }
+  return (
+    <svg class={props.class ?? 'ico'} viewBox="0 0 24 24" aria-hidden="true">
+      {body}
+    </svg>
+  );
+}
+
+
+/**
+ * The game's Options, from a screen where a match is set up (left of Start): a grey cog without words, so that nobody
+ * takes it for the match's settings, which are on the screen itself.
+ */
+export function OptionsCog(props: { onClick: () => void }): JSX.Element {
+  return (
+    <button class="btn icon cog" aria-label="Options" title="Options: sound, display, HD artwork" onClick={props.onClick}>
+      <Icon name="gear" />
+    </button>
+  );
+}

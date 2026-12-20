@@ -33,6 +33,8 @@ export interface MenuContext {
   save(): void;
   /** a line-up is open: holding a gamepad's button adds a player (null: closed) */
   setJoinHook(h: JoinHook | null): void;
+  /** the screen is open over a paused round (the pause menu's Options): nothing that leaves the round */
+  inGame: boolean;
 }
 
 export const Ctx = createContext<MenuContext>(null as unknown as MenuContext);

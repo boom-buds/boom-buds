@@ -4,7 +4,7 @@
 import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useMenu } from './ctx.ts';
-import { CodeInput, Modal } from './ui.tsx';
+import { CodeInput, Modal, OptionsCog } from './ui.tsx';
 import { NetSession, type JoinOutcome } from '../net/netSession.ts';
 import { relayStatus, watchRelays, type RelayStatus } from '../net/mesh.ts';
 import { normalizeRoomCode } from '../net/room.ts';
@@ -238,7 +238,7 @@ export function NetworkGame(props: { enterLobby: (net: NetSession) => void }): J
 // ------------------------------------------------------------------------------------- lobby
 
 export function Lobby(props: { model: LobbyModel; onLeave: () => void }): JSX.Element {
-  const { g, toast, exit, sound } = useMenu();
+  const { g, toast, exit, sound, go } = useMenu();
   const { model } = props;
   const net = model.net;
   const [, redraw] = useState(0);
@@ -360,6 +360,7 @@ export function Lobby(props: { model: LobbyModel; onLeave: () => void }): JSX.El
           <button class="btn small" onClick={() => void copy()}>Copy link</button>
           {'share' in navigator && <button class="btn small" onClick={() => void share()}>Share</button>}
         </div>
+        <OptionsCog onClick={() => go('options')} />
         {model.isHost ? (
           <button class="btn primary" data-autofocus="" onClick={start}>Start ▶</button>
         ) : (
