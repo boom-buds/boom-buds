@@ -3,7 +3,7 @@
 // in the Controls menu or right from the player setup. Keys are physical positions (KeyboardEvent.code), so
 // a set works the same on QWERTY, AZERTY or QWERTZ keyboards; labels come from the keyboard's layout.
 
-import { touchModeInRounds, type TouchSide } from '../engine/touch.ts';
+import { touchMiddleFits, touchModeInRounds, type TouchSide } from '../engine/touch.ts';
 import {
   codeFromDik,
   connectedPads,
@@ -283,10 +283,11 @@ const TOUCH_MIDDLE = 'touch-middle';
 
 /**
  * "Touch, middle" can be offered: the on-screen keys are the layout (a third cluster in the middle of the bottom
- * edge) and the screen takes five fingers at once or more (three players need it).
+ * edge), the screen takes five fingers at once or more (three players need it), and the middle cluster fits between
+ * the left and right ones (not on a small phone or an upright tablet: they would overlap).
  */
 export function touchMiddleHere(): boolean {
-  return typeof navigator !== 'undefined' && (navigator.maxTouchPoints ?? 0) >= 5 && touchModeInRounds() === 'keys';
+  return typeof navigator !== 'undefined' && (navigator.maxTouchPoints ?? 0) >= 5 && touchModeInRounds() === 'keys' && touchMiddleFits();
 }
 
 /**

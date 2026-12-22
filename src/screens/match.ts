@@ -202,6 +202,9 @@ export async function playMatch(g: Game, params: MatchParams): Promise<void> {
     net.onLeave = out;
     runner.onMachineOut = out;
   }
+  // (Back pauses a match, not a demo: src/app/backPause.ts)
+  const match = !session.attract;
+  if (match) app.setMatch(true);
   try {
     await runner.startRound();
     session.autoContinue = 0;
@@ -225,6 +228,7 @@ export async function playMatch(g: Game, params: MatchParams): Promise<void> {
     // at once, under a curtain — src/menu/curtain.ts)
     if (originalWaits(g.settings)) await ui.delay(1000, () => {});
   } finally {
+    if (match) app.setMatch(false);
     runner.dispose();
     if (net) {
       // a client that leaves the match itself (or is out of it) while it goes on tells the host, which plays its
@@ -723,6 +727,16 @@ interface CampaignStageDef {
  * stage again). Points (the S: count) carry over from stage to stage.
  */
 async function campaignPlay(g: Game, params: MatchParams): Promise<void> {
+  // (Back pauses a campaign as it does a match: src/app/backPause.ts)
+  g.app.setMatch(true);
+  try {
+    await campaignStages(g, params);
+  } finally {
+    g.app.setMatch(false);
+  }
+}
+
+async function campaignStages(g: Game, params: MatchParams): Promise<void> {
   const ui = g.ui;
   const session = g.session;
   const st = g.settings;

@@ -36,8 +36,8 @@ function hdHint(st: HdStatus, tc: boolean): string {
 /** the hint under each choice of On-screen controls (Settings.touchLayout) */
 const TOUCH_HINTS = [
   'Keys on a tablet, a stick and buttons on a phone',
-  'A stick and two buttons at the sides',
-  'In a round, drag anywhere on your side; tap to bomb',
+  'A stick, bomb and special at the bottom of your side',
+  'In a round, drag anywhere on your side; bomb and special keys',
   'Arrow keys, bomb and special at the bottom of your side',
 ];
 

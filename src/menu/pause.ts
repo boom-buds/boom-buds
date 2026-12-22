@@ -1,4 +1,4 @@
-// The pause menu of a round (Esc, or the ESC button on touch screens). The round stands still while the game
+// The pause menu of a round (Esc, or the pause key on touch screens). The round stands still while the game
 // is paused: in a network game for everybody (src/screens/round.ts), and whoever paused, anyone can resume.
 // A toy-block card over the dimmed round: PAUSED in the logo's letters with a lit bomb, a band of hazard tape, and
 // the choices as chunky blocks, each with its icon in a bomb badge (as the main menu's).
@@ -45,7 +45,8 @@ const BOMB =
  * Show the menu; `onChoice` gets the choice, once the menu has closed. Escape / gamepad B pick the first
  * choice. For `graceMs` after it opens, the menu ignores keys, buttons and clicks (it opened because someone
  * else paused: a bomb button pressed at that moment must not choose for the player), and the gamepads for
- * `padGraceMs` (another player of this device may be pressing a bomb button).
+ * `padGraceMs` (another player of this device may be pressing a bomb button). `extra`: a button of the caller's
+ * own, last (the touch controls' full-screen or host key): it does its own thing on a click, and the menu stays.
  */
 export function openPauseMenu<T>(
   title: string,
@@ -54,6 +55,7 @@ export function openPauseMenu<T>(
   onChoice: (v: T) => void,
   graceMs = 0,
   padGraceMs = graceMs,
+  extra: HTMLButtonElement | null = null,
 ): PauseMenu {
   let root = document.getElementById(ROOT_ID);
   if (!root) {
@@ -94,9 +96,24 @@ export function openPauseMenu<T>(
     return b;
   });
   panel.appendChild(list);
+  // the caller's own button, last (in the card's top right corner): chosen with the others' keys, it stays in the
+  // menu (a click does its own thing)
+  if (extra) panel.appendChild(extra);
+  const all = extra ? [...buttons, extra] : buttons;
   host.appendChild(panel);
   host.classList.add('open');
   buttons[0].focus();
+  // the caller's key in the card's corner: where the title would run under it (a narrow card, a long title), the
+  // title goes under the key (measured in the card's own frame: the card and the title come in animated)
+  const keyRoom = () => {
+    if (!extra) return;
+    panel.classList.remove('key-above');
+    // (the title, the head's right-most: its box in the card, without its tilt)
+    const over = h.offsetLeft + h.offsetWidth > extra.offsetLeft && h.offsetTop < extra.offsetTop + extra.offsetHeight;
+    if (over) panel.classList.add('key-above');
+  };
+  keyRoom();
+  if (extra) window.addEventListener('resize', keyRoom);
   const t0 = performance.now();
   const ready = () => performance.now() >= t0 + graceMs;
   const padReady = () => performance.now() >= t0 + Math.max(graceMs, padGraceMs);
@@ -107,7 +124,9 @@ export function openPauseMenu<T>(
     if (closed) return;
     closed = true;
     window.removeEventListener('keydown', onKey, true);
+    window.removeEventListener('resize', keyRoom);
     cancelAnimationFrame(raf);
+    if (extra && extra.parentNode === panel) panel.removeChild(extra);
     panel.remove();
     if (!host.childElementCount) host.classList.remove('open', 'kbd');
   };
@@ -118,10 +137,14 @@ export function openPauseMenu<T>(
   };
   buttons.forEach((b, i) => (b.onclick = () => choose(i)));
   const move = (d: number) => {
-    const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
-    buttons[i < 0 ? 0 : (i + d + buttons.length) % buttons.length].focus();
+    const i = all.indexOf(document.activeElement as HTMLButtonElement);
+    all[i < 0 ? 0 : (i + d + all.length) % all.length].focus();
   };
   const activate = () => {
+    if (extra && document.activeElement === extra) {
+      if (ready()) extra.click();
+      return;
+    }
     const i = buttons.indexOf(document.activeElement as HTMLButtonElement);
     if (i >= 0) choose(i);
   };

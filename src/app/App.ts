@@ -11,6 +11,8 @@ import { Input, type KeyEventRecord, type PointerRecord } from '../engine/input.
 import { AudioEngine } from '../engine/audio.ts';
 import { TouchControls, isTouchDevice } from '../engine/touch.ts';
 import { enterFullscreenLandscape } from '../engine/mobile.ts';
+import { syncUpright, toLayout, layoutSize, uprightOn, lockOrientation } from '../engine/upright.ts';
+import { BackPause } from './backPause.ts';
 import { loadJson, type TextJson } from '../engine/assets.ts';
 import { loadSettings, saveSettings, type Settings } from './settings.ts';
 import { diagParam, showDiag } from './diag.ts';
@@ -80,17 +82,21 @@ export class App {
       if (this.isTouch && e.isTrusted && !(document.activeElement instanceof HTMLInputElement) && e.key !== 'Unidentified') this.setTouchMode(false);
     }, { capture: true });
     this.touch = new TouchControls(document.body);
-    // (other touch players, or the controls shown or hidden: a round's picture moves)
-    this.touch.onChange = () => {
-      if (this.roundLayout) this.layout();
-    };
+    // (other touch players, the controls shown or hidden, a match starting or ending: a round's picture moves, and
+    // one player may play upright: upright.ts)
+    this.touch.onChange = () => this.layout();
     this.input.onGesture = () => this.audio.unlock();
     // iOS only accepts some events as the gesture that may start audio
     for (const ev of ['touchend', 'click', 'keyup']) window.addEventListener(ev, () => this.audio.unlock(), { capture: true });
-    // on-screen ESC: Esc, or Ctrl-Q when held (quits a round)
+    // the on-screen pause key: Esc, or Ctrl-Q when held (quits a round)
     this.touch.onMenu = (long) => (long ? this.input.injectKey(0x10, true) : this.input.injectKey(0x01));
-    this.input.toGame = (cx, cy) => {
+    this.touch.touchScreen = () => this.isTouch;
+    // Back pauses a match played with the touch controls (src/app/backPause.ts): it is Esc
+    this.back = new BackPause(() => this.touch.visible, () => this.input.injectKey(0x01));
+    // (a position on the screen, in the layout's own frame: it may be turned, upright.ts)
+    this.input.toGame = (sx, sy) => {
       const v = this.renderer.viewport;
+      const [cx, cy] = toLayout(sx, sy);
       return [Math.floor((cx - v.x) / v.scale), Math.floor((cy - v.y) / v.scale)];
     };
     // over the game picture the game draws its own cursor (or none); beside it, in the bars, the mouse is the
@@ -98,7 +104,8 @@ export class App {
     window.addEventListener('pointermove', (e) => {
       if (e.pointerType === 'touch') return;
       const v = this.renderer.viewport;
-      const inside = e.clientX >= v.x && e.clientX < v.x + v.w && e.clientY >= v.y && e.clientY < v.y + v.h;
+      const [x, y] = toLayout(e.clientX, e.clientY);
+      const inside = x >= v.x && x < v.x + v.w && y >= v.y && y < v.y + v.h;
       const want = inside ? 'none' : 'default';
       if (canvas.style.cursor !== want) canvas.style.cursor = want;
     });
@@ -108,6 +115,9 @@ export class App {
     this.showFps = params.has('fps');
     window.addEventListener('resize', () => this.layout());
     window.visualViewport?.addEventListener('resize', () => this.layout());
+    // (a turned upright match turns the other way with the screen)
+    window.addEventListener('orientationchange', () => this.layout());
+    screen.orientation?.addEventListener?.('change', () => this.layout());
   }
 
   async init(): Promise<void> {
@@ -133,6 +143,17 @@ export class App {
     this.schedule();
   }
 
+  private back: BackPause;
+
+  /** A match starts or ends (its rounds and the screens between them): Back pauses it, and the touch controls know. */
+  setMatch(on: boolean): void {
+    this.touch.setMatch(on);
+    this.back.setMatch(on);
+    // one player plays the match upright, the screen locked so where the browser can (full screen), sideways again after
+    this.layout();
+    if (document.fullscreenElement || (document as Document & { webkitFullscreenElement?: Element }).webkitFullscreenElement) lockOrientation(uprightOn());
+  }
+
   /** classic menus: the on-screen controls follow the touch mode; the modern menus show them per match */
   touchAuto = true;
 
@@ -143,11 +164,12 @@ export class App {
   }
 
   layout(): void {
-    const vv = window.visualViewport;
-    const w = vv ? vv.width : window.innerWidth;
-    const h = vv ? vv.height : window.innerHeight;
+    // one player with the keys or the stick on a phone or a tablet plays a match upright (upright.ts): the layout's
+    // own size, which a turned layout has swapped
     this.touch.pref = this.settings.touchLayout | 0;
-    // a round played with the on-screen keys: the picture where no key is
+    syncUpright(this.touch.uprightWanted());
+    const { w, h } = layoutSize();
+    // a round played with the on-screen controls: the picture where no key is, the corner keys included
     const box = this.roundLayout ? this.touch.pictureBox(w, h) : undefined;
     // whole-number scaling of the game's 640x480 (Sharp pixels): not of the HD picture, drawn smooth at any size
     const integer = !!this.settings.integerScale && this.renderer.hdScale === 1;
@@ -155,11 +177,12 @@ export class App {
     this.touch.layout(w, h, this.renderer.viewport);
   }
 
-  /** A round is being played (its pause menu included): the screen is laid out for it. */
+  /** A round is being played (its pause menu included): the screen is laid out for it, the corner keys up. */
   private roundLayout = false;
   setRoundLayout(on: boolean): void {
     if (on === this.roundLayout) return;
     this.roundLayout = on;
+    this.touch.setCorner(on);
     this.layout();
   }
 

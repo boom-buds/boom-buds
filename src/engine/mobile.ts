@@ -1,5 +1,7 @@
 // Mobile helpers: landscape-only presentation, fullscreen and orientation lock.
 
+import { uprightOn, lockOrientation } from './upright.ts';
+
 const ROTATE_CSS = `
 #rotate { position: fixed; inset: 0; z-index: 50; display: none; flex-direction: column; align-items: center; justify-content: center;
   gap: 14px; padding: 24px; text-align: center; color: #fff; background: #140c2e; overflow: hidden; }
@@ -13,7 +15,8 @@ const ROTATE_CSS = `
 @media (prefers-reduced-motion: reduce) { #rotate .phone { animation: none; transform: rotate(-90deg); } }
 `;
 
-/** A friendly 'turn your phone (tablet) sideways' screen over everything while a touch device is held upright. */
+/** A friendly 'turn your phone (tablet) sideways' screen over everything while a touch device is held upright (not
+ * during a match played upright: upright.ts). */
 export function setupOrientationOverlay(artUrl?: string): () => boolean {
   const style = document.createElement('style');
   style.textContent = ROTATE_CSS;
@@ -32,18 +35,20 @@ export function setupOrientationOverlay(artUrl?: string): () => boolean {
   document.body.appendChild(el);
   const isPortrait = () => {
     const coarse = matchMedia('(pointer: coarse)').matches;
-    return coarse && window.innerHeight > window.innerWidth;
+    return coarse && window.innerHeight > window.innerWidth && !uprightOn();
   };
   const update = () => {
     el.style.display = isPortrait() ? 'flex' : 'none';
   };
   window.addEventListener('resize', update);
   window.addEventListener('orientationchange', update);
+  window.addEventListener('bb-upright', update);
   update();
   return isPortrait;
 }
 
-/** Enter fullscreen and lock to landscape where supported (must be called from a user gesture). */
+/** Enter fullscreen and lock to landscape where supported, upright during a match played upright (must be called
+ * from a user gesture). */
 export async function enterFullscreenLandscape(): Promise<void> {
   const doc = document as Document & { webkitFullscreenElement?: Element };
   if (!document.fullscreenElement && !doc.webkitFullscreenElement) {
@@ -55,10 +60,5 @@ export async function enterFullscreenLandscape(): Promise<void> {
       /* not allowed (iOS Safari): fine */
     }
   }
-  const orientation = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
-  try {
-    await orientation.lock?.('landscape');
-  } catch {
-    /* unsupported */
-  }
+  lockOrientation(uprightOn());
 }

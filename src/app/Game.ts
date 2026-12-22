@@ -23,6 +23,7 @@ import { classicInput, findSet } from './controls.ts';
 import { INPUT_OFF, AI_DEFAULT } from './session.ts';
 import { K } from '../ui/menuInput.ts';
 import { SCREEN_W, SCREEN_H } from '../engine/constants.ts';
+import { layoutSize } from '../engine/upright.ts';
 
 export class Game {
   readonly app: App;
@@ -146,7 +147,7 @@ export class Game {
       if (hide) return;
       if (back.offsetWidth) size = { w: back.offsetWidth, h: back.offsetHeight };
       const v = this.app.renderer.viewport;
-      const room = window.innerWidth - (v.x + v.w) >= size.w + 16 || v.y >= size.h + 16;
+      const room = layoutSize().w - (v.x + v.w) >= size.w + 16 || v.y >= size.h + 16;
       back.classList.toggle('over', !room);
     };
     place();

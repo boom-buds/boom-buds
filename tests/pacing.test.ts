@@ -4,7 +4,7 @@
 // millisecond (which made the old sum of refresh times skip a tick, then make two, at a steady 60 Hz).
 
 import { describe, expect, test } from 'vitest';
-import { MAX_BEHIND_MS, Pacer, STEP_MS } from '../src/app/pacing.ts';
+import { FF_BUDGET_MS, MAX_BEHIND_MS, MAX_STEPS, moreTicks, Pacer, STEP_MS } from '../src/app/pacing.ts';
 
 /** A random number generator that gives the same numbers every run. */
 function rng(seed: number): () => number {
@@ -209,5 +209,57 @@ describe('timestamps that wobble', () => {
       return n;
     };
     expect(ticks(old, 59.94, 0).filter((n) => n !== 1).length).toBeGreaterThan(0);
+  });
+});
+
+describe('fast-forward: the ticks of a refresh (round.ts, with moreTicks)', () => {
+  /** The ticks a refresh makes: the pacer's, times the speed, while moreTicks lets it (each tick taking `tickMs`). */
+  const made = (due: number, speed: number, tickMs = 0) => {
+    let steps = 0;
+    while (steps < due && moreTicks(steps, speed, steps * tickMs)) steps++;
+    return steps;
+  };
+  /** A screen of `hz` for ten seconds, the page missing each refresh with chance `miss`: ticks a second, in sixties. */
+  const rate = (hz: number, speed: number, miss = 0) => {
+    const r = rng(3);
+    const pacer = new Pacer();
+    let ticks = 0;
+    let first = 0;
+    let last = 0;
+    for (let k = 1; k * (1000 / hz) < 10_000; k++) {
+      if (k > 2 && r() < miss) continue;
+      const at = 5000 + k * (1000 / hz);
+      const n = made(pacer.refresh(at) * speed, speed);
+      if (k > hz) {
+        first ||= at;
+        ticks += n;
+        last = at;
+      }
+    }
+    return (ticks / ((last - first) / 1000)) / 60;
+  };
+
+  test('a box that shows every other refresh of its 60 Hz screen, or misses some: every speed from 1× to 8× is that fast (4× to 8× all ran at 4× with 8 ticks a refresh)', () => {
+    for (const [hz, miss] of [[60, 0], [30, 0], [60, 0.3], [30, 0.2]]) {
+      // (as fast as 1× is there: a page held up longer than MAX_BEHIND_MS drops the time lost, at every speed)
+      const one = rate(hz, 1, miss);
+      if (!miss) expect(one).toBeCloseTo(1, 1);
+      for (let speed = 2; speed <= 8; speed++) expect(rate(hz, speed, miss) / one).toBeCloseTo(speed, 2);
+    }
+  });
+
+  test('a page held up: at most MAX_STEPS ticks at the normal speed, as before, and MAX_STEPS times the speed in fast-forward', () => {
+    expect(made(1000, 1)).toBe(MAX_STEPS);
+    expect(made(1000, 0)).toBe(MAX_STEPS);
+    expect(made(1000, 4)).toBe(4 * MAX_STEPS);
+    expect(made(1000, 8)).toBe(8 * MAX_STEPS);
+  });
+
+  test('a box whose ticks are slow: past MAX_STEPS, no tick once the refresh has spent FF_BUDGET_MS on them (never fewer than before)', () => {
+    // 3 ms a tick: the 8 ticks take 24 ms, past the budget: no more
+    expect(made(16, 8, 3)).toBe(MAX_STEPS);
+    // 1 ms a tick: up to the budget
+    expect(made(64, 8, 1)).toBe(Math.ceil(FF_BUDGET_MS));
+    expect(made(16, 8, 1)).toBe(16);
   });
 });

@@ -5,7 +5,7 @@
 import type { JSX } from 'preact';
 import { ACTION_LABELS, isRemoteSet, keyLabel, type ControlSet } from '../app/controls.ts';
 import type { PadHalf } from '../engine/input.ts';
-import { touchModeInRounds, type TouchSide } from '../engine/touch.ts';
+import { touchModeInRounds, type TouchMode, type TouchSide } from '../engine/touch.ts';
 
 /** The three things a bomber is told to do, in the colours the drawing and its legend share. */
 const ROLES = ['move', 'bomb', 'special'] as const;
@@ -156,53 +156,62 @@ function Remote(): JSX.Element {
   );
 }
 
-/** A phone or tablet: the on-screen stick and buttons, or the keys (src/engine/touch.ts). */
-function Touch(props: { side?: TouchSide; keys: boolean }): JSX.Element {
+/**
+ * A phone or tablet: the player's panel (src/engine/touch.ts panelAt), in the player's place ("Touch controls": the
+ * left), the special above the bomb key, both 1.25 keys wide, then the arrows in an inverted T or the stick; with the
+ * drag-anywhere zones the two action keys side by side in the corner (in a pitch of 28 and a gap of 5: the keyboard's
+ * proportions, so that the wide keys read as wide).
+ */
+function Touch(props: { side?: TouchSide; mode: TouchMode }): JSX.Element {
   const side = props.side ?? 'both';
-  if (props.keys) {
-    // one cluster at the bottom, in the player's place ("Touch controls": the left): B above A, both 1.25 keys
-    // wide, then the arrows in an inverted T (src/engine/touch.ts clusterKeys, in a pitch of 28 and a gap of 5:
-    // the keyboard's proportions, so that the wide keys read as wide)
-    const P = 28;
-    const g = 5;
-    const k = P - g;
-    const wide = Math.floor(1.25 * P) - g;
-    const arrows = Math.floor(1.25 * P);
-    const w = arrows + 2 * P + k;
-    const x0 = side === 'right' ? 220 - w : side === 'middle' ? 120 - w / 2 : 20;
-    const top = 132 - P - k;
-    const key = (x: number, y: number, cls: string, kw = k) => <rect class={`part on ${cls}`} x={x0 + x} y={y} width={kw} height={k} rx="3" />;
+  const P = 28;
+  const g = 5;
+  const k = P - g;
+  const wide = Math.floor(1.25 * P) - g;
+  const arrows = Math.floor(1.25 * P);
+  const w = arrows + 2 * P + k;
+  const key = (x: number, y: number, cls: string, kw = k) => <rect class={`part on ${cls}`} x={x} y={y} width={kw} height={k} rx="3" />;
+  const other = (
+    <>
+      {side === 'left' && <text class="cart-label off" x="186" y="124" text-anchor="middle">other player</text>}
+      {side === 'right' && <text class="cart-label off" x="54" y="124" text-anchor="middle">other player</text>}
+    </>
+  );
+  if (props.mode === 'zones') {
+    // the action keys in the bottom corner of the player's side (two players: stacked at its outer edge)
+    const lone = side === 'both' || side === 'middle';
+    const x = side === 'right' ? 220 - wide : 20;
     return (
-      <svg class="cart-svg touch" viewBox="0 0 240 150" role="img" aria-label="on-screen keys">
+      <svg class="cart-svg touch" viewBox="0 0 240 150" role="img" aria-label="on-screen action keys">
         <rect class="cart-shell" x="6" y="10" width="228" height="130" rx="14" />
-        {key(0, top, 'special', wide)}
-        {key(0, top + P, 'bomb', wide)}
-        {key(arrows + P, top, 'move')}
-        {key(arrows, top + P, 'move')}
-        {key(arrows + P, top + P, 'move')}
-        {key(arrows + 2 * P, top + P, 'move')}
-        {side === 'left' && <text class="cart-label off" x="186" y="124" text-anchor="middle">other player</text>}
-        {side === 'right' && <text class="cart-label off" x="54" y="124" text-anchor="middle">other player</text>}
+        {lone ? key(20, 132 - k, 'special', wide) : key(x, 75 - g / 2 - k, 'special', wide)}
+        {lone ? key(20 + wide + g, 132 - k, 'bomb', wide) : key(x, 75 + g / 2, 'bomb', wide)}
+        {other}
       </svg>
     );
   }
+  const x0 = side === 'right' ? 220 - w : side === 'middle' ? 120 - w / 2 : 20;
+  const top = 132 - P - k;
+  const stick = Math.round((115.2 / 58) * P);
   return (
-    <svg class="cart-svg touch" viewBox="0 0 240 150" role="img" aria-label="on-screen controls">
+    <svg class="cart-svg touch" viewBox="0 0 240 150" role="img" aria-label={props.mode === 'keys' ? 'on-screen keys' : 'on-screen controls'}>
       <rect class="cart-shell" x="6" y="10" width="228" height="130" rx="14" />
-      {side !== 'right' && (
+      {key(x0, top, 'special', wide)}
+      {key(x0, top + P, 'bomb', wide)}
+      {props.mode === 'keys' ? (
         <>
-          <circle class="cart-well on" cx="52" cy="92" r="26" />
-          <circle class="part on move" cx="52" cy="92" r="14" />
+          {key(x0 + arrows + P, top, 'move')}
+          {key(x0 + arrows, top + P, 'move')}
+          {key(x0 + arrows + P, top + P, 'move')}
+          {key(x0 + arrows + 2 * P, top + P, 'move')}
+        </>
+      ) : (
+        <>
+          <circle class="cart-well on" cx={x0 + arrows + 1.5 * k + g} cy={top + (P + k) / 2} r={stick / 2} />
+          <circle class="part on move" cx={x0 + arrows + 1.5 * k + g} cy={top + (P + k) / 2} r={stick / 4} />
         </>
       )}
-      {side !== 'left' && (
-        <>
-          <circle class="part on bomb" cx="178" cy="100" r="15" />
-          <circle class="part on special" cx="210" cy="74" r="15" />
-        </>
-      )}
-      {side === 'left' && <text class="cart-label off" x="170" y="96" text-anchor="middle">other player</text>}
-      {side === 'right' && <text class="cart-label off" x="70" y="96" text-anchor="middle">other player</text>}
+      {other}
     </svg>
   );
 }
@@ -248,18 +257,14 @@ export function ControllerArt(props: { set: ControlSet | null; lit?: Set<string>
     const mode = touchModeInRounds();
     return (
       <div class="cart">
-        <Touch side={s.side} keys={mode === 'keys'} />
+        <Touch side={s.side} mode={mode} />
         <Legend
           what={
             mode === 'keys'
               ? { move: 'the arrow keys', bomb: 'the bomb key', special: 'the lightning key, above it' }
               : mode === 'zones'
-                ? { move: 'drag anywhere on your side', bomb: 'a quick tap, or the big button', special: 'the second button' }
-                : {
-                    move: s.side === 'right' ? 'the right-hand stick' : 'the stick on screen',
-                    bomb: 'the big button',
-                    special: 'the second button',
-                  }
+                ? { move: 'drag anywhere on your side', bomb: 'the bomb key', special: 'the lightning key' }
+                : { move: 'the stick on screen', bomb: 'the bomb key', special: 'the lightning key, above it' }
           }
         />
       </div>

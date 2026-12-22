@@ -154,6 +154,8 @@ export class Menus {
   private show(screen: ScreenId, push: boolean): void {
     if (push && screen !== this.screen) this.stack.push(this.screen);
     this.screen = screen;
+    // the very-corner key at the top right: the main screen's (full screen, or a host app's key), a host's on the others
+    this.g.app.touch.setMenuCorner(screen === 'home' ? 'home' : 'other');
     const m = MUSIC[screen];
     if (m && m !== this.music) {
       this.music = m;
@@ -179,6 +181,7 @@ export class Menus {
     this.nav.stop();
     this.root.classList.remove('open');
     this.isOpen = false;
+    this.g.app.touch.setMenuCorner(null);
     // (the screen unmounts: what it showed is kept in the settings and the lobby, and comes back with the menus)
     this.redraw();
     this.g.app.canvas.style.visibility = '';

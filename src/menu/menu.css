@@ -552,6 +552,10 @@
   color: rgba(255, 255, 255, 0.7);
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
 }
+/* the main screen's corner key at the top right (src/engine/touch.ts, html.corner-menu; --ck-w its width): the foot's
+   items keep left of it; on the other screens (a host app's key, html.corner-menu-bar) the top bar keeps clear of it */
+.corner-menu .home .foot { right: calc(var(--ck-w, 56px) + 14px); }
+.corner-menu-bar .topbar { padding-right: var(--ck-w, 56px); }
 /* short screens (phones in landscape): logo above, the two ways to play side by side */
 @media (max-height: 540px) {
   .home { padding-top: max(10px, env(safe-area-inset-top)); }
@@ -1389,6 +1393,35 @@ details.ways > .item:first-of-type { border-top: 1px solid rgba(255, 231, 163, 0
 @media (prefers-reduced-motion: reduce) {
   .pause-card, .pause-head h2, .pause-bomb, .pause-bomb .spark, .pbtn .badge { animation: none !important; }
 }
+/* the touch controls' very-corner key (full screen, or the car's key) in the pause card's top right corner, under the
+   hazard tape (src/engine/touch.ts pauseScreenKey): its icon on a small toy block, its name for screen readers only;
+   the card's choices keep the whole height, a phone's too */
+#pause-root .pause-card > .screen-key {
+  appearance: none;
+  position: absolute;
+  top: calc(clamp(10px, 1.8vh, 14px) + 10px);
+  right: 12px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: clamp(40px, 7vh, 52px);
+  height: clamp(40px, 7vh, 52px);
+  margin: 0;
+  padding: 0;
+  border: 3px solid var(--ink);
+  border-radius: 12px;
+  color: var(--cream);
+  cursor: pointer;
+  background: linear-gradient(180deg, #7a6a99 0%, #4b3a6b 60%, #36264f 100%);
+  box-shadow: inset 0 3px 0 rgba(255, 255, 255, 0.25), inset 0 -4px 0 rgba(0, 0, 0, 0.2), 0 4px 0 var(--ink);
+}
+#pause-root .screen-key .screen-icon { display: flex; width: 58%; height: 58%; }
+#pause-root .screen-key .screen-icon svg { display: block; width: 100%; height: 100%; }
+/* (a narrow card or a long title: the title under the key) */
+.pause-card.key-above .pause-head { margin-top: clamp(40px, 7vh, 52px); }
+#pause-root .screen-key .screen-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
 
 /* ---------------------------------------------------------------- curtain (src/menu/curtain.ts) */
 /* over the handover between a round and the menus: a lit fuse says the game is working, not stuck */
@@ -1468,6 +1501,8 @@ a.btn .ico { width: 16px; height: 16px; }
 @keyframes back-today-edge { from { background-position: 0 0, 0% 0; } to { background-position: 0 0, 150% 0; } }
 @media (prefers-reduced-motion: reduce) { .back-today { animation: none; } }
 /* over the picture: faded until pointed at */
+/* hidden during rounds (Game.classicMenus): its display would otherwise keep it over the corner keys */
+.back-today[hidden] { display: none; }
 .back-today.over { opacity: 0.6; }
 .back-today.over:hover { opacity: 1; }
 

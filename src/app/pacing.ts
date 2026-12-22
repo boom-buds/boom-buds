@@ -22,6 +22,29 @@ export const STEP_MS = 1000 / 60;
 export const MAX_BEHIND_MS = 100;
 /** the refreshes the screen's period is taken from */
 const HISTORY = 30;
+/** At most this many ticks per refresh at the normal speed: a page that was held up does not race to catch up. */
+export const MAX_STEPS = 8;
+/**
+ * Fast-forward: past MAX_STEPS ticks in one refresh, more only while that refresh's ticks have taken less than this
+ * (milliseconds).
+ */
+export const FF_BUDGET_MS = 1000 / 60;
+
+/**
+ * Another tick at this refresh, `steps` made already in `spentMs`, the round running `speed` times as fast (round.ts:
+ * the fast-forward, once every person is out). MAX_STEPS at any speed; in fast-forward, up to MAX_STEPS times the
+ * speed (the same stretch of the game: a page held up still does not race) while the box has the time.
+ *
+ * Until 18 December 2026 every speed had the one cap of MAX_STEPS ticks per refresh: a box that shows every other
+ * refresh of a 60 Hz screen (two ticks per picture: 8 at 4×) ran 4×, 5×, 6×, 7× and 8× all at 4×, and on any box a
+ * refresh missed at 5× or more lost the ticks it was owed: ← slowed the round, → did not speed it up. A box whose
+ * ticks are slow is not held up longer than before: past MAX_STEPS, no tick once the refresh's ticks have taken
+ * FF_BUDGET_MS.
+ */
+export function moreTicks(steps: number, speed: number, spentMs: number): boolean {
+  if (steps < MAX_STEPS) return true;
+  return speed > 1 && steps < MAX_STEPS * speed && spentMs < FF_BUDGET_MS;
+}
 
 export class Pacer {
   /** the screen's time between two refreshes (milliseconds; 0 until measured) */

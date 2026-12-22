@@ -37,13 +37,12 @@ import { MenuBox } from '../ui/dialogs.ts';
 import { fastForward, originalMenus, mode1997 } from '../app/modes.ts';
 import { playersAliveCount } from '../game/sim/players.ts';
 import { timeRemainingS } from '../game/sim/enclosure.ts';
-import { Pacer } from '../app/pacing.ts';
+import { MAX_STEPS, moreTicks, Pacer } from '../app/pacing.ts';
 import { roundMusic } from '../app/music.ts';
 import { cartsRiding } from '../game/sim/carts.ts';
+import { layoutSize } from '../engine/upright.ts';
 
 const STEP_MS = 1000 / 60;
-/** at most this many simulation steps per display frame (a stalled tab must not fast-forward) */
-const MAX_STEPS = 8;
 /** fast-forward speeds: once only computer players are left the round starts running 4× as fast; 1× to 8× */
 const FF_START = 4;
 const FF_MAX = 8;
@@ -344,9 +343,10 @@ export class MatchRunner {
         const speed = this.speedNow();
         this.showBadge(paused ? null : this.speedNote(speed));
         // the ticks of this refresh, times the fast-forward speed (src/app/pacing.ts: one per refresh of a 60 Hz
-        // screen, a missed refresh made up at the next one)
-        const due = Math.min(this.pacer.refresh(f.now) * speed, Math.max(MAX_STEPS, speed));
-        for (let steps = 0; steps < due && !this.s.roundOver; steps++) {
+        // screen, a missed refresh made up at the next one; at most MAX_STEPS, more in fast-forward: moreTicks)
+        const due = this.pacer.refresh(f.now) * speed;
+        const t0 = performance.now();
+        for (let steps = 0; steps < due && !this.s.roundOver && (steps < MAX_STEPS || moreTicks(steps, speed, performance.now() - t0)); steps++) {
           for (let i = 0; i < 10; i++) {
             this.prevPos[2 * i] = this.s.players[i].x;
             this.prevPos[2 * i + 1] = this.s.players[i].y;
@@ -363,8 +363,9 @@ export class MatchRunner {
         this.wasBetween = between;
       }
       this.syncPause();
-      // the on-screen controls' drag-anywhere zones are for playing: not over a pause menu
-      g.app.touch.setRound(!this.menu && !this.optionsOpen);
+      // the on-screen controls' drag-anywhere zones are for playing: not over a pause menu (and a host's corner key
+      // pauses this device's own round first: not a network game's, not a demo)
+      g.app.touch.setRound(!this.menu && !this.optionsOpen, !session.net && !session.attract);
       const box = this.menu?.box;
       // (under the Options, the round drawn at every frame: the HD artwork may be turned on or off there)
       if (this.dirty || box || this.optionsOpen) {
@@ -397,7 +398,7 @@ export class MatchRunner {
         }
       }
       // the on-screen controls: once every person here is out, their arrows set the fast-forward as the keyboard's
-      // and a gamepad's do (← → speed, ↑ ↓ pause; ESC is its own key), whoever's keys they are
+      // and a gamepad's do (← → speed, ↑ ↓ pause; the pause key is its own key), whoever's keys they are
       if (!this.menu && !this.optionsOpen && !session.attract && g.app.touch.visible && this.ffActive() && this.ffControl()) {
         for (const k of this.touchKeys.poll(g.app.touch.allBits(), f.now)) {
           if (k === K.LEFT || k === K.RIGHT || k === K.UP || k === K.DOWN) await this.roundKey(k);
@@ -500,13 +501,15 @@ export class MatchRunner {
 
   /**
    * A gamepad's Start button (or Select, nearer to whoever plays the left half of a gamepad) was just pressed (a
-   * gamepad's first reading in a round only notes what is held).
+   * gamepad's first reading in a round only notes what is held). The TV app's remote holds nothing: it appears with
+   * its first key, so its first reading pressed is a press (a car's or a tablet's Back in a round, the first time).
    */
   private padStart(): boolean {
     let hit = false;
     for (const gp of connectedPads()) {
       const on = !!gp.buttons[9]?.pressed || !!gp.buttons[8]?.pressed;
-      if (on && this.startWas[gp.index] === false) hit = true;
+      const was = this.startWas[gp.index] ?? (gp.id === TV_REMOTE ? false : undefined);
+      if (on && was === false) hit = true;
       this.startWas[gp.index] = on;
     }
     return hit;
@@ -617,6 +620,8 @@ export class MatchRunner {
       },
       grace,
       padGrace,
+      // the touch controls' very-corner key as a button of the menu (full screen, or a host app's key)
+      g.app.touch.pauseScreenKey(),
     );
     this.menu = { key, box: null, html, actions, graceUntil: performance.now() + grace, padGraceUntil: performance.now() + padGrace };
   }
@@ -640,8 +645,11 @@ export class MatchRunner {
   /** A choice in the pause menu. */
   private pauseChoice(action: PauseAction): void {
     const session = this.g.session;
-    if (action === 'resume') this.askResume();
-    else if (action === 'options') this.openOptions();
+    if (action === 'resume') {
+      this.askResume();
+      // full screen again where the browser left it during the match (Android's Back)
+      this.g.app.touch.resumed();
+    } else if (action === 'options') this.openOptions();
     else if (action === 'quit') {
       session.goldPlayer = -1;
       session.matchEnd = 2;
@@ -691,7 +699,7 @@ export class MatchRunner {
     if (performance.now() < m.graceUntil) return;
     let c = -1;
     if (m.box) c = m.box.key(k);
-    else if (k === K.ESC) c = 0; // the ESC button of the touch controls (the modern menu has the keyboard)
+    else if (k === K.ESC) c = 0; // the pause key of the touch controls (the modern menu has the keyboard)
     if (c < 0) return;
     this.closeMenu();
     this.pauseChoice(m.actions[c]);
@@ -831,7 +839,8 @@ export class MatchRunner {
       this.gaveBackAt = now;
     }
     let steps = 0;
-    while (this.acc >= STEP_MS && steps < MAX_STEPS) {
+    const t0 = performance.now();
+    while (this.acc >= STEP_MS && (steps < MAX_STEPS || moreTicks(steps, speed, performance.now() - t0))) {
       this.sampleInputs();
       const inputs = this.inputs;
       if (rb.advance((p) => inputs[p])) this.lastAdvance = performance.now();
@@ -843,7 +852,7 @@ export class MatchRunner {
       steps++;
       if (this.s.roundOver) break;
     }
-    if (steps >= MAX_STEPS) this.acc = 0;
+    if (steps >= MAX_STEPS && !moreTicks(steps, speed, performance.now() - t0)) this.acc = 0;
   }
 
   private delaysAt = 0;
@@ -1138,12 +1147,16 @@ export class MatchRunner {
       this.badge = el;
     }
     if (this.badge.textContent !== text) this.badge.textContent = text;
-    // at the screen's foot; with the keys on the screen, at the foot of the round's picture above them (not over
-    // the keys, which set the fast-forward too)
+    // at the screen's foot; with the keys or the stick on the screen, at the foot of the round's picture above them
+    // (not over the controls, which set the fast-forward too), in the middle of the picture (beside a lone player's
+    // panel it is off the screen's middle)
     const touch = this.g.app.touch;
     const pic = this.g.app.renderer.viewport;
-    const bottom = touch.visible && touch.mode === 'keys' ? `${Math.round(window.innerHeight - (pic.y + pic.h)) + 12}px` : 'max(12px,env(safe-area-inset-bottom))';
+    const keys = touch.visible && touch.mode !== 'zones';
+    const bottom = keys ? `${Math.round(layoutSize().h - (pic.y + pic.h)) + 12}px` : 'max(12px,env(safe-area-inset-bottom))';
     if (this.badge.style.bottom !== bottom) this.badge.style.bottom = bottom;
+    const left = keys ? `${Math.round(pic.x + pic.w / 2)}px` : '50%';
+    if (this.badge.style.left !== left) this.badge.style.left = left;
   }
 
   /** Who everybody waits for: the machines of the match that fell silent, or left the game window (their page is hidden). */

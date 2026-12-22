@@ -333,9 +333,11 @@ keeps its original meaning, off), and so does a tap on the "AI n" text on a touc
   JOY 1... in the order the browser reports them. A stick counts from half way and as let go only back under
   0.3 (a thumb resting near half way is one press). The input devices a TV box makes for itself and shows as
   gamepads (a Google TV Streamer's `virtual-search` and `virtual-remote`) are no gamepads: in no list, never JOY 0.
-* Phones and tablets get on-screen controls (stick, A, B, ESC) that play KEY 0; taps select and activate
-  menu entries and dismiss the title picture; holding ESC for 0.7 s quits a round (Ctrl-Q). The original
-  ignored the mouse on menu screens; Boom Buds treats a click there like a tap, except in 1997 mode (§0b).
+* Phones and tablets get on-screen controls (stick, A, B) that play KEY 0; taps select and activate menu entries
+  and dismiss the title picture. During a round two flat keys stand flush in a top corner (a lone player's side,
+  else the right), never over the picture: a pause key that does what Esc does (held for 0.7 s it quits the round,
+  as Ctrl-Q does), and above it full screen (or the key of an app the game runs in). The original ignored
+  the mouse on menu screens; Boom Buds treats a click there like a tap, except in 1997 mode (§0b).
 * Text fields (node name, modem settings) open the device's keyboard on touch screens.
 * The GNW mouse cursor (drawn by the game in dialogs, the help viewer, the keyboard layouts screen and the
   editor) sits where the real mouse is, instead of moving by the mouse's relative motion from the screen
