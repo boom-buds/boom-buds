@@ -73,7 +73,7 @@ gamepads and touch controls, online play without a server, and computer players 
 | | Where | How to start | Controls |
 |---|---|---|---|
 | 💻 | **Computer**<br>Windows, macOS, Linux, ChromeOS | Open **[boom-buds.github.io](https://boom-buds.github.io/)** in Chrome, Edge, Firefox or Safari | Keyboard (up to four players), mouse, USB or Bluetooth gamepads (two players each) |
-| 📱 | **Phone or tablet**<br>Android, iPhone, iPad | Open the same address and hold the device sideways. *Add to Home screen* gives it an icon and the full screen | Touch (two players per device), Bluetooth gamepads or keyboard |
+| 📱 | **Phone or tablet**<br>Android, iPhone, iPad | Open the same address; hold the device upright for one player, sideways for two. *Add to Home screen* gives it an icon and the full screen | Touch (two players per device), Bluetooth gamepads or keyboard |
 | 📺 | **TV**<br>Android TV, Google TV | The Boom Buds app, in a free beta on Google Play: [three steps](#play-on-a-tv) | TV remote, Bluetooth gamepads (two players each), keyboard, mouse |
 | 🏠 | **Your own computer, offline**<br>LAN parties | [`Launch.bat` or `npm start`](#run-it-on-your-computer): the phones, tablets and computers of your network play from it, even without internet | All of the above |
 
@@ -164,18 +164,21 @@ player to reach the number of wins set for the match takes it.
 | Gamepad, left half (two players on one) | left stick or d-pad | LB | LT |
 | Gamepad, right half | right stick | A or RB | B or RT |
 | Mouse | point where to walk | left button | right button |
-| Touch screen, phone | on-screen stick | A | B |
-| Touch screen, tablet | arrow keys in your corner | the bomb key | the lightning key |
-| Touch screen, drag anywhere | drag anywhere on your side | a quick tap, a second finger, or A | B |
+| Touch screen, phone | on-screen stick | the red bomb key | the blue lightning key |
+| Touch screen, tablet | arrow keys | the red bomb key | the blue lightning key |
+| Touch screen, drag anywhere | drag anywhere on your side | the red bomb key | the blue lightning key |
 
-On a tablet-sized screen (and a car's), each player has flat keys the size of a keyboard's in a bottom corner, the
-side they choose (*Touch, left side* or *right side*; *Touch controls* is the left; on a screen that takes five
-fingers or more, also *Touch, middle*, so up to three players): like a keyboard's left hand and arrow keys, the bomb
-key at the bottom, the special (lightning) above it, as wide and in line, then the arrows. A finger per key, so you
-walk and bomb at once, and a finger that slides from one arrow to the next turns without lifting; a held key lights
-up a little. During a round the picture sits centred above the keys, in the same place for one, two or three players. Options > Game > *On-screen controls* chooses the keys, the stick and
-buttons, or *Drag anywhere*: in a round, the stick is wherever your finger lands on your side and follows it, and a
-quick tap lays a bomb.
+Each player has one panel of flat keys: the lightning key above the bomb key, and the arrows or the stick to their
+right. A finger per key, so you walk and bomb at once, and a finger that slides from one arrow to the next turns
+without lifting; a held key lights up a little. One player on a phone or tablet plays upright, the picture above the
+panel (held sideways, the game is drawn turned). Two players hold the device sideways, each with a panel in a bottom
+corner (*Touch, left side* and *right side*; on a tablet that takes five fingers or more also *Touch, middle*, so up
+to three players). Options > Game > *On-screen controls* chooses the keys, the stick, or *Drag anywhere*: in a round,
+the stick is wherever your finger lands on your side and follows it, sideways for one player too.
+
+The browser's Back (the gesture or the key) pauses a match played by touch. In the app that *Add to Home screen* makes
+on an iPhone or iPad, which has no Back, tap the picture (with *Drag anywhere*, the timer). Full screen is at the top
+right of the main menu and in the pause menu.
 
 Some keyboards cannot tell many keys held at once apart: four players on one keyboard depends on the keyboard.
 Gamepads have no such limit.

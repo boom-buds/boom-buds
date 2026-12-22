@@ -293,16 +293,14 @@ keeps its original meaning, off), and so does a tap on the "AI n" text on a touc
   a gamepad or one half of it (two players on one gamepad: the left stick or the d-pad with LB = bomb and
   LT = special, and the right stick with A or RB = bomb and B or RT = special — the whole gamepad's A and B,
   so that the right thumb never needs a trigger), the mouse (the bomber walks toward the pointer, left button = bomb, right button =
-  special) or the on-screen touch controls (one player, or two players on one device with one side bar
-  each; on a tablet-sized screen, one cluster of flat keys the size of a keyboard's per player, in the bottom
-  corner of the side they chose, or in the middle of the bottom edge on a screen that takes five fingers or more
-  (up to three players), a keyboard's left hand and arrow keys (the bomb key, the special above it, as wide and in
-  line, the arrows in an inverted T), a key per finger, a finger sliding from arrow to arrow turns, a held key
-  lit by a faint layer (Material Design's pressed state), and during a round the picture centred above the
-  clusters, the same for one, two or three players; or, chosen in Options > Game >
-  *On-screen controls*, during rounds the player's zone, the whole screen or half of it, is a stick that starts
-  under the finger and follows it, a quick tap or a second finger lays a bomb, and big A and B buttons stay at the
-  zone's outer edge: `src/engine/touch.ts`). Keyboard sets use physical key positions, so they work on any keyboard layout; their labels follow
+  special) or the on-screen touch controls: one panel per player, the special (blue) above the bomb key (red), left
+  of the arrows in an inverted T or of the stick (phones start with the stick, tablets with the arrows), a key per
+  finger, a finger sliding from arrow to arrow turns, a held key lit by a faint layer (Material Design's pressed
+  state). One player on a phone or tablet plays upright, the picture above the panel, drawn turned where the device is
+  held sideways and the browser cannot lock it (`src/engine/upright.ts`); two players play sideways, a panel in each
+  bottom corner, and a third in the middle on a screen that takes five fingers or more. Chosen in Options > Game >
+  *On-screen controls*, "Drag anywhere" makes the player's zone, the whole screen or half of it, a stick that starts
+  under the finger and follows it during rounds; only the bomb key lays a bomb (`src/engine/touch.ts`). Keyboard sets use physical key positions, so they work on any keyboard layout; their labels follow
   the keyboard. The original menus' two keyboard layouts KEY 0 and KEY 1 are the sets "Keyboard right" and
   "Keyboard left": the same keys in both menus, changed from either (the original kept them in options.ini);
   *Return to default keys* gives them back as Boom Buds ships them (arrows with . and , ; E S D F with A and Q).
@@ -334,9 +332,11 @@ keeps its original meaning, off), and so does a tap on the "AI n" text on a touc
   0.3 (a thumb resting near half way is one press). The input devices a TV box makes for itself and shows as
   gamepads (a Google TV Streamer's `virtual-search` and `virtual-remote`) are no gamepads: in no list, never JOY 0.
 * Phones and tablets get on-screen controls (stick, A, B) that play KEY 0; taps select and activate menu entries
-  and dismiss the title picture. During a round two flat keys stand flush in a top corner (a lone player's side,
-  else the right), never over the picture: a pause key that does what Esc does (held for 0.7 s it quits the round,
-  as Ctrl-Q does), and above it full screen (or the key of an app the game runs in). The original ignored
+  and dismiss the title picture. The browser's Back pauses a match played by touch, as Esc does
+  (`src/app/backPause.ts`); an iPhone's or iPad's home-screen app has no Back, so there a tap on the picture pauses
+  (with "Drag anywhere", on the timer), with a hint that fades at the start of each match. Full screen is at the top
+  right of the main menu and in the pause menu. In an app the game runs in that asks for it (a car's), a pause key and
+  the app's own key stand flush in a top corner during a round, never over the picture. The original ignored
   the mouse on menu screens; Boom Buds treats a click there like a tap, except in 1997 mode (§0b).
 * Text fields (node name, modem settings) open the device's keyboard on touch screens.
 * The GNW mouse cursor (drawn by the game in dialogs, the help viewer, the keyboard layouts screen and the
