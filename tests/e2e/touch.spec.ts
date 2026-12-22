@@ -1116,7 +1116,9 @@ test.describe('everybody here is out: the keys set the fast-forward, as the keyb
     /**
      * How fast the round runs for a second: its ticks against the screen's time, in sixtieths of a second (4: 240 ticks
      * a second), over the pictures that came one picture after the one before (a refresh the test's browser missed,
-     * busy elsewhere, is not counted); and the speed it was meant to run at.
+     * busy elsewhere, is not counted); and the speed it was meant to run at. A picture's ticks are made just after
+     * its time is noted, so they show at the next picture: each picture's time goes with the ticks noted one later
+     * (else the ticks that make up a missed picture count against the time of the one after it).
      */
     const measure = () => page.evaluate(async () => {
       const w = window as unknown as { __pictures: number[][] | null; __boombuds: { game: { runner: { speedNow(): number } } } };
@@ -1127,10 +1129,10 @@ test.describe('everybody here is out: the keys set the fast-forward, as the keyb
       w.__pictures = null;
       let ticks = 0;
       let time = 0;
-      for (let i = 1; i < pics.length; i++) {
+      for (let i = 1; i < pics.length - 1; i++) {
         const dt = pics[i][0] - pics[i - 1][0];
         if (dt > 2000 / 60 + 1) continue;
-        ticks += pics[i][1] - pics[i - 1][1];
+        ticks += pics[i + 1][1] - pics[i][1];
         time += dt;
       }
       return { x: ticks / ((time * 60) / 1000), pictures: pics.length, speed: w.__boombuds.game.runner.speedNow() };
