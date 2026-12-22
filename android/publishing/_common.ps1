@@ -173,3 +173,74 @@ function New-AppSigningKey([ValidateSet('sideload','upload')][string]$Kind) {
     }
     Write-Host "Created private $Kind signing files in android/publishing/secrets/. Back up both files securely." -ForegroundColor Green
 }
+
+# The car edition is built outside this repository (its own patch series on a pinned commit of this one).
+# local-config.ps1 names its build script; CAR_BUILD_SCRIPT overrides it.
+function Resolve-CarBuild {
+    if (Test-Path (Join-Path $script:PublishingDir 'local-config.ps1')) {
+        . (Join-Path $script:PublishingDir 'local-config.ps1')
+    }
+    $candidate = if ($env:CAR_BUILD_SCRIPT) { $env:CAR_BUILD_SCRIPT } else { $LocalCarBuildScript }
+    if (-not $candidate) { return $null }
+    if (-not (Test-Path -LiteralPath $candidate)) { throw "The car build script is not there: $candidate" }
+    return [IO.Path]::GetFullPath($candidate)
+}
+
+# The car APK of this commit, signed with the sideload key, in releases/. The car build refuses
+# unless its patches sit on this very commit.
+function New-CarApk([string]$BuildScript, [string]$Commit) {
+    $props = Join-Path $script:SecretsDir 'sideload.properties'
+    if (-not (Test-Path $props)) { throw 'The sideload key is missing: run 0-build-sideload-apk.bat once.' }
+    New-Item -ItemType Directory -Path $script:ReleasesDir -Force | Out-Null
+    $started = Get-Date
+    & $BuildScript -Game boom-buds -KeyProperties $props -OutDir $script:ReleasesDir -ExpectUpstream $Commit | Out-Host
+    if (-not $?) { throw 'The car build failed.' }
+    $name = (Read-Version).versionName
+    $apk = Get-ChildItem -LiteralPath $script:ReleasesDir -Filter "boom-buds-$name-car*.apk" |
+        Where-Object { $_.LastWriteTime -ge $started } | Sort-Object LastWriteTime | Select-Object -Last 1
+    if (-not $apk) { throw "The car build made no boom-buds-$name-car*.apk in $($script:ReleasesDir)." }
+    Write-Host "Created: $($apk.FullName)" -ForegroundColor Green
+    return $apk.FullName
+}
+
+# A GitHub Release is tagged on the commit built, so that commit must be the one on origin/main.
+function Assert-ReleasableCommit {
+    Push-Location $script:RepoDir
+    try {
+        if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { throw 'The GitHub CLI (gh) is needed for the GitHub Release; -NoGitHubRelease skips it.' }
+        if (git status --porcelain --untracked-files=no) { throw 'Commit first: the GitHub Release is tagged on the commit built (-NoGitHubRelease skips it).' }
+        Invoke-Checked 'git' @('fetch', '-q', 'origin', 'main')
+        git merge-base --is-ancestor HEAD origin/main
+        if ($LASTEXITCODE -ne 0) { throw 'Push first: HEAD is not on origin/main (-NoGitHubRelease skips the GitHub Release).' }
+        return (git rev-parse HEAD).Trim()
+    } finally { Pop-Location }
+}
+
+# The release vX.Y.Z on GitHub with the APKs, its notes from the Play release notes; a second run
+# of the same version replaces its files.
+function Publish-GitHubRelease([string]$Name, [string]$Commit, [string[]]$Files, [string]$NotesFile) {
+    $tag = "v$Name"
+    $lines = @((Get-Content -LiteralPath $NotesFile -Raw).Trim(), '', 'Play in a browser: https://boom-buds.github.io/', '')
+    foreach ($file in $Files) {
+        $leaf = Split-Path -Leaf $file
+        $what = if ($leaf -like '*-car*') { 'for cars (Android head units, landscape touch screens)' } else { 'for Android TV and Google TV, to sideload' }
+        $lines += "- ``$leaf``: $what, SHA-256 ``$((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant())``"
+    }
+    $body = Join-Path ([IO.Path]::GetTempPath()) "boombuds-release-$Name.md"
+    [IO.File]::WriteAllText($body, ($lines -join "`n") + "`n", [Text.UTF8Encoding]::new($false))
+    Push-Location $script:RepoDir
+    try {
+        $previousPreference = $ErrorActionPreference
+        $ErrorActionPreference = 'Continue'
+        gh release view $tag *> $null
+        $exists = $LASTEXITCODE -eq 0
+        $ErrorActionPreference = $previousPreference
+        if ($exists) {
+            Invoke-Checked 'gh' (@('release', 'upload', $tag, '--clobber') + $Files)
+            Invoke-Checked 'gh' @('release', 'edit', $tag, '--notes-file', $body)
+        } else {
+            Invoke-Checked 'gh' (@('release', 'create', $tag, '--target', $Commit, '--title', "Boom Buds $Name", '--notes-file', $body, '--latest') + $Files)
+        }
+    } finally { Pop-Location; Remove-Item -LiteralPath $body -ErrorAction SilentlyContinue }
+    Write-Host "GitHub Release $tag`: https://github.com/boom-buds/boom-buds/releases/tag/$tag" -ForegroundColor Green
+}

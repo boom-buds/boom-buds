@@ -3,7 +3,11 @@ param(
     [string[]]$Tracks = @(),
     [ValidateSet('draft','completed')][string]$Status = 'completed',
     [int]$VersionCode = 0,
-    [string]$VersionName = ''
+    [string]$VersionName = '',
+    # skip the car APK (built by the script local-config.ps1 names in $LocalCarBuildScript)
+    [switch]$NoCar,
+    # skip the GitHub Release vX.Y.Z with the TV and car APKs
+    [switch]$NoGitHubRelease
 )
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '_common.ps1')
@@ -22,6 +26,11 @@ if ($env:PLAY_RELEASE_STATUS -and -not $PSBoundParameters.ContainsKey('Status'))
 }
 $notes = Join-Path $script:AndroidDir 'app\src\main\play\release-notes\en-US\default.txt'
 if (-not (Test-Path $notes) -or -not (Get-Content $notes -Raw).Trim()) { throw "Release notes are missing: $notes" }
+# Everything that can refuse comes before anything goes to Google Play.
+$carBuild = if ($NoCar) { $null } else { Resolve-CarBuild }
+if (-not $NoCar -and -not $carBuild) { throw 'Set $LocalCarBuildScript in local-config.ps1 to the build.ps1 of the car edition, or pass -NoCar.' }
+$commit = if ($NoGitHubRelease) { (git -C $script:RepoDir rev-parse HEAD).Trim() } else { Assert-ReleasableCommit }
+$carApk = if ($carBuild) { New-CarApk $carBuild $commit } else { $null }
 Write-Host "Build and upload once, then promote to tracks: $($Tracks -join ', ') ($Status)" -ForegroundColor Cyan
 $previousTrack = $env:PLAY_TRACK
 $previousStatus = $env:PLAY_RELEASE_STATUS
@@ -45,3 +54,4 @@ try {
 }
 Write-Host "Uploaded version $($built.Name) ($($built.Code)) to $($Tracks -join ', ') as $Status." -ForegroundColor Green
 if ($Status -eq 'draft') { Write-Host 'Open Play Console to review and submit the drafts. Use -Status completed when you want immediate track rollout.' }
+if (-not $NoGitHubRelease) { Publish-GitHubRelease $built.Name $commit @(@($built.Apk, $carApk) | Where-Object { $_ }) $notes }

@@ -101,7 +101,7 @@ Everything goes through the Play API; nothing needs Play Console except reading 
 | `1-generate-upload-keystore.bat` | the upload and sideload keys, once; never overwrites |
 | `2-show-fingerprints.bat` | the keys' certificate fingerprints |
 | `3-build-play-aab.bat` | signed Play AAB and sideload APK |
-| `4-publish-to-play.bat` | build and release to the configured tracks (Alpha) |
+| `4-publish-to-play.bat` | build and release to the configured tracks (Alpha), then the GitHub Release vX.Y.Z with the TV APK and the car APK (`-NoCar`, `-NoGitHubRelease` skip them) |
 | `5-publish-to-play-production.bat` | build and release to Alpha and production |
 | `LAUNCH.bat` / `6-install-on-tv.bat` | build, install and start on a TV with network debugging (pairs once, then remembers it) |
 | `7-update-play-listing.bat` | the listing's descriptions from `store-listing.md` (`-Screenshots`: and the TV screenshots); `-Tracks` shows the releases on each track, `-DryRun` changes nothing |
@@ -110,6 +110,11 @@ Requirements: Node.js 22+ (the scripts run `npm ci` when `node_modules` is missi
 Studio's is found automatically) and the Android SDK (platform 36). Paths can be set in
 `publishing/local-config.ps1` (see the `.example`). From `android/`, `gradlew.bat assembleSideloadDebug`
 builds a debug APK.
+
+The car edition is built outside this repository, by its own patch series on a pinned commit of it:
+`$LocalCarBuildScript` in `local-config.ps1` names its `build.ps1`, which `4-publish-to-play.ps1` runs with the
+sideload key (the car APK is `com.github.boombuds.car`, so it never replaces the TV one). The GitHub Release is
+tagged on the commit built, so publish from a clean tree that is on `origin/main`.
 
 Network games use the website's TURN relays (for networks that block direct connections): the scripts take the
 repository variable `TURN_API` with the GitHub CLI (`gh variable get TURN_API`) into `VITE_TURN_API` unless that is

@@ -11,3 +11,8 @@ $LocalPlayServiceAccountPath = $null
 # Optional local publishing tracks. Default: alpha (closed testing).
 # Explicit -Tracks, then PLAY_TRACKS / PLAY_TRACK, override this setting.
 $LocalPlayTracks = $null
+
+# The car edition's build script (its own patch series on a pinned commit of this repository).
+# 4-publish-to-play.ps1 runs it to make the car APK, signed with the sideload key, and refuses to
+# publish without it unless given -NoCar. CAR_BUILD_SCRIPT overrides this setting.
+$LocalCarBuildScript = $null  # e.g. 'C:\Users\yourname\Car Games\build.ps1'
