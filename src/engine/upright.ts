@@ -10,6 +10,8 @@
 // else landscape-primary is assumed). Every position read from an event is mapped through the turn (toLayout); the
 // page's layout uses the layout's own size (layoutSize).
 
+import { windowSize } from './still.ts';
+
 /** The turn of the layout on the screen: 0, -90 (a quarter anticlockwise: its foot on the right) or 90. */
 let turn = 0;
 /** a match is played upright now */
@@ -51,22 +53,16 @@ export function layoutTurn(): number {
   return turn;
 }
 
-/** The screen's size (CSS px): the visual viewport's, as the page's layout has it. */
-function screenSize(): { w: number; h: number } {
-  const vv = window.visualViewport;
-  return { w: vv ? vv.width : window.innerWidth, h: vv ? vv.height : window.innerHeight };
-}
-
 /** The layout's own width and height (CSS px): the screen's, swapped where the layout is turned. */
 export function layoutSize(): { w: number; h: number } {
-  const s = screenSize();
+  const s = windowSize();
   return turn ? { w: s.h, h: s.w } : s;
 }
 
 /** A point on the screen (client px) in the layout's own frame. */
 export function toLayout(x: number, y: number): [number, number] {
-  if (turn === -90) return [screenSize().h - y, x];
-  if (turn === 90) return [y, screenSize().w - x];
+  if (turn === -90) return [windowSize().h - y, x];
+  if (turn === 90) return [y, windowSize().w - x];
   return [x, y];
 }
 
@@ -97,7 +93,7 @@ export function syncUpright(want: boolean, match: boolean): boolean {
     style.textContent = TURNED_CSS;
     document.head.appendChild(style);
   }
-  const s = screenSize();
+  const s = windowSize();
   const o = screen.orientation as ScreenOrientation | undefined;
   const wo = (window as unknown as { orientation?: number }).orientation;
   const next = turnFor({ inMatch: want, upright: want, landscape: s.w > s.h, orientationType: o?.type ?? null, windowOrientation: typeof wo === 'number' ? wo : null });

@@ -33,6 +33,7 @@
 
 import { IN_UP, IN_DOWN, IN_LEFT, IN_RIGHT, IN_ACT1, IN_ACT2 } from './input.ts';
 import { enterFullscreen } from './mobile.ts';
+import { refuseZoom, windowSize } from './still.ts';
 import { toLayout, uprightOn } from './upright.ts';
 
 const LONG_PRESS_MS = 700;
@@ -260,8 +261,13 @@ export function panelSizes(p: number, stick?: number): PanelSizes {
   return { p, k, g, wide, arrows, clusterW, clusterH, stick: st, stickGap: Math.max(g, free0 - stickAfter), stickAfter };
 }
 
-/** A panel's width and height (CSS pixels): the action keys, then the arrow keys' block or the stick. */
-export function panelBox(mode: PanelMode, s: PanelSizes): { w: number; h: number } {
+/**
+ * A panel's width and height (CSS pixels): the action keys, then the arrow keys' block or the stick. `stack`, the
+ * narrow panel of a phone that several players share: the action keys over the arrows, one above the other over the
+ * left arrow (their right edges in line: the arrows keep their inverted T), or side by side over the stick.
+ */
+export function panelBox(mode: PanelMode, s: PanelSizes, stack = false): { w: number; h: number } {
+  if (stack) return mode === 'keys' ? { w: s.wide + 2 * s.p, h: 2 * s.p + s.k } : { w: Math.max(2 * s.wide + s.g, s.stick), h: s.p + s.stick };
   return mode === 'keys' ? { w: s.wide + s.g + s.clusterW, h: s.clusterH } : { w: s.wide + s.stickGap + s.stick + s.stickAfter, h: Math.max(s.clusterH, s.stick) };
 }
 
@@ -293,9 +299,10 @@ export function panelOver(panel: Panel, r: Rect): boolean {
   return !!p && !apart({ x: p.cx - p.s, y: p.cy - p.s, w: 2 * p.s, h: 2 * p.s }, r);
 }
 
-export function panelAt(mode: PanelMode, s: PanelSizes, x0: number, bottom: number): Panel {
-  const { w, h } = panelBox(mode, s);
+export function panelAt(mode: PanelMode, s: PanelSizes, x0: number, bottom: number, stack = false): Panel {
+  const { w, h } = panelBox(mode, s, stack);
   const top = bottom - h;
+  if (stack) return stackAt(mode, s, x0, top, w, h);
   const ay = top + (h - s.clusterH) / 2;
   const key = (id: KeyId, x: number, y: number, kw = s.k): KeyRect => ({ id, x, y, w: kw, h: s.k });
   const keys: KeyRect[] = [];
@@ -306,6 +313,22 @@ export function panelAt(mode: PanelMode, s: PanelSizes, x0: number, bottom: numb
   keys.push(key('a', x0, ay + s.p, s.wide), key('b', x0, ay, s.wide));
   const pad = mode === 'keys' ? null : { cx: x0 + s.wide + s.stickGap + s.stick / 2, cy: top + h / 2, s: s.stick / 2 };
   return { keys, pad, rect: { x: x0, y: top, w, h } };
+}
+
+/** panelAt's narrow panel (panelBox `stack`): from the top the special key, the bomb key beside the up arrow, the other
+ * arrows; or the special and the bomb key in a row (the drag-anywhere zones' order), the stick under them. */
+function stackAt(mode: PanelMode, s: PanelSizes, x: number, y: number, w: number, h: number): Panel {
+  const key = (id: KeyId, kx: number, ky: number, kw = s.k): KeyRect => ({ id, x: kx, y: ky, w: kw, h: s.k });
+  const rect = { x, y, w, h };
+  if (mode === 'buttons') {
+    const mid = x + w / 2;
+    const pad = { cx: mid, cy: y + s.p + s.stick / 2, s: s.stick / 2 };
+    return { keys: [key('a', mid + s.g / 2, y, s.wide), key('b', mid - s.g / 2 - s.wide, y, s.wide)], pad, rect };
+  }
+  const ax = x + s.wide - s.k;
+  const low = y + 2 * s.p;
+  const arrows = [key('up', ax + s.p, y + s.p), key('left', ax, low), key('down', ax + s.p, low), key('right', ax + 2 * s.p, low)];
+  return { keys: [...arrows, key('a', x, y + s.p, s.wide), key('b', x, y, s.wide)], pad: null, rect };
 }
 
 /**
@@ -387,7 +410,9 @@ function low43(x0: number, y0: number, x1: number, y1: number, vw: number): Rect
  * 1024 x 640 with the keys: 653 x 490 above the panels (two players, a middle one, three); 720 x 540 beside a lone
  * player's panel, which reaches 284 px in from its side (a left player's under a row of corner keys).
  */
-export function panelPlan(sides: KeySides, mode: PanelMode, vw: number, vh: number, corner: Rect | null = null): PanelPlan {
+export function panelPlan(sides: KeySides, mode: PanelMode, vw: number, vh: number, corner: Rect | null = null, pxPerMm: number | null = null): PanelPlan {
+  const shared = pxPerMm ? sharedPlan(sides, mode, vw, vh, pxPerMm) : null;
+  if (shared) return shared;
   const s = panelSizes(keyPitch(vw, vh).p);
   const { k } = s;
   const gap = GAP_MIN * k;
@@ -450,6 +475,90 @@ export function panelPlan(sides: KeySides, mode: PanelMode, vw: number, vh: numb
   return (ok.length ? ok : all).reduce((a, b) => (b.pic.w > a.pic.w * 1.01 ? b : a));
 }
 
+/**
+ * How much a key's size counts against the picture's where both cannot be had (a key's side to this power times the
+ * picture's width, the largest wins): the keys a laptop's wherever the screen has the room, as small a step under it
+ * as can be elsewhere. `drag`: the zones' two action keys alone.
+ */
+const KEYS_COUNT = { phone: 1.2, tablet: 1.5, drag: 0.5 };
+/** The room between two players' panels, in pitches (three players: a little less): hands side by side need it. */
+const APART = 2;
+const APART_THREE = 1.25;
+
+/** The pitches a touch screen may have (CSS pixels), a laptop's first, down to the least key's (7 mm). */
+function pitches(pxPerMm: number): number[] {
+  const out: number[] = [];
+  const least = Math.round(KEY_MIN_MM * pxPerMm);
+  for (let p = Math.round(KEY_PITCH_MM * pxPerMm); panelSizes(p).k >= least; p--) out.push(p);
+  return out;
+}
+
+/**
+ * Two or three players on one phone or tablet, held sideways (CSS pixels; `pxPerMm` of them in a millimetre): each
+ * player's panel at the bottom, the outer ones half a key from the screen's sides, two pitches at least between two
+ * panels, and the largest picture that no control is over. The keys are a laptop keyboard's (KEY_PITCH_MM), smaller
+ * only where they and the picture cannot both have the room (KEYS_COUNT); a phone's action keys go over the arrows
+ * where that gives more of both. Null where nothing fits (an upright screen).
+ */
+export function sharedPlan(sides: KeySides, mode: PanelMode, vw: number, vh: number, pxPerMm: number): PanelPlan | null {
+  const n = [sides.left, sides.middle, sides.right].filter(Boolean).length;
+  if (n < 2) return null;
+  const weight = Math.min(vw, vh) < ZONE_MIN_SIDE ? KEYS_COUNT.phone : KEYS_COUNT.tablet;
+  let best: PanelPlan | null = null;
+  let most = 0;
+  for (const stack of [false, true]) {
+    let found: PanelPlan | null = null;
+    let worth = 0;
+    for (const p of pitches(pxPerMm)) {
+      const s = panelSizes(p);
+      const { w: W, h: H } = panelBox(mode, s, stack);
+      const foot = tenth(FOOT_MIN * s.k);
+      if ((vw - 2 * foot - n * W) / (n - 1) < (n === 3 ? APART_THREE : APART) * p || H + foot + GAP_MIN * s.k > vh) continue;
+      const at = (x: number) => panelAt(mode, s, x, vh - foot, stack);
+      const sets = [sides.left ? at(foot) : null, sides.right ? at(vw - foot - W) : null, sides.middle ? at(Math.round((vw - W) / 2)) : null];
+      const pic = largestPicture(sets.flatMap(panelParts), vw, vh, s.k);
+      const v = Math.pow(s.k, weight) * pic.w;
+      if (v > worth) {
+        worth = v;
+        found = { pic, foot, beside: pic.y + pic.h > vh - foot - H, sets, k: s.k };
+      }
+    }
+    if (found && worth > most) {
+      best = found;
+      most = worth;
+    }
+  }
+  return best;
+}
+
+/** The largest 4:3 picture over none of these controls, a fifth of a key (of side `k`) from them at least: as near the
+ * middle of the screen's width as they let it be, the room above it topRoom's. */
+function largestPicture(parts: Rect[], vw: number, vh: number, k: number): Rect {
+  const gap = GAP_MIN * k;
+  const from = [0, ...new Set(parts.map((r) => r.x + r.w + gap))];
+  const to = [vw, ...new Set(parts.map((r) => r.x - gap))];
+  const feet = [vh, ...new Set(parts.map((r) => r.y))];
+  let best: Rect = { x: vw / 2, y: 0, w: 0, h: 0 };
+  for (const x0 of from) {
+    for (const x1 of to) {
+      for (const under of feet) {
+        const w = Math.min(x1 - x0, ((under - 2 * gap) * 4) / 3);
+        if (w <= best.w * 1.001) continue;
+        const h = (w * 3) / 4;
+        const pic = { x: Math.min(Math.max((vw - w) / 2, x0), x1 - w), y: Math.floor(under === vh ? (vh - h) / 2 : topRoom(under - h, k)), w, h };
+        const room = { x: pic.x - gap, y: pic.y, w: w + 2 * gap, h: h + gap };
+        if (parts.every((r) => apart(r, room))) best = pic;
+      }
+    }
+  }
+  return best;
+}
+
+/** A panel's controls: its keys and its stick's square (CSS pixels). */
+function panelParts(set: Panel | null): Rect[] {
+  return set ? [...set.keys, ...(set.pad ? [padRect(set.pad)] : [])] : [];
+}
+
 /** A stick's square (CSS pixels). */
 function padRect(p: Placed): Rect {
   return { x: p.cx - p.s, y: p.cy - p.s, w: 2 * p.s, h: 2 * p.s };
@@ -482,7 +591,8 @@ export function pictureRect(sides: KeySides, vw: number, vh: number, corner: Rec
 /**
  * CSS pixels per millimetre on this screen, an estimate (Pong Wars' cssPxPerMm, copied unchanged): a host app's own
  * (window.HostPxPerMm); the car's edition 3.09; an iPad 132 per inch (an iPad mini 6, 744 x 1133, 163); an iPhone
- * 160; any other touch screen 160 (Android's dp); null without touch.
+ * 160; any other phone 160 (Android's dp) and any other tablet 142 (Android's 8 to 13 inch ones are 134 to 160, most
+ * of them 137 to 149); null without touch.
  */
 export interface ScreenFacts {
   hostPxPerMm?: number | (() => number);
@@ -505,7 +615,7 @@ export function cssPxPerMm(f: ScreenFacts): number | null {
     return (short === 744 && long === 1133 ? 163 : 132) / 25.4;
   }
   if (/iPhone|iPod/.test(ua)) return 160 / 25.4;
-  if (f.touch) return 160 / 25.4;
+  if (f.touch) return (Math.min(f.screenWidth || 0, f.screenHeight || 0) >= 600 ? 142 : 160) / 25.4;
   return null;
 }
 
@@ -622,12 +732,12 @@ export function actionSize(vw: number, vh: number): number {
  * player (the car's driver or passenger, `sides`) has one player's row in their own bottom corner, in the one order
  * (the special on the left, the bomb key to its right) on either side. [left (or one player's), right].
  */
-export function zonesPlan(vw: number, vh: number, players: 1 | 2, w?: number, sides?: KeySides): KeyRect[][] {
-  const { k, g, wide } = keyPitch(vw, vh);
+export function zonesPlan(vw: number, vh: number, players: 1 | 2, w?: number, sides?: KeySides, p = keyPitch(vw, vh).p): KeyRect[][] {
+  const { k, g, wide } = panelSizes(p);
   const kw = w ?? wide;
   const key = (id: KeyId, x: number, y: number): KeyRect => ({ id, x, y, w: kw, h: k });
   if (players === 2 && sides && !sides.middle && sides.left !== sides.right) {
-    const [row] = zonesPlan(vw, vh, 1, w);
+    const [row] = zonesPlan(vw, vh, 1, w, undefined, p);
     // (the passenger's: the same row moved to the bottom right corner, as far from the side)
     const x0 = Math.min(...row.map((r) => r.x));
     const x1 = Math.max(...row.map((r) => r.x + r.w));
@@ -658,58 +768,28 @@ export function zonesButton(vw: number, vh: number): number {
  * player's row of keys at the bottom left: the picture in the middle of the width between the bomb key and the
  * screen's right edge, or above the row where that is larger (topRoom). A lone side's row (the car's driver or
  * passenger): the picture as far from the row as the row is from the side, towards the far side, beside the corner
- * keys or under them.
+ * keys or under them. With `pxPerMm` (a phone or a tablet) the action keys are a laptop's, a size under it where the
+ * picture gains more than they lose (KEYS_COUNT.drag), always 1.25 keys wide. `p`: their pitch.
  */
-export function zonesFit(vw: number, vh: number, players: 1 | 2, sides: KeySides, corner: Rect | null): { pic: Rect; b: number } {
-  const { k } = keyPitch(vw, vh);
-  const gap = GAP_MIN * k;
-  const shown = setsShown(sides, players);
-  const fw = Math.min(vw, (vh * 4) / 3);
-  const lone = players === 2 && !sides.middle && sides.left !== sides.right;
-  const fit = (b: number) => {
-    const keys = zonesPlan(vw, vh, players, b, sides).flatMap((set, i) => (shown[i] ? set : []));
-    // (a lone side's row: as far from the picture as from the side)
-    const space = !lone ? gap : sides.left ? Math.min(...keys.map((r) => r.x)) : vw - Math.max(...keys.map((r) => r.x + r.w));
-    let left = 0;
-    let right = 0;
-    let keyEdge = 0;
-    for (const r of keys) {
-      if (r.x + r.w / 2 < vw / 2) {
-        left = Math.max(left, r.x + r.w + space);
-        keyEdge = Math.max(keyEdge, r.x + r.w);
-      } else right = Math.max(right, vw - r.x + space);
-    }
-    const place = (left: number, right: number, y0: number) => {
-      const w = Math.max(0, Math.min(vw - left - right, fw, ((vh - y0) * 4) / 3));
-      const mid = players === 1 ? keyEdge + (vw - keyEdge - w) / 2 : (vw - w) / 2;
-      let x = lone ? (sides.left ? left : vw - right - w) : Math.min(Math.max(mid, left), vw - right - w);
-      // (pushed against the keys: a whole pixel away from them where the other side has the room, so that the
-      // screen's rounding never takes the picture nearer than a fifth of a key)
-      if (x === vw - right - w && Math.floor(x) >= left) x = Math.floor(x);
-      else if (x === left && Math.ceil(x) + w <= vw - right) x = Math.ceil(x);
-      const h = (w * 3) / 4;
-      return { pic: { x, y: y0 > 0 ? y0 : (vh - h) / 2, w, h }, b };
-    };
-    let beside = place(left, right, 0);
-    if (corner) {
-      const r = corner.x + corner.w / 2 > vw / 2;
-      beside = place(r ? left : Math.max(left, corner.x + corner.w + gap), r ? Math.max(right, vw - corner.x + gap) : right, 0);
-      // a lone side's: under the corner keys where that is larger
-      if (lone) {
-        const under = place(left, right, corner.y + corner.h + gap);
-        if (under.pic.w > beside.pic.w * 1.01) beside = under;
+export function zonesFit(vw: number, vh: number, players: 1 | 2, sides: KeySides, corner: Rect | null, pxPerMm: number | null = null): { pic: Rect; b: number; p: number } {
+  if (pxPerMm) {
+    let best: { pic: Rect; b: number; p: number } | null = null;
+    let most = 0;
+    for (const p of pitches(pxPerMm)) {
+      const { k, wide } = panelSizes(p);
+      if (players === 2 && p + k + 2 * GAP_MIN * k > vh) continue;
+      const pic = zonesPicture(vw, vh, players, sides, corner, p, wide);
+      const v = Math.pow(k, KEYS_COUNT.drag) * pic.w;
+      if (v > most) {
+        most = v;
+        best = { pic, b: wide, p };
       }
     }
-    // one player's row of keys in a bottom corner: the picture above it where that makes it larger (a 4:3 tablet),
-    // at the top of the room above the keys and under the corner keys (topRoom)
-    if (players !== 1 && !(keys.length === 2 && keys[0].y === keys[1].y)) return beside;
-    const top = corner ? corner.y + corner.h + gap : 0;
-    const keyTop = Math.min(...keys.map((r) => r.y));
-    const h = Math.max(0, Math.floor(Math.min(keyTop - gap - top, (fw * 3) / 4)));
-    if (h <= beside.pic.h * 1.01) return beside;
-    const aw = (h * 4) / 3;
-    return { pic: { x: (vw - aw) / 2, y: Math.floor(top + topRoom(keyTop - top - h, k)), w: aw, h }, b };
-  };
+    if (best) return best;
+  }
+  const { p, k } = keyPitch(vw, vh);
+  const fit = (b: number) => ({ pic: zonesPicture(vw, vh, players, sides, corner, p, b), b, p });
+  const fw = Math.min(vw, (vh * 4) / 3);
   const b0 = zonesButton(vw, vh);
   let best = fit(b0);
   if (best.pic.w >= fw - 0.5 || Math.min(vw, vh) >= ZONE_MIN_SIDE) return best;
@@ -721,6 +801,57 @@ export function zonesFit(vw: number, vh: number, players: 1 | 2, sides: KeySides
   return fit(Math.min(b0, k));
 }
 
+/** The round's picture beside or above the zones' action keys of this pitch `p` and width `b` (zonesFit). */
+function zonesPicture(vw: number, vh: number, players: 1 | 2, sides: KeySides, corner: Rect | null, p: number, b: number): Rect {
+  const { k } = panelSizes(p);
+  const gap = GAP_MIN * k;
+  const shown = setsShown(sides, players);
+  const fw = Math.min(vw, (vh * 4) / 3);
+  const lone = players === 2 && !sides.middle && sides.left !== sides.right;
+  const keys = zonesPlan(vw, vh, players, b, sides, p).flatMap((set, i) => (shown[i] ? set : []));
+  // (a lone side's row: as far from the picture as from the side)
+  const space = !lone ? gap : sides.left ? Math.min(...keys.map((r) => r.x)) : vw - Math.max(...keys.map((r) => r.x + r.w));
+  let left = 0;
+  let right = 0;
+  let keyEdge = 0;
+  for (const r of keys) {
+    if (r.x + r.w / 2 < vw / 2) {
+      left = Math.max(left, r.x + r.w + space);
+      keyEdge = Math.max(keyEdge, r.x + r.w);
+    } else right = Math.max(right, vw - r.x + space);
+  }
+  const place = (left: number, right: number, y0: number) => {
+    const w = Math.max(0, Math.min(vw - left - right, fw, ((vh - y0) * 4) / 3));
+    const mid = players === 1 ? keyEdge + (vw - keyEdge - w) / 2 : (vw - w) / 2;
+    let x = lone ? (sides.left ? left : vw - right - w) : Math.min(Math.max(mid, left), vw - right - w);
+    // (pushed against the keys: a whole pixel away from them where the other side has the room, so that the
+    // screen's rounding never takes the picture nearer than a fifth of a key)
+    if (x === vw - right - w && Math.floor(x) >= left) x = Math.floor(x);
+    else if (x === left && Math.ceil(x) + w <= vw - right) x = Math.ceil(x);
+    const h = (w * 3) / 4;
+    return { x, y: y0 > 0 ? y0 : (vh - h) / 2, w, h };
+  };
+  let beside = place(left, right, 0);
+  if (corner) {
+    const r = corner.x + corner.w / 2 > vw / 2;
+    beside = place(r ? left : Math.max(left, corner.x + corner.w + gap), r ? Math.max(right, vw - corner.x + gap) : right, 0);
+    // a lone side's: under the corner keys where that is larger
+    if (lone) {
+      const under = place(left, right, corner.y + corner.h + gap);
+      if (under.w > beside.w * 1.01) beside = under;
+    }
+  }
+  // one player's row of keys in a bottom corner: the picture above it where that makes it larger (a 4:3 tablet),
+  // at the top of the room above the keys and under the corner keys (topRoom)
+  if (players !== 1 && !(keys.length === 2 && keys[0].y === keys[1].y)) return beside;
+  const top = corner ? corner.y + corner.h + gap : 0;
+  const keyTop = Math.min(...keys.map((r) => r.y));
+  const h = Math.max(0, Math.floor(Math.min(keyTop - gap - top, (fw * 3) / 4)));
+  if (h <= beside.h * 1.01) return beside;
+  const aw = (h * 4) / 3;
+  return { x: (vw - aw) / 2, y: Math.floor(top + topRoom(keyTop - top - h, k)), w: aw, h };
+}
+
 /** Which sets are in use (left or whole, right): one player's whole set, or each side's own. */
 function setsShown(sides: KeySides, players: 1 | 2): boolean[] {
   const two = players === 2;
@@ -729,7 +860,7 @@ function setsShown(sides: KeySides, players: 1 | 2): boolean[] {
 
 /** The rectangles of a plan's controls (CSS pixels): its keys and sticks. */
 function panelRects(plan: PanelPlan): Rect[] {
-  return plan.sets.flatMap((s) => (s ? [...s.keys, ...(s.pad ? [padRect(s.pad)] : [])] : []));
+  return plan.sets.flatMap(panelParts);
 }
 
 /**
@@ -1151,9 +1282,14 @@ export function touchModeInRounds(): TouchMode {
 
 /**
  * A middle cluster fits between the left and right ones on a screen this size (CSS pixels), their keys and the
- * margins around them that take presses apart: not on a small phone (667 x 375) or an upright tablet.
+ * margins around them that take presses apart: not on a small phone (667 x 375) or an upright car screen. A phone or a
+ * tablet (`pxPerMm`) is held sideways by several players, however it is held now.
  */
-export function middleFits(vw: number, vh: number): boolean {
+export function middleFits(vw: number, vh: number, pxPerMm: number | null = null): boolean {
+  if (pxPerMm) {
+    const s = panelSizes(pitches(pxPerMm).pop()!);
+    return 3 * panelBox('keys', s).w + 2 * APART_THREE * s.p + 2 * FOOT_MIN * s.k <= Math.max(vw, vh);
+  }
   const { k } = keyPitch(vw, vh);
   const { w } = clusterSize(vw, vh);
   return Math.round((vw - w) / 2) - (aboveRoom(vw, vh).foot + w) >= 0.6 * k;
@@ -1361,6 +1497,8 @@ export class TouchControls {
     // a host's script may run after the game's
     window.addEventListener('load', () => this.layoutCorner());
     // a tap on the board pauses in an iPhone's or iPad's home-screen web app (boardTapPauses)
+    // in a round every finger plays, but for one on a button: none of them is the browser's, to zoom the page with
+    refuseZoom((on) => this.visible && this.inRound && !(on instanceof Element && on.closest('button,a,input,select,textarea,[role=button]')));
     window.addEventListener('pointerdown', (e) => this.boardDown(e), true);
     document.addEventListener('pointermove', (e) => this.boardMove(e), true);
     document.addEventListener('pointerup', (e) => this.boardUp(e), true);
@@ -1420,7 +1558,7 @@ export class TouchControls {
     if (!this.visible) return undefined;
     const corner = this.cornerBox(vw, vh);
     const mode = touchMode(this.pref, vw, vh, true);
-    if (mode === 'zones') return zonesFit(vw, vh, this.players, this.sides, corner).pic;
+    if (mode === 'zones') return zonesFit(vw, vh, this.players, this.sides, corner, this.handPxPerMm()).pic;
     return this.plan(mode, vw, vh, corner).pic;
   }
 
@@ -1430,7 +1568,14 @@ export class TouchControls {
    */
   uprightWanted(): boolean {
     if (!this.visible || !this.inMatch || this.players !== 1 || carScreen() || finePointer()) return false;
-    return touchMode(this.pref, window.innerWidth, window.innerHeight, true) !== 'zones';
+    const { w, h } = windowSize();
+    return touchMode(this.pref, w, h, true) !== 'zones';
+  }
+
+  /** CSS pixels in a millimetre of a phone or a tablet in a match, whose keys are measured by it (panelPlan, zonesFit);
+   * null in the menus, on the car's screen and with a mouse, which have the keys of the screen's size (keyPitch). */
+  private handPxPerMm(): number | null {
+    return this.inMatch && !carScreen() ? cssPxPerMm(screenFacts()) : null;
   }
 
   /** The panels' layout: one player upright (uprightPlan, in the player's place: the left one, or the middle), else
@@ -1439,7 +1584,7 @@ export class TouchControls {
     // (the 1997 menus on a device held upright, after a match for two or three: one panel works them, where theirs
     // would be over each other)
     const sides = !this.inMatch && this.players === 2 && vh > vw ? { left: true, right: false } : this.sides;
-    if (!uprightOn() || this.players !== 1) return panelPlan(sides, mode, vw, vh, corner);
+    if (!uprightOn() || this.players !== 1) return panelPlan(sides, mode, vw, vh, corner, this.handPxPerMm());
     const plan = uprightPlan(mode, vw, vh, cssPxPerMm(screenFacts()) ?? 160 / 25.4);
     if (this.sides.middle && !this.sides.left) plan.sets = [null, null, plan.sets[0]];
     return plan;
@@ -1683,7 +1828,7 @@ export class TouchControls {
     // (the board's pause hint stays in the middle of the picture where it moves)
     if (this.boardHint.classList.contains('show')) this.placeBoardHint();
     roundMode = touchMode(this.pref, vw, vh, true);
-    roundMiddle = middleFits(vw, vh);
+    roundMiddle = middleFits(vw, vh, carScreen() ? null : cssPxPerMm(screenFacts()));
     const mode = this.mode;
     this.layoutCorner();
     this.units[2].setZone(null, 0);
@@ -1761,9 +1906,9 @@ export class TouchControls {
     const short = Math.min(vw, vh);
     const r = Math.max(48, Math.min(short * 0.1, 80));
     const zones = this.players === 2 ? [{ x: 0, y: 0, w: vw / 2, h: vh }, { x: vw / 2, y: 0, w: vw / 2, h: vh }] : [{ x: 0, y: 0, w: vw, h: vh }];
-    const { k } = keyPitch(vw, vh);
-    const fit = zonesFit(vw, vh, this.players, this.sides, this.cornerBox(vw, vh));
-    const sets = zonesPlan(vw, vh, this.players, fit.b, this.sides);
+    const fit = zonesFit(vw, vh, this.players, this.sides, this.cornerBox(vw, vh), this.handPxPerMm());
+    const { k } = panelSizes(fit.p);
+    const sets = zonesPlan(vw, vh, this.players, fit.b, this.sides, fit.p);
     const lone = this.players === 2 && !this.sides.middle && this.sides.left !== this.sides.right;
     for (let i = 0; i < 2; i++) {
       const u = this.units[i];

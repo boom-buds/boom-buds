@@ -260,6 +260,98 @@ describe('touch keys', () => {
     expect(cssPxPerMm({ userAgent: 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)', touch: true })).toBeCloseTo(132 / 25.4, 5);
   });
 
+  // several players on one phone or tablet, held sideways (panelPlan with the screen's CSS px per mm)
+  const PHONE = 160 / 25.4;
+  const TABLET = 142 / 25.4;
+  const IPAD = 132 / 25.4;
+  const HELD: [number, number, number][] = [[667, 375, PHONE], [844, 390, PHONE], [932, 430, PHONE], [1024, 768, TABLET], [1280, 800, TABLET], [1180, 820, IPAD], [1366, 1024, IPAD]];
+
+  it('are a laptop\'s for several players on a phone or a tablet, each panel half a key from the side, the players\' hands apart', () => {
+    for (const [vw, vh, mm] of HELD) {
+      for (const [sides, mode, apartBy] of [[BOTH, 'keys', 2], [BOTH, 'buttons', 2], [THREE, 'keys', 1.25]] as [KeySides, PanelMode, number][]) {
+        if (sides === THREE && !middleFits(vw, vh, mm)) continue;
+        const where = `${vw} x ${vh} ${mode} ${apartBy}`;
+        const plan = panelPlan(sides, mode, vw, vh, null, mm);
+        const k = plan.k;
+        const s = panelSizes(Math.round(k / 0.83));
+        expect(s.k, where).toBe(k);
+        const [l, r, m] = plan.sets;
+        const row = [l!, ...(m ? [m] : []), r!];
+        // a laptop's key (15.6 mm) and never larger; on a tablet as large but for the smallest ones, a phone's 7 mm at least
+        expect(k / mm, where).toBeLessThanOrEqual(15.7);
+        expect(k / mm, where).toBeGreaterThanOrEqual(mm === PHONE ? 7 : sides === THREE ? 11.9 : 13.7);
+        if (sides === BOTH && vw >= 1180) expect(k / mm, where).toBeGreaterThan(15.4);
+        // the outer panels half a key from the sides, all of them half a key from the foot
+        expect(l!.rect.x, where).toBeCloseTo(k / 2, 0);
+        expect(vw - r!.rect.x - r!.rect.w, where).toBeCloseTo(k / 2, 0);
+        for (const p of row) expect(vh - p.rect.y - p.rect.h, where).toBeCloseTo(k / 2, 0);
+        // the same panel for each, the hands apart
+        for (const p of row) expect([p.rect.w, p.rect.h], where).toEqual([l!.rect.w, l!.rect.h]);
+        for (let i = 1; i < row.length; i++) expect(row[i].rect.x - row[i - 1].rect.x - row[i - 1].rect.w, where).toBeGreaterThanOrEqual(apartBy * s.p - 1);
+        // the picture whole on the screen, a fifth of a key at least from every control
+        expect(plan.pic.w / plan.pic.h, where).toBeCloseTo(4 / 3, 5);
+        expect(Math.min(plan.pic.x, plan.pic.y, vw - plan.pic.x - plan.pic.w, vh - plan.pic.y - plan.pic.h), where).toBeGreaterThanOrEqual(-1e-6);
+        const round = { x: plan.pic.x - 0.2 * k + 0.01, y: plan.pic.y, w: plan.pic.w + 0.4 * k - 0.02, h: plan.pic.h + 0.2 * k - 0.01 };
+        for (const p of row) {
+          for (const c of [...p.keys, ...(p.pad ? [{ x: p.pad.cx - p.pad.s, y: p.pad.cy - p.pad.s, w: 2 * p.pad.s, h: 2 * p.pad.s }] : [])]) expect(apart(c, round), where).toBe(true);
+          // the action keys 1.25 keys wide; no control over another
+          for (const id of ['a', 'b']) expect(Math.abs(rectOf(p.keys, id).w - s.wide), where).toBeLessThanOrEqual(1);
+          for (const a of p.keys) for (const b of p.keys) if (a !== b) expect(apart(a, b), where).toBe(true);
+        }
+      }
+    }
+  });
+
+  it('have a phone\'s action keys over the left arrow, the arrows still an inverted T; over the stick side by side', () => {
+    const [l, r] = panelPlan(BOTH, 'keys', 844, 390, null, PHONE).sets;
+    for (const p of [l!, r!]) {
+      const [up, left, down, right, a, b] = ['up', 'left', 'down', 'right', 'a', 'b'].map((id) => rectOf(p.keys, id));
+      expect([up.x, down.y, right.y]).toEqual([down.x, left.y, left.y]);
+      expect(up.y).toBeLessThan(down.y);
+      // the special, the bomb key beside the up arrow, the left arrow: one column, its right edge in line
+      expect(b.x).toBe(a.x);
+      expect([b.x + b.w, a.x + a.w]).toEqual([left.x + left.w, left.x + left.w]);
+      expect(b.y).toBeLessThan(a.y);
+      expect(a.y).toBe(up.y);
+    }
+    const stick = panelPlan(BOTH, 'buttons', 844, 390, null, PHONE).sets[0]!;
+    const [a, b] = ['a', 'b'].map((id) => rectOf(stick.keys, id));
+    expect(b.y).toBe(a.y);
+    expect(b.x).toBeLessThan(a.x);
+    expect(a.y + a.h).toBeLessThan(stick.pad!.cy - stick.pad!.s);
+    // a tablet has the room for them at the left of the arrows
+    const t = panelPlan(BOTH, 'keys', 1180, 820, null, IPAD).sets[0]!;
+    expect(rectOf(t.keys, 'a').x + rectOf(t.keys, 'a').w).toBeLessThan(rectOf(t.keys, 'left').x);
+    expect(rectOf(t.keys, 'a').y).toBe(rectOf(t.keys, 'left').y);
+  });
+
+  it('offer a third player where three panels fit side by side, however the phone or tablet is held', () => {
+    for (const [a, b, mm] of HELD) {
+      expect(middleFits(a, b, mm), `${a} x ${b}`).toBe(a > 700);
+      expect(middleFits(b, a, mm), `${b} x ${a}`).toBe(a > 700);
+    }
+  });
+
+  it('measure a tablet by its own density: Android\'s 142 px per inch, a phone\'s 160', () => {
+    expect(cssPxPerMm({ userAgent: 'Android', touch: true, screenWidth: 1280, screenHeight: 800 })).toBeCloseTo(TABLET, 5);
+    expect(cssPxPerMm({ userAgent: 'Android', touch: true, screenWidth: 390, screenHeight: 844 })).toBeCloseTo(PHONE, 5);
+    expect(cssPxPerMm({ userAgent: 'Windows', touch: false, screenWidth: 1280, screenHeight: 800 })).toBeNull();
+  });
+
+  it('are a laptop\'s when dragging too: the bomb and special keys, 1.25 keys wide, off the picture', () => {
+    for (const [vw, vh, mm] of HELD) {
+      for (const players of [1, 2] as const) {
+        const f = zonesFit(vw, vh, players, BOTH, null, mm);
+        const s = panelSizes(f.p);
+        const where = `${vw} x ${vh} ${players}`;
+        expect(f.b, where).toBe(s.wide);
+        expect(s.k / mm, where).toBeGreaterThanOrEqual(vw === 667 ? 10 : 15);
+        expect(s.k / mm, where).toBeLessThanOrEqual(15.7);
+        for (const r of zonesPlan(vw, vh, players, f.b, BOTH, f.p).flat()) expect(apart(r, f.pic), where).toBe(true);
+      }
+    }
+  });
+
   it('give two players a panel in each bottom corner, the picture above them or beside them, whichever is larger', () => {
     for (const [vw, vh] of [[667, 375], [844, 390], [932, 430], [1024, 768], [1194, 834], [1024, 640]]) {
       for (const mode of ['keys', 'buttons'] as PanelMode[]) {
