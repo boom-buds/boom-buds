@@ -48,6 +48,8 @@ export interface JoinHook {
 
 function visible(el: HTMLElement): boolean {
   if (!el.getClientRects().length) return false;
+  // (what a closed fold holds has a box in newer browsers, but takes no focus: the arrows stopped at it)
+  if (el.closest('details:not([open])') && !el.closest('summary')) return false;
   const s = getComputedStyle(el);
   return s.visibility !== 'hidden' && s.display !== 'none';
 }
@@ -267,11 +269,19 @@ export class Nav {
     // (focus on something that is no stop of its own, such as a stepper's arrow clicked with the mouse: its stop)
     const from = items.includes(cur) ? cur : items.find((e) => e.contains(cur));
     if (!from) return this.refocus(dx, dy);
-    // a panel of text: Up / Down scroll through it, and move on once it is at its end
-    if (dy && from.matches(SCROLLER) && from.scrollHeight - from.clientHeight > 2) {
-      const room = dy > 0 ? from.scrollHeight - from.clientHeight - from.scrollTop : from.scrollTop;
-      if (room > 2) {
-        from.scrollBy({ top: dy * Math.min(room, from.clientHeight * 0.75) });
+    // a panel of text: Up / Down scroll through it, and move on once it is at its end (held upright the screen's one
+    // column scrolls instead: the panel's end is where its edge comes into view)
+    if (dy && from.matches(SCROLLER)) {
+      const own = from.scrollHeight - from.clientHeight > 2;
+      const box = own ? from : scrollerOf(from);
+      let room = 0;
+      if (own) room = dy > 0 ? from.scrollHeight - from.clientHeight - from.scrollTop : from.scrollTop;
+      else if (box) {
+        const a = from.getBoundingClientRect(), b = box.getBoundingClientRect();
+        room = dy > 0 ? a.bottom - b.bottom : b.top - a.top;
+      }
+      if (box && room > 2) {
+        box.scrollBy({ top: dy * Math.min(room, box.clientHeight * 0.75) });
         return;
       }
     }

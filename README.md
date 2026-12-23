@@ -73,7 +73,7 @@ gamepads and touch controls, online play without a server, and computer players 
 | | Where | How to start | Controls |
 |---|---|---|---|
 | 💻 | **Computer**<br>Windows, macOS, Linux, ChromeOS | Open **[boom-buds.github.io](https://boom-buds.github.io/)** in Chrome, Edge, Firefox or Safari | Keyboard (up to four players), mouse, USB or Bluetooth gamepads (two players each) |
-| 📱 | **Phone or tablet**<br>Android, iPhone, iPad | Open the same address and hold the device sideways; a match for one player is played upright. *Add to Home screen* gives it an icon and the full screen | Touch (two players per device), Bluetooth gamepads or keyboard |
+| 📱 | **Phone or tablet**<br>Android, iPhone, iPad | Open the same address and hold the device as you like; one player plays upright, two play sideways. *Add to Home screen* gives it an icon and the full screen | Touch (two players per device), Bluetooth gamepads or keyboard |
 | 📺 | **TV**<br>Android TV, Google TV | The Boom Buds app, in a free beta on Google Play: [three steps](#play-on-a-tv) | TV remote, Bluetooth gamepads (two players each), keyboard, mouse |
 | 🏠 | **Your own computer, offline**<br>LAN parties | [`Launch.bat` or `npm start`](#run-it-on-your-computer): the phones, tablets and computers of your network play from it, even without internet | All of the above |
 
@@ -170,8 +170,10 @@ player to reach the number of wins set for the match takes it.
 
 Each player has one panel of flat keys: the lightning key above the bomb key, and the arrows or the stick to their
 right. A finger per key, so you walk and bomb at once, and a finger that slides from one arrow to the next turns
-without lifting; a held key lights up a little. One player on a phone or tablet plays a match upright, the picture above
-the panel: it is drawn that way as it starts, so turn the device (the menus are sideways). Two players hold the device sideways, each with a panel in a bottom
+without lifting; a held key lights up a little. The menus follow the device as you hold it.
+One player on a phone or tablet plays a match upright, the picture above the panel: held sideways, it is drawn that
+way as it starts, so turn the device. Two players hold the device sideways (a match that starts upright asks for the
+turn, and a local one waits for it), each with a panel in a bottom
 corner (*Touch, left side* and *right side*; on a tablet that takes five fingers or more also *Touch, middle*, so up
 to three players). Options > Game > *On-screen controls* chooses the keys, the stick, or *Drag anywhere*: in a round,
 the stick is wherever your finger lands on your side and follows it, sideways for one player too.

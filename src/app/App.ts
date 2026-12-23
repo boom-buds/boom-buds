@@ -10,8 +10,8 @@ import { Gfx } from '../engine/gfx.ts';
 import { Input, type KeyEventRecord, type PointerRecord } from '../engine/input.ts';
 import { AudioEngine } from '../engine/audio.ts';
 import { TouchControls, isTouchDevice } from '../engine/touch.ts';
-import { enterFullscreenLandscape } from '../engine/mobile.ts';
-import { syncUpright, toLayout, layoutSize, uprightOn, lockOrientation } from '../engine/upright.ts';
+import { enterFullscreen } from '../engine/mobile.ts';
+import { syncUpright, setMenuOver, toLayout, layoutSize, layoutTurn, uprightOn, lockOrientation } from '../engine/upright.ts';
 import { BackPause } from './backPause.ts';
 import { loadJson, type TextJson } from '../engine/assets.ts';
 import { loadSettings, saveSettings, type Settings } from './settings.ts';
@@ -75,7 +75,7 @@ export class App {
       // phones: use the whole screen (needs a user gesture; not available on iPhone Safari)
       if (!this.fullscreenTried) {
         this.fullscreenTried = true;
-        void enterFullscreenLandscape();
+        void enterFullscreen();
       }
     }, { capture: true });
     window.addEventListener('keydown', (e) => {
@@ -144,14 +144,25 @@ export class App {
   }
 
   private back: BackPause;
+  private inMatch = false;
 
   /** A match starts or ends (its rounds and the screens between them): Back pauses it, and the touch controls know. */
   setMatch(on: boolean): void {
+    this.inMatch = on;
     this.touch.setMatch(on);
     this.back.setMatch(on);
-    // one player plays the match upright, the screen locked so where the browser can (full screen), sideways again after
+    // one player plays the match upright; the menus after it follow the device again
     this.layout();
-    if (document.fullscreenElement || (document as Document & { webkitFullscreenElement?: Element }).webkitFullscreenElement) lockOrientation(uprightOn());
+  }
+
+  /** A menu opens or closes over the match (the pause menu, its Options): it does not ask for the device to be turned. */
+  setMenuOver(open: boolean): void {
+    if (setMenuOver(open) && !open) this.lockScreen();
+  }
+
+  /** The screen locked as the match is played, free in the menus, where the browser can (in full screen). */
+  private lockScreen(): void {
+    if (document.fullscreenElement || (document as Document & { webkitFullscreenElement?: Element }).webkitFullscreenElement) lockOrientation();
   }
 
   /** classic menus: the on-screen controls follow the touch mode; the modern menus show them per match */
@@ -167,10 +178,12 @@ export class App {
     // one player with the keys or the stick on a phone or a tablet plays a match upright (upright.ts): the layout's
     // own size, which a turned layout has swapped
     this.touch.pref = this.settings.touchLayout | 0;
-    syncUpright(this.touch.uprightWanted());
+    const changed = syncUpright(this.touch.uprightWanted(), this.inMatch);
+    if (changed) this.lockScreen();
     const { w, h } = layoutSize();
-    // a round played with the on-screen controls: the picture where no key is, the corner keys included
-    const box = this.roundLayout ? this.touch.pictureBox(w, h) : undefined;
+    // a round played with the on-screen controls: the picture where no key is, the corner keys included; it stays there
+    // between the rounds of a match held upright, where the keys would be over the foot of the results
+    const box = this.roundLayout || (uprightOn() && !layoutTurn()) ? this.touch.pictureBox(w, h) : undefined;
     // whole-number scaling of the game's 640x480 (Sharp pixels): not of the HD picture, drawn smooth at any size
     const integer = !!this.settings.integerScale && this.renderer.hdScale === 1;
     this.renderer.layout(w, h, window.devicePixelRatio || 1, integer, box);

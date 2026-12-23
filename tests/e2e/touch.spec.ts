@@ -3,8 +3,8 @@
 // arrow, each of two players on their own panel); chosen in Options, a round played by dragging anywhere (the stick
 // follows the finger, only the bomb key lays a bomb), each of two players in their own half, the fixed controls
 // outside rounds. On a phone, the stick. One player on a phone or a tablet (a touch screen alone: isMobile) plays a
-// match upright, turned where the screen is held sideways. KEY 0 of the 1997 menus plays with the touch controls
-// (round.ts touchKey0).
+// match upright, turned where the screen is held sideways. The menus follow the device: only a match played sideways
+// asks for it to be turned. KEY 0 of the 1997 menus plays with the touch controls (round.ts touchKey0).
 import { test, expect, type Page, type CDPSession } from '@playwright/test';
 
 type Touch = { x: number; y: number; id: number };
@@ -1296,5 +1296,222 @@ test.describe('one player on a phone (a touch screen alone): upright', () => {
     await carEdition(page);
     await startRound(page);
     expect((await layoutOf(page)).upright).toBe(false);
+  });
+});
+
+// The menus on a phone held upright: laid out for it (menu.css "held upright"), and never the "turn your phone sideways"
+// screen, which is for a match played sideways alone (upright.ts sidewaysWanted).
+test.describe('the menus on a phone held upright', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      (window as unknown as { __touchAlone: boolean }).__touchAlone = true;
+      const KEY = 'boombuds.settings.v1';
+      localStorage.setItem(KEY, JSON.stringify({ ...JSON.parse(localStorage.getItem(KEY) ?? '{}'), classicMenus: 0 }));
+    });
+  });
+
+  type Runner = { inRound: boolean; s: { tick: number } };
+  const runner = (page: Page) => page.evaluate(() => { const r = (window as unknown as { __boombuds: { game: { runner: Runner | null } } }).__boombuds.game.runner; return r ? { inRound: r.inRound, tick: r.s.tick } : null; });
+  const turnScreen = (page: Page) => page.evaluate(() => getComputedStyle(document.getElementById('rotate')!).display !== 'none');
+  const menuButton = (page: Page, name: string | RegExp) => page.getByRole('button', { name }).first();
+  const pause = async (page: Page) => {
+    await page.evaluate(() => (window as unknown as { __boombuds: { app: { touch: { onMenu(car: boolean): void } } } }).__boombuds.app.touch.onMenu(false));
+    await expect(page.locator('#pause-root.open')).toBeVisible();
+  };
+  async function open(page: Page): Promise<void> {
+    await page.goto('/?relay=local');
+    await page.waitForFunction(() => document.querySelector('#menu-root.open .screen') && !document.getElementById('splash-root'), null, { timeout: 60_000 });
+  }
+  /** What does not fit the screen's width: a control past its sides, or a box wider than its own room. */
+  const past = (page: Page) =>
+    page.evaluate(() => {
+      const scope = document.querySelector('#menu-root .modal') ?? document.getElementById('menu-root')!;
+      const out: string[] = [];
+      for (const e of [scope, ...scope.querySelectorAll('*')] as HTMLElement[]) {
+        if (!e.getClientRects().length || e.closest('.stroller, .home-bg, svg')) continue;
+        const r = e.getBoundingClientRect();
+        const cs = getComputedStyle(e);
+        const what = `${e.className || e.tagName} "${(e.textContent ?? '').trim().slice(0, 30)}"`;
+        if (e.matches('button, a, input, .panel, .modal') && (r.left < -0.5 || r.right > innerWidth + 0.5)) out.push(`past the side: ${what}`);
+        if (/auto|scroll/.test(cs.overflowY) && e.scrollWidth > e.clientWidth + 1) out.push(`scrolls sideways: ${what}`);
+      }
+      return out;
+    });
+  /** Two touch players and a computer player: into the round, played sideways. */
+  async function twoPlayers(page: Page): Promise<void> {
+    await menuButton(page, 'Local Game').click();
+    await menuButton(page, '＋ Add player').click();
+    await menuButton(page, /^Touch, right side/).click();
+    await menuButton(page, 'Start ▶').click();
+    await page.waitForFunction(() => (window as unknown as { __boombuds: { game: { runner: Runner | null } } }).__boombuds.game.runner?.inRound, null, { timeout: 30_000 });
+  }
+
+  for (const [width, height] of [[360, 640], [390, 844], [768, 1024]]) {
+    test(`${width} x ${height}: no menu asks for the phone to be turned, and each fits its width`, async ({ page }) => {
+      const errors: string[] = [];
+      page.on('pageerror', (e) => errors.push(e.message));
+      await page.setViewportSize({ width, height });
+      await open(page);
+      const fits = async (what: string) => {
+        await page.waitForTimeout(250);
+        expect(await turnScreen(page), what).toBe(false);
+        expect(await past(page), what).toEqual([]);
+      };
+      const back = () => page.locator('#menu-root .topbar .btn').first().click();
+      const close = () => page.locator('#menu-root .modal > h2 button').click();
+      await fits('the main menu');
+      // the main menu from top to bottom: nothing over anything, the walkers in a lane of their own
+      const rows = await page.evaluate(() => ['.foot', '.home-col', '.strollers', '.credit'].map((q) => { const r = document.querySelector('.home ' + q)!.getBoundingClientRect(); return { y: r.top, end: r.bottom }; }));
+      for (let i = 1; i < rows.length; i++) expect(rows[i].y, JSON.stringify(rows)).toBeGreaterThanOrEqual(rows[i - 1].end - 0.5);
+      expect(rows[3].end).toBeLessThanOrEqual(height);
+      await menuButton(page, 'Local Game').click();
+      await fits('Local Game');
+      // one column, its panels at their full height
+      const panels = await page.evaluate(() => ([...document.querySelectorAll('#menu-root .cols-2 > .panel')] as HTMLElement[]).map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, end: r.bottom, hidden: e.scrollHeight - e.clientHeight }; }));
+      expect(panels).toHaveLength(2);
+      expect(panels[1].x).toBe(panels[0].x);
+      expect(panels[1].y).toBeGreaterThan(panels[0].end);
+      for (const p of panels) expect(p.hidden).toBeLessThanOrEqual(1);
+      await menuButton(page, /^controls of /).click();
+      await fits('the controls of a player');
+      await close();
+      await page.locator('#menu-root .setting.item', { hasText: 'Scheme' }).locator('button').click();
+      await fits('the schemes');
+      await close();
+      await back();
+      await menuButton(page, /Network Game/).click();
+      await fits('Network Game');
+      await menuButton(page, 'Create a game').click();
+      await page.locator('.code-big').waitFor();
+      await fits('the room');
+      await back();
+      await back();
+      for (const name of ['Controls', 'How to Play', 'Options']) {
+        await menuButton(page, name).click();
+        await fits(name);
+        await back();
+      }
+      expect(errors).toEqual([]);
+    });
+  }
+
+  test('the arrows get to the end of every screen in one column (How to Play, Options with its folds closed)', async ({ page }) => {
+    await open(page);
+    for (const name of ['How to Play', 'Options']) {
+      await menuButton(page, name).click();
+      await page.waitForTimeout(300);
+      const left = () => page.evaluate(() => { const b = document.querySelector('#menu-root .cols-2, #menu-root .flow')!; return Math.round(b.scrollHeight - b.clientHeight - b.scrollTop); });
+      expect(await left()).toBeGreaterThan(200);
+      for (let i = 0; i < 60 && (await left()) > 12; i++) {
+        await page.keyboard.press('ArrowDown');
+        await page.waitForTimeout(30);
+      }
+      expect(await left(), name).toBeLessThanOrEqual(12);
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(300);
+    }
+  });
+
+  test('a match for two asks to turn the phone as it starts and waits for it; not its pause menu, nor the menus after it', async ({ page }) => {
+    await open(page);
+    await twoPlayers(page);
+    await expect.poll(() => turnScreen(page)).toBe(true);
+    await page.waitForTimeout(300);
+    const held = (await runner(page))!.tick;
+    await page.waitForTimeout(700);
+    expect((await runner(page))!.tick).toBe(held);
+    // turned: it goes away and the round runs
+    await page.setViewportSize({ width: 844, height: 390 });
+    await expect.poll(() => turnScreen(page)).toBe(false);
+    await expect.poll(async () => (await runner(page))!.tick).toBeGreaterThan(held + 10);
+    // upright again in the round: asked again; the pause menu stands instead of it
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect.poll(() => turnScreen(page)).toBe(true);
+    await pause(page);
+    expect(await turnScreen(page)).toBe(false);
+    await page.locator('.pbtn.resume').click();
+    await expect.poll(() => turnScreen(page)).toBe(true);
+    await pause(page);
+    await page.locator('.pbtn.quit').click();
+    await expect(page.locator('#menu-root.open')).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(await turnScreen(page)).toBe(false);
+  });
+
+  test('a match for one never asks: upright from the start, its pause menu and the menus after it too', async ({ page }) => {
+    await open(page);
+    await menuButton(page, 'Local Game').click();
+    await menuButton(page, 'Start ▶').click();
+    await page.waitForFunction(() => (window as unknown as { __boombuds: { game: { runner: Runner | null } } }).__boombuds.game.runner?.inRound, null, { timeout: 30_000 });
+    await expect.poll(async () => (await runner(page))!.tick).toBeGreaterThan(10);
+    expect(await turnScreen(page)).toBe(false);
+    // the results between rounds: the picture stays where the round had it, clear of the keys
+    const round = await picture(page);
+    await pause(page);
+    expect(await turnScreen(page)).toBe(false);
+    await page.locator('.pbtn.draw').click();
+    await expect.poll(async () => (await runner(page))!.inRound).toBe(false);
+    await page.waitForTimeout(300);
+    expect(await turnScreen(page)).toBe(false);
+    expect(await picture(page)).toEqual(round);
+    for (const k of await actionKeys(page)) expect(apart(k.rect, round), JSON.stringify({ key: k.rect, round })).toBe(true);
+    // on to the next round (Enter as the bomb key gives it: a real keyboard's would end the touch controls)
+    for (let i = 0; i < 20 && !(await runner(page))!.inRound; i++) {
+      await page.evaluate(() => (window as unknown as { __boombuds: { app: { input: { injectKey(scan: number): void } } } }).__boombuds.app.input.injectKey(0x1c));
+      await page.waitForTimeout(500);
+    }
+    await pause(page);
+    expect(await turnScreen(page)).toBe(false);
+    await page.locator('.pbtn.quit').click();
+    await expect(page.locator('#menu-root.open')).toBeVisible();
+    await page.waitForTimeout(500);
+    expect(await turnScreen(page)).toBe(false);
+  });
+
+  test('full screen: the menus leave the screen free, a match locks it as it is played', async ({ page }) => {
+    // Android's browsers lock the screen in full screen: written down here, and full screen said to be on
+    await page.addInitScript(() => {
+      const calls: string[] = ((window as unknown as { __locks: string[] }).__locks = []);
+      Object.defineProperty(ScreenOrientation.prototype, 'lock', { configurable: true, value: (o: string) => (calls.push(o), Promise.resolve()) });
+      Object.defineProperty(ScreenOrientation.prototype, 'unlock', { configurable: true, value: () => void calls.push('free') });
+      Object.defineProperty(Document.prototype, 'fullscreenElement', { configurable: true, get: () => document.documentElement });
+    });
+    const last = (page: Page) => page.evaluate(() => (window as unknown as { __locks: string[] }).__locks.slice(-1)[0] ?? 'free');
+    await open(page);
+    await page.touchscreen.tap(195, 830); // (the first touch asks for full screen: the credit, no button)
+    expect(await last(page)).toBe('free');
+    await menuButton(page, 'Local Game').click();
+    await menuButton(page, 'Start ▶').click();
+    await expect.poll(() => last(page), { timeout: 30_000 }).toBe('portrait');
+    await page.waitForFunction(() => (window as unknown as { __boombuds: { game: { runner: Runner | null } } }).__boombuds.game.runner?.inRound, null, { timeout: 30_000 });
+    await pause(page);
+    await page.locator('.pbtn.quit').click();
+    await expect.poll(() => last(page)).toBe('free');
+    await expect(page.locator('#menu-root.open')).toBeVisible();
+    await menuButton(page, '＋ Add player').click();
+    await menuButton(page, /^Touch, right side/).click();
+    await menuButton(page, 'Start ▶').click();
+    await expect.poll(() => last(page), { timeout: 30_000 }).toBe('landscape');
+    await page.waitForFunction(() => (window as unknown as { __boombuds: { game: { runner: Runner | null } } }).__boombuds.game.runner?.inRound, null, { timeout: 30_000 });
+    await pause(page);
+    await page.locator('.pbtn.quit').click();
+    await expect.poll(() => last(page)).toBe('free');
+    expect(await page.evaluate(() => (window as unknown as { __locks: string[] }).__locks.filter((x) => x !== 'free'))).toEqual(['portrait', 'landscape']);
+  });
+
+  test('the 1997 menus are worked upright too: the picture the whole width, one panel under it, also after a match for two', async ({ page }) => {
+    await page.goto('/?1997');
+    await page.waitForFunction(() => !!(window as unknown as W).__boombuds, null, { timeout: 30_000 });
+    await page.evaluate(() => (window as unknown as W).__boombuds.app.setTouchMode(true));
+    await page.waitForTimeout(2500);
+    const panels = async () => (await actionKeys(page)).filter((k) => k.label === 'Bomb').length;
+    expect(await turnScreen(page)).toBe(false);
+    expect((await picture(page)).w).toBeGreaterThan(388);
+    expect(await panels()).toBe(1);
+    await page.evaluate(() => (window as unknown as W).__boombuds.app.touch.setPlayers(2));
+    await page.waitForTimeout(300);
+    expect(await panels()).toBe(1);
+    expect(await turnScreen(page)).toBe(false);
   });
 });

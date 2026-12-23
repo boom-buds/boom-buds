@@ -1,6 +1,6 @@
-// Mobile helpers: landscape-only presentation, fullscreen and orientation lock.
+// Mobile helpers: the "turn your phone sideways" screen of a match played sideways, full screen and the screen's lock.
 
-import { uprightOn, lockOrientation } from './upright.ts';
+import { sidewaysWanted, lockOrientation } from './upright.ts';
 
 const ROTATE_CSS = `
 #rotate { position: fixed; inset: 0; z-index: 50; display: none; flex-direction: column; align-items: center; justify-content: center;
@@ -15,9 +15,15 @@ const ROTATE_CSS = `
 @media (prefers-reduced-motion: reduce) { #rotate .phone { animation: none; transform: rotate(-90deg); } }
 `;
 
-/** A friendly 'turn your phone (tablet) sideways' screen over everything while a touch device is held upright (not
- * during a match played upright: upright.ts). */
-export function setupOrientationOverlay(artUrl?: string): () => boolean {
+let asked = false;
+/** The device is asked to be turned now (a round of this device alone waits for it: src/screens/round.ts). */
+export function turnAsked(): boolean {
+  return asked;
+}
+
+/** A friendly 'turn your phone (tablet) sideways' screen over a match played sideways while a touch device is held
+ * upright: never over a menu, nor over a match played upright (upright.ts sidewaysWanted). */
+export function setupOrientationOverlay(artUrl?: string): void {
   const style = document.createElement('style');
   style.textContent = ROTATE_CSS;
   document.head.appendChild(style);
@@ -30,26 +36,22 @@ export function setupOrientationOverlay(artUrl?: string): () => boolean {
     '<rect x="31" y="14" width="38" height="72" rx="8" fill="#2a1d5c" stroke="#fff" stroke-width="4"/>' +
     '<rect x="37" y="22" width="26" height="52" rx="3" fill="#ff9a24"/>' +
     '<circle cx="50" cy="80" r="2.6" fill="#fff"/></g></svg>' +
-    `<b>Turn your ${device} sideways</b><span>Boom Buds plays in landscape</span>`;
+    `<b>Turn your ${device} sideways</b><span>This match is played in landscape</span>`;
   if (artUrl) (el.firstChild as HTMLElement).style.backgroundImage = `url(${artUrl})`;
   document.body.appendChild(el);
-  const isPortrait = () => {
-    const coarse = matchMedia('(pointer: coarse)').matches;
-    return coarse && window.innerHeight > window.innerWidth && !uprightOn();
-  };
   const update = () => {
-    el.style.display = isPortrait() ? 'flex' : 'none';
+    asked = sidewaysWanted() && window.innerHeight > window.innerWidth && matchMedia('(pointer: coarse)').matches;
+    el.style.display = asked ? 'flex' : 'none';
   };
   window.addEventListener('resize', update);
   window.addEventListener('orientationchange', update);
   window.addEventListener('bb-upright', update);
   update();
-  return isPortrait;
 }
 
-/** Enter fullscreen and lock to landscape where supported, upright during a match played upright (must be called
- * from a user gesture). */
-export async function enterFullscreenLandscape(): Promise<void> {
+/** Enter full screen, the screen locked as a match on it is played where supported (must be called from a user
+ * gesture). */
+export async function enterFullscreen(): Promise<void> {
   const doc = document as Document & { webkitFullscreenElement?: Element };
   if (!document.fullscreenElement && !doc.webkitFullscreenElement) {
     const root = document.documentElement as HTMLElement & { webkitRequestFullscreen?: () => Promise<void> };
@@ -60,5 +62,5 @@ export async function enterFullscreenLandscape(): Promise<void> {
       /* not allowed (iOS Safari): fine */
     }
   }
-  lockOrientation(uprightOn());
+  lockOrientation();
 }

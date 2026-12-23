@@ -237,7 +237,7 @@ export function ControlPicker(props: {
               onClick={() => props.onPick(s.id)}
             >
               <span>{s.name}</span>
-              <span class="support" style={{ marginLeft: 'auto' }}>{clash ? 'In use' : setDescription(s)}</span>
+              <span class="support wrap-balance" style={{ marginLeft: 'auto' }}>{clash ? 'In use' : setDescription(s)}</span>
             </button>
           );
         })}

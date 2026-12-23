@@ -1530,3 +1530,63 @@ a.btn .ico { width: 16px; height: 16px; }
 .track-list { max-height: 48vh; overflow-y: auto; margin: 6px 0; }
 .track-list .setting { gap: 10px; }
 .track-list .setting label { flex: 1; }
+
+/* ---------------------------------------------------------------- held upright */
+/* A phone or a tablet held upright (coarse pointer: a desktop's narrow window and a car keep the layout above). The
+   second query is a phone whose on-screen keyboard leaves less height than width: held sideways none is so narrow. */
+@media (pointer: coarse) and (orientation: portrait), (pointer: coarse) and (max-width: 480px) {
+  /* one column that scrolls as a whole, its panels at their full height (not two half-height boxes that scroll) */
+  .body.cols-2 { display: block; overflow-y: auto; overscroll-behavior: contain; padding-bottom: 8px; }
+  .cols-2 > .panel.scroll { overflow: visible; }
+  .cols-2 > .panel + .panel { margin-top: calc(var(--gap) + 6px); }
+
+  /* the main menu, from top to bottom: the small links, the logo and the choices, the walkers' own lane, the credit
+     under it (nobody walks over the words) */
+  .home { align-items: center; justify-content: flex-start; padding-left: max(18px, env(safe-area-inset-left)); padding-right: max(18px, env(safe-area-inset-right)); }
+  .home-shade { background: linear-gradient(180deg, rgba(12, 7, 30, 0.55) 0%, rgba(12, 7, 30, 0.4) 35%, rgba(12, 7, 30, 0.62) 70%, rgba(12, 7, 30, 0.85) 100%); }
+  .home .foot { position: relative; top: auto; right: auto; order: 1; flex-wrap: wrap; justify-content: flex-end; align-self: flex-end; gap: 8px 16px; }
+  .corner-menu .home .foot { right: auto; margin-right: calc(var(--ck-w, 56px) - 8px); }
+  .home-col { order: 2; flex: 1; min-height: 0; justify-content: center; width: min(560px, 100%); }
+  .home-logo { align-self: center; width: min(100%, calc(26vh * 520 / 300)); }
+  .home .strollers { order: 3; position: relative; bottom: auto; flex: none; align-self: stretch; margin: 0 -18px; }
+  .home .credit { order: 4; position: relative; right: auto; bottom: auto; flex: none; align-self: stretch; text-align: center; }
+  .tile b { font-size: clamp(21px, 7.6vw, 36px); }
+
+  /* a dialog's rows: a long name or description takes a second line */
+  .gamelist > .btn { white-space: normal; padding-top: 6px; padding-bottom: 6px; line-height: 1.15; text-align: left; }
+  .gamelist > .btn > span:first-child { flex: none; max-width: 60%; }
+  .gamelist > .btn .support { text-align: right; }
+  /* (a dialog opened from a panel: no fuse after its title, its ✕ in the corner) */
+  .body .modal > h2::after { content: none; }
+  /* (centred by its left edge, a message would have half the width only) */
+  .toast, .hold-join { width: max-content; max-width: calc(100vw - 24px); text-align: center; }
+}
+/* phones: the main menu's small blocks with the icon over the word, the rematch in a row of its own; the room's code
+   under the lobby's buttons */
+@media (pointer: coarse) and (orientation: portrait) and (max-width: 540px), (pointer: coarse) and (max-width: 480px) {
+  .home-small .chipbtn { flex-direction: column; gap: 4px; min-height: 62px; padding: 6px 4px 9px; }
+  .home .tile-row { flex-direction: column; }
+  .tile.quick { flex-direction: row; gap: 8px; width: 100%; min-height: 48px; padding: 6px 12px 10px; }
+  .tile.quick .ico { width: 22px; height: 22px; }
+  .topbar { flex-wrap: wrap; }
+  .topbar > .row { order: 1; flex: 1 0 100%; }
+  .topbar > .row + .btn { margin-left: auto; }
+  .codebox input { flex: 1; width: 0; max-width: 64px; height: 48px; font-size: 26px; }
+  .modal > .row > .textin { flex-basis: 100%; }
+  .modal > .row > .textin ~ .btn.primary { margin-left: auto; }
+  .emoji-pop { width: 100%; grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  .emoji { width: 100%; padding: 0; }
+}
+/* (two lines of even length, not a last word alone) */
+@media (pointer: coarse) and (orientation: portrait) and (max-width: 400px) {
+  .home .tile small { max-width: 26ch; }
+}
+/* a small phone, or a browser's bars around the page: a smaller logo, then no walkers */
+@media (pointer: coarse) and (orientation: portrait) and (max-height: 700px) {
+  .home-logo { width: min(100%, calc(18vh * 520 / 300)); }
+  .home .strollers { height: 70px; }
+  .home .stroller { transform: scale(0.75); transform-origin: bottom center; }
+}
+@media (pointer: coarse) and (orientation: portrait) and (max-height: 620px) {
+  .home .strollers { display: none; }
+}

@@ -32,7 +32,7 @@
 // game's own flat keys (CORNER_CSS). The round's picture is never under them.
 
 import { IN_UP, IN_DOWN, IN_LEFT, IN_RIGHT, IN_ACT1, IN_ACT2 } from './input.ts';
-import { enterFullscreenLandscape } from './mobile.ts';
+import { enterFullscreen } from './mobile.ts';
 import { toLayout, uprightOn } from './upright.ts';
 
 const LONG_PRESS_MS = 700;
@@ -1436,7 +1436,10 @@ export class TouchControls {
   /** The panels' layout: one player upright (uprightPlan, in the player's place: the left one, or the middle), else
    * panelPlan. */
   private plan(mode: PanelMode, vw: number, vh: number, corner: Rect | null): PanelPlan {
-    if (!uprightOn() || this.players !== 1) return panelPlan(this.sides, mode, vw, vh, corner);
+    // (the 1997 menus on a device held upright, after a match for two or three: one panel works them, where theirs
+    // would be over each other)
+    const sides = !this.inMatch && this.players === 2 && vh > vw ? { left: true, right: false } : this.sides;
+    if (!uprightOn() || this.players !== 1) return panelPlan(sides, mode, vw, vh, corner);
     const plan = uprightPlan(mode, vw, vh, cssPxPerMm(screenFacts()) ?? 160 / 25.4);
     if (this.sides.middle && !this.sides.left) plan.sets = [null, null, plan.sets[0]];
     return plan;
@@ -1543,7 +1546,7 @@ export class TouchControls {
   resumed(): void {
     if (!this.fullscreenOnResume || isFullscreen() || this.extra !== 'fullscreen') return;
     this.fullscreenOnResume = false;
-    void enterFullscreenLandscape();
+    void enterFullscreen();
   }
 
   /** The very-corner key was tapped (`wasFull`: full screen as the press began). */
@@ -1569,7 +1572,7 @@ export class TouchControls {
       if (wasFull) {
         this.leavingFullscreen = true;
         exitFullscreen();
-      } else void enterFullscreenLandscape();
+      } else void enterFullscreen();
     }
   }
 

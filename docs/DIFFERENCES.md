@@ -298,7 +298,9 @@ keeps its original meaning, off), and so does a tap on the "AI n" text on a touc
   finger, a finger sliding from arrow to arrow turns, a held key lit by a faint layer (Material Design's pressed
   state). One player on a phone or tablet plays upright, the picture above the panel, drawn turned where the device is
   held sideways and the browser cannot lock it (`src/engine/upright.ts`); two players play sideways, a panel in each
-  bottom corner, and a third in the middle on a screen that takes five fingers or more. Chosen in Options > Game >
+  bottom corner, and a third in the middle on a screen that takes five fingers or more. The menus are laid out for
+  either and follow the device as it is held; only a match played sideways asks for a device held upright to be turned,
+  and a round of that device alone waits for it (`src/engine/mobile.ts`). Chosen in Options > Game >
   *On-screen controls*, "Drag anywhere" makes the player's zone, the whole screen or half of it, a stick that starts
   under the finger and follows it during rounds; only the bomb key lays a bomb (`src/engine/touch.ts`). Keyboard sets use physical key positions, so they work on any keyboard layout; their labels follow
   the keyboard. The original menus' two keyboard layouts KEY 0 and KEY 1 are the sets "Keyboard right" and

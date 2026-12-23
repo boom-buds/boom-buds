@@ -41,6 +41,7 @@ import { MAX_STEPS, moreTicks, Pacer } from '../app/pacing.ts';
 import { roundMusic } from '../app/music.ts';
 import { cartsRiding } from '../game/sim/carts.ts';
 import { layoutSize } from '../engine/upright.ts';
+import { turnAsked } from '../engine/mobile.ts';
 
 const STEP_MS = 1000 / 60;
 /** fast-forward speeds: once only computer players are left the round starts running 4× as fast; 1× to 8× */
@@ -339,7 +340,8 @@ export class MatchRunner {
         // everybody waits for a machine that is late (its inputs did not arrive): say so after a second
         const late = !this.s.roundOver && performance.now() - this.lastAdvance > 1000;
         this.showBadge(late ? this.lateNote() : paused ? null : this.speedNote(speed));
-      } else if (!(this.focusLost || document.hidden)) {
+      } else if (!(this.focusLost || document.hidden || turnAsked())) {
+        // (a round of this device alone waits until the device is turned, where it asks for that)
         const speed = this.speedNow();
         this.showBadge(paused ? null : this.speedNote(speed));
         // the ticks of this refresh, times the fast-forward speed (src/app/pacing.ts: one per refresh of a 60 Hz
@@ -590,6 +592,8 @@ export class MatchRunner {
     const p = this.pause;
     const left = p && p.resumeTick ? p.resumeTick - this.tickNow() : 0;
     this.showCountdown(left > 0 ? Math.min(3, Math.ceil((left * 3) / RESUME_TICKS)) : null);
+    // (a match being left: its menu went, and the menus come: no word of turning the device in between)
+    this.g.app.setMenuOver(!!this.menu || this.optionsOpen || !!this.g.session.matchEnd);
     if (this.net) this.net.paused = this.paused() || this.pauseAsked;
   }
 
@@ -750,6 +754,7 @@ export class MatchRunner {
     this.pause = null;
     this.pauseAsked = false;
     this.dismissed = -1;
+    this.g.app.setMenuOver(!!this.g.session.matchEnd);
     if (this.net) this.net.paused = false;
   }
 
