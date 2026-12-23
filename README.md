@@ -164,19 +164,22 @@ player to reach the number of wins set for the match takes it.
 | Gamepad, left half (two players on one) | left stick or d-pad | LB | LT |
 | Gamepad, right half | right stick | A or RB | B or RT |
 | Mouse | point where to walk | left button | right button |
-| Touch screen, phone | on-screen stick | the red bomb key | the blue lightning key |
+| Touch screen, phone | on-screen stick; two players drag anywhere | the red bomb key | the blue lightning key |
 | Touch screen, tablet | arrow keys | the red bomb key | the blue lightning key |
 | Touch screen, drag anywhere | drag anywhere on your side | the red bomb key | the blue lightning key |
 
-Each player has one panel of flat keys, near a laptop's in size: the lightning key above the bomb key, and the arrows
-or the stick to their right (on a phone that two players share, under them). A finger per key, so you walk and bomb at once, and a finger that slides from one arrow to the next turns
-without lifting; a held key lights up a little. The menus follow the device as you hold it.
+Each player has one panel of flat keys, the same size in millimetres on every device: the lightning key above the bomb
+key, and the arrows or the stick to their right. A finger per key, so you walk and bomb at once, a finger that lands
+just beside a key presses it, and one that slides from one arrow to the next turns without lifting; a held key lights
+up a little. The menus follow the device as you hold it.
 One player on a phone or tablet plays a match upright, the picture above the panel: held sideways, it is drawn that
 way as it starts, so turn the device. Two players hold the device sideways (a match that starts upright asks for the
 turn, and a local one waits for it), each with a panel in a bottom
-corner (*Touch, left side* and *right side*; on a screen large enough that takes five fingers or more also *Touch,
-middle*, so up to three players). Options > Game > *On-screen controls* chooses the keys, the stick, or *Drag anywhere*: in a round,
-the stick is wherever your finger lands on your side and follows it, sideways for one player too.
+corner (*Touch, left side* and *right side*; on a tablet that takes five fingers or more also *Touch,
+middle*, so up to three players). On a phone two panels would be too close to each other, so two players always drag on
+their halves of the screen. Options > Game > *On-screen controls* chooses the keys (not on a phone too small for them),
+the stick, or *Drag anywhere*: in a round, the stick is wherever your finger lands on your side and follows it,
+sideways for one player too.
 
 The browser's Back (the gesture or the key) pauses a match played by touch. In the app that *Add to Home screen* makes
 on an iPhone or iPad, which has no Back, tap the picture (with *Drag anywhere*, the timer). Full screen is at the top

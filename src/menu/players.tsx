@@ -46,6 +46,7 @@ export function setDescription(s: ControlSet | null): string {
       return 'Point to walk · left bomb · right special';
     case 'touch':
       // (the layout this screen plays with: Options > Game > On-screen controls)
+      if (touchModeInRounds(s.side !== 'both') === 'zones') return s.side === 'both' ? 'Drag anywhere, bomb and special keys' : `Drag anywhere on the ${s.side} side`;
       if (touchModeInRounds() === 'keys') return s.side === 'both' || s.side === 'left' ? 'Keys at the bottom left' : s.side === 'middle' ? 'Keys at the bottom middle' : 'Keys at the bottom right';
       return s.side === 'both' ? 'On-screen stick and buttons' : `Stick and buttons on the ${s.side} side`;
   }

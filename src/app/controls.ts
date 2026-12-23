@@ -284,10 +284,10 @@ const TOUCH_MIDDLE = 'touch-middle';
 /**
  * "Touch, middle" can be offered: the on-screen keys are the layout (a third cluster in the middle of the bottom
  * edge), the screen takes five fingers at once or more (three players need it), and the middle cluster fits between
- * the left and right ones (not on a small phone or an upright tablet: they would overlap).
+ * the left and right ones (not on a phone: the keys would be too small).
  */
 export function touchMiddleHere(): boolean {
-  return typeof navigator !== 'undefined' && (navigator.maxTouchPoints ?? 0) >= 5 && touchModeInRounds() === 'keys' && touchMiddleFits();
+  return typeof navigator !== 'undefined' && (navigator.maxTouchPoints ?? 0) >= 5 && touchModeInRounds(true) === 'keys' && touchMiddleFits();
 }
 
 /**

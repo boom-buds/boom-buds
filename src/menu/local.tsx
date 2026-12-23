@@ -116,7 +116,7 @@ export function LocalGame(): JSX.Element {
       const rest = ps.filter((p) => p !== who);
       // whoever shared the gamepad gets all of it (and whoever shared the touch screen)
       // (with the keys, a touch player keeps their corner)
-      const ids = mergeHalves(rest.map((p) => p.ctl), who.ctl, touchModeInRounds() === 'keys');
+      const ids = mergeHalves(rest.map((p) => p.ctl), who.ctl, touchModeInRounds(true) === 'keys');
       return rest.map((p, i) => (p.ctl === ids[i] ? p : { ...p, ctl: ids[i] }));
     });
 

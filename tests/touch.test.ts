@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { IN_ACT1, IN_ACT2, IN_DOWN, IN_LEFT, IN_RIGHT, IN_UP } from '../src/engine/input.ts';
 import {
   DEAD_ZONE, FOLLOW, TOUCH_LAYOUT_AUTO, TOUCH_LAYOUT_BUTTONS, TOUCH_LAYOUT_KEYS, TOUCH_LAYOUT_ZONES,
-  KeyPad, ZoneStick, aboveRoom, clusterKeys, clusterSize, cornerKeySize, cornerPlace, cornerRect, cssPxPerMm, footFor, keysPlan, pictureBesideCorner, followBase, keyAt, keyPitch, keysLayout, middleFits, panelBox, panelPlan, panelSizes, pictureRect, besideFoot, timerRect, stickBits, touchMode, uprightPlan, zoneIndex, zonesFit, zonesPlan, zonesButton, type KeyRect, type KeySides, type Panel, type PanelMode,
+  KeyPad, ZoneStick, aboveRoom, clusterKeys, clusterSize, cornerKeySize, cornerPlace, cornerRect, cssPxPerMm, footFor, keysPlan, pictureBesideCorner, followBase, keyAt, keyPitch, keysLayout, middleFits, panelBox, panelPlan, panelSizes, pictureRect, besideFoot, timerRect, stickBits, touchMode, uprightPlan, zoneIndex, zonesFit, zonesPlan, zonesButton, touchRoom, type KeyRect, type KeySides, type Panel, type PanelMode,
 } from '../src/engine/touch.ts';
 
 describe('touch layout', () => {
@@ -21,6 +21,30 @@ describe('touch layout', () => {
     // the zones in rounds only: the menus keep the buttons
     expect(touchMode(TOUCH_LAYOUT_ZONES, 844, 390, true)).toBe('zones');
     expect(touchMode(TOUCH_LAYOUT_ZONES, 1024, 640, false)).toBe('buttons');
+  });
+
+  it('is dragging for two players on a phone, whatever is chosen; a small phone has no arrow keys', () => {
+    const at = (facts: object, w: number, h: number) => touchRoom({ touch: true, screenWidth: w, screenHeight: h, ...facts });
+    const iphone = { userAgent: 'iPhone', pixelRatio: 3 };
+    const android = { userAgent: 'Linux; Android 16' };
+    // a tablet, a car, a mouse: everything
+    for (const room of [at({ userAgent: 'iPad' }, 1180, 820), at(android, 600, 960), at({ carEdition: true }, 1024, 640), at({ touch: false }, 667, 375)]) expect(room).toEqual({ arrows: true, panels: true });
+    // a phone as wide and as tall as a 6.3-inch one, whatever its CSS px: arrow keys, for one player
+    for (const [facts, w, h] of [[android, 427, 952], [android, 952, 427], [android, 360, 780], [iphone, 393, 852], [iphone, 430, 932], [{ userAgent: 'iPhone', pixelRatio: 2 }, 414, 896]] as const) expect(at(facts, w, h), `${w} x ${h}`).toEqual({ arrows: true, panels: false });
+    // a smaller one: none
+    for (const [facts, w, h] of [[{ userAgent: 'iPhone', pixelRatio: 2 }, 375, 667], [iphone, 375, 812], [android, 360, 640], [android, 412, 732], [android, 344, 882]] as const) expect(at(facts, w, h), `${w} x ${h}`).toEqual({ arrows: false, panels: false });
+    const phone = { arrows: true, panels: false };
+    const small = { arrows: false, panels: false };
+    for (const pref of [TOUCH_LAYOUT_AUTO, TOUCH_LAYOUT_BUTTONS, TOUCH_LAYOUT_KEYS, TOUCH_LAYOUT_ZONES]) {
+      for (const room of [phone, small]) {
+        expect(touchMode(pref, 844, 390, true, true, room)).toBe('zones');
+        expect(touchMode(pref, 844, 390, false, true, room)).not.toBe('zones'); // the menus: a panel, as always
+      }
+      expect(touchMode(pref, 1024, 768, true, true)).toBe(touchMode(pref, 1024, 768, true)); // a tablet: as chosen
+    }
+    expect(touchMode(TOUCH_LAYOUT_KEYS, 844, 390, true, false, phone)).toBe('keys');
+    expect(touchMode(TOUCH_LAYOUT_KEYS, 667, 375, true, false, small)).toBe('buttons');
+    expect(touchMode(TOUCH_LAYOUT_ZONES, 667, 375, true, false, small)).toBe('zones');
   });
 });
 
@@ -48,12 +72,13 @@ describe('touch keys', () => {
     }
   });
 
-  it('are the size of a laptop keyboard\'s on a car\'s screen, never larger, in proportion elsewhere', () => {
-    expect(keyPitch(1024, 640)).toEqual({ p: 58, k: 48, g: 10, wide: 62, arrows: 72 });
-    expect(clusterSize(1024, 640)).toEqual({ w: 236, h: 106 });
-    expect(keyPitch(1024, 768).p).toBe(70);
+  it('are 12.3 mm on a car\'s screen, never larger, in proportion elsewhere', () => {
+    expect(keyPitch(1024, 640)).toEqual({ p: 46, k: 38, g: 8, wide: 49, arrows: 57 });
+    expect(keyPitch(1024, 640).k / 3.09).toBeCloseTo(64 / (132 / 25.4), 1); // an 11-inch iPad's 64 px
+    expect(clusterSize(1024, 640)).toEqual({ w: 187, h: 84 });
+    expect(keyPitch(1024, 768).p).toBe(55);
     expect(keyPitch(844, 390).p).toBe(54); // (a phone that chose them: a key of 45 px, about 7 mm, the least)
-    expect(keyPitch(2560, 1600).p).toBe(80);
+    expect(keyPitch(2560, 1600).p).toBe(64);
   });
 
   it('make one cluster per player, the same in every place: B above A, as wide, then the arrows a key gap further, rows aligned', () => {
@@ -63,17 +88,17 @@ describe('touch keys', () => {
       const y0 = Math.min(...keys.map((r) => r.y));
       const at = (id: string) => { const r = rectOf(keys, id); return [r.x - x0, r.y - y0, r.w, r.h]; };
       // the spec's positions at 1024 x 640
-      expect(at('b')).toEqual([0, 0, 62, 48]);
-      expect(at('a')).toEqual([0, 58, 62, 48]);
-      expect(at('up')).toEqual([130, 0, 48, 48]);
-      expect(at('left')).toEqual([72, 58, 48, 48]);
-      expect(at('down')).toEqual([130, 58, 48, 48]);
-      expect(at('right')).toEqual([188, 58, 48, 48]);
-      // half a key (24 px) from the bottom edge, and as far from the side edge in a corner; centred in the middle
-      expect(y0 + 106).toBe(640 - 24);
-      if (place === 'left') expect(x0).toBe(24);
-      if (place === 'right') expect(x0 + 236).toBe(1024 - 24);
-      if (place === 'middle') expect(x0 + 118).toBe(512);
+      expect(at('b')).toEqual([0, 0, 49, 38]);
+      expect(at('a')).toEqual([0, 46, 49, 38]);
+      expect(at('up')).toEqual([103, 0, 38, 38]);
+      expect(at('left')).toEqual([57, 46, 38, 38]);
+      expect(at('down')).toEqual([103, 46, 38, 38]);
+      expect(at('right')).toEqual([149, 46, 38, 38]);
+      // half a key (19 px) from the bottom edge, and as far from the side edge in a corner; centred in the middle
+      expect(y0 + 84).toBe(640 - 19);
+      if (place === 'left') expect(x0).toBe(19);
+      if (place === 'right') expect(x0 + 187).toBe(1024 - 19);
+      if (place === 'middle') expect(Math.abs(x0 + 93.5 - 512)).toBeLessThanOrEqual(0.5);
       for (const a of keys) for (const b of keys) if (a !== b) expect(apart(a, b)).toBe(true);
     }
     // a place nobody plays at has no keys
@@ -111,9 +136,9 @@ describe('touch keys', () => {
         if (sides.right) expect(vw - Math.max(...plan.keys[1]!.map((r) => r.x + r.w))).toBeCloseTo(foot);
       }
     }
-    // a car's 1024 x 640, above the clusters: 24 px under them, 20 px above them, the picture at the top
+    // a car's 1024 x 640, above the clusters: 19 px under them, 16 px above them, the picture at the top
     const room = aboveRoom(1024, 640);
-    expect([room.foot, room.gap, room.pic.y, room.pic.h, Math.round(room.pic.w)]).toEqual([24, 20, 0, 490, 653]);
+    expect([room.foot, room.gap, room.pic.y, room.pic.h, Math.round(room.pic.w)]).toEqual([19, 16, 0, 521, 695]);
     expect(room.pic.x + room.pic.w / 2).toBeCloseTo(512);
   });
 
@@ -135,34 +160,34 @@ describe('touch keys', () => {
         for (const set of plan.keys) for (const r of set ?? []) expect(apart(r, pic)).toBe(true);
       }
     }
-    // a car's screen, the corner keys' column at the top right: 653 x 490 at (185, 0), clear of the column
+    // a car's screen, the corner keys' column at the top right: 695 x 521 at (165, 0), clear of the column
     const corner = cornerPlace(BOTH, 'keys', 2, 2, 1024, 640);
     expect(corner).toEqual({ x: 968, y: 0, w: 56, h: 96, row: false });
     const pic = pictureRect(BOTH, 1024, 640, corner);
-    expect([Math.round(pic.x), pic.y, Math.round(pic.w), pic.h]).toEqual([185, 0, 653, 490]);
+    expect([Math.round(pic.x), pic.y, Math.round(pic.w), pic.h]).toEqual([165, 0, 695, 521]);
     expect(pic.x + pic.w + 10).toBeLessThanOrEqual(corner.x);
   });
 
   it('give a lone player on a side the largest picture beside their keys, centred between them and the far edge, or above them', () => {
-    // a car's screen: the panel where two players' are, 24 px off the foot and the side, 744.8 x 558.6 beside a left
-    // player's keys (24 to 260), a fifth of a key from them and from the far edge, under the corner keys' row;
+    // a car's screen: the panel where two players' are, 19 px off the foot and the side, 769.1 x 576.8 beside a left
+    // player's keys (19 to 206), in the middle between them and the far edge, under the corner keys' row;
     // mirrored for a right player
     const cl = cornerPlace(LEFT, 'keys', 1, 2, 1024, 640);
     expect(cl).toEqual({ x: 912, y: 0, w: 112, h: 48, row: true });
     const left = pictureRect(LEFT, 1024, 640, cl);
-    expect([left.x, left.w, left.h].map((v) => Math.round(v * 10) / 10)).toEqual([269.6, 744.8, 558.6]);
-    expect(left.y).toBeGreaterThanOrEqual(48 + 9.6);
+    expect([left.x, left.w, left.h].map((v) => Math.round(v * 10) / 10)).toEqual([230.5, 769.1, 576.8]);
+    expect(left.y).toBeGreaterThanOrEqual(48 + 7.6);
     const cr = cornerPlace(RIGHT, 'keys', 1, 2, 1024, 640);
     expect(cr.row).toBe(false);
     const right = pictureRect(RIGHT, 1024, 640, cr);
-    expect([right.x, right.y, right.w].map((v) => Math.round(v * 10) / 10)).toEqual([9.6, 40.7, 744.8]);
-    expect(keysPlan(RIGHT, 1024, 640, cr).foot).toBe(24);
+    expect([right.x, right.y, right.w].map((v) => Math.round(v * 10) / 10)).toEqual([7.6, 19, 802.8]);
+    expect(keysPlan(RIGHT, 1024, 640, cr).foot).toBe(19);
     // the stick: as far from the side as two players' keys, its own higher foot
     for (const sides of [LEFT, RIGHT]) {
       const st = panelPlan(sides, 'buttons', 1024, 640);
       const set = st.sets.find((x): x is Panel => !!x)!;
-      expect(sides.left ? set.rect.x : 1024 - (set.rect.x + set.rect.w)).toBe(24);
-      expect(640 - (set.rect.y + set.rect.h)).toBe(48);
+      expect(sides.left ? set.rect.x : 1024 - (set.rect.x + set.rect.w)).toBe(19);
+      expect(640 - (set.rect.y + set.rect.h)).toBe(38);
     }
     for (const [vw, vh] of [[1024, 640], [1024, 768], [1280, 800], [844, 390], [667, 375], [1920, 1080], [800, 1280], [2400, 1080]]) {
       for (const sides of [LEFT, RIGHT]) {
@@ -240,9 +265,9 @@ describe('touch keys', () => {
         expect(none1).toBeNull();
         expect(none2).toBeNull();
         const k = plan.k;
-        // Pong Wars' key: the car's 15.6 mm where the width has room, never under 7 mm
+        // Pong Wars' key: 12.3 mm where the width has room, never under 7 mm
         expect(k / mm).toBeGreaterThanOrEqual(7 - 0.2);
-        expect(k / mm).toBeLessThanOrEqual(15.6 + 0.2);
+        expect(k / mm).toBeLessThanOrEqual(12.3 + 0.2);
         // the panel in the middle of the width, at the foot (half a key to a key under it), the picture above it
         expect(Math.abs(set!.rect.x - (vw - (set!.rect.x + set!.rect.w)))).toBeLessThanOrEqual(1);
         const foot = vh - (set!.rect.y + set!.rect.h);
@@ -260,13 +285,13 @@ describe('touch keys', () => {
     expect(cssPxPerMm({ userAgent: 'Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X)', touch: true })).toBeCloseTo(132 / 25.4, 5);
   });
 
-  // several players on one phone or tablet, held sideways (panelPlan with the screen's CSS px per mm)
+  // several players on one tablet, held sideways (panelPlan with the screen's CSS px per mm); a phone's between rounds
   const PHONE = 160 / 25.4;
   const TABLET = 142 / 25.4;
   const IPAD = 132 / 25.4;
   const HELD: [number, number, number][] = [[667, 375, PHONE], [844, 390, PHONE], [932, 430, PHONE], [1024, 768, TABLET], [1280, 800, TABLET], [1180, 820, IPAD], [1366, 1024, IPAD]];
 
-  it('are a laptop\'s for several players on a phone or a tablet, each panel half a key from the side, the players\' hands apart', () => {
+  it('are as large for several players on a tablet, each panel half a key from the side, the players\' hands apart', () => {
     for (const [vw, vh, mm] of HELD) {
       for (const [sides, mode, apartBy] of [[BOTH, 'keys', 2], [BOTH, 'buttons', 2], [THREE, 'keys', 1.25]] as [KeySides, PanelMode, number][]) {
         if (sides === THREE && !middleFits(vw, vh, mm)) continue;
@@ -277,10 +302,9 @@ describe('touch keys', () => {
         expect(s.k, where).toBe(k);
         const [l, r, m] = plan.sets;
         const row = [l!, ...(m ? [m] : []), r!];
-        // a laptop's key (15.6 mm) and never larger; on a tablet as large but for the smallest ones, a phone's 7 mm at least
-        expect(k / mm, where).toBeLessThanOrEqual(15.7);
-        expect(k / mm, where).toBeGreaterThanOrEqual(mm === PHONE ? 7 : sides === THREE ? 11.9 : 13.7);
-        if (sides === BOTH && vw >= 1180) expect(k / mm, where).toBeGreaterThan(15.4);
+        // 12.3 mm and never larger; on a tablet as large for two, nearly for three; a phone's 7 mm at least
+        expect(k / mm, where).toBeLessThanOrEqual(12.4);
+        expect(k / mm, where).toBeGreaterThanOrEqual(mm === PHONE ? 7 : sides === THREE ? 11.9 : 12.3);
         // the outer panels half a key from the sides, all of them half a key from the foot
         expect(l!.rect.x, where).toBeCloseTo(k / 2, 0);
         expect(vw - r!.rect.x - r!.rect.w, where).toBeCloseTo(k / 2, 0);
@@ -302,10 +326,9 @@ describe('touch keys', () => {
     }
   });
 
-  it('have a phone\'s action keys over the left arrow, the arrows still an inverted T; over the stick side by side', () => {
-    const [l, r] = panelPlan(BOTH, 'keys', 844, 390, null, PHONE).sets;
-    for (const p of [l!, r!]) {
-      const [up, left, down, right, a, b] = ['up', 'left', 'down', 'right', 'a', 'b'].map((id) => rectOf(p.keys, id));
+  it('have the action keys over the left arrow for three on a small tablet, the arrows still an inverted T; never over the stick', () => {
+    for (const p of panelPlan(THREE, 'keys', 1024, 768, null, TABLET).sets) {
+      const [up, left, down, right, a, b] = ['up', 'left', 'down', 'right', 'a', 'b'].map((id) => rectOf(p!.keys, id));
       expect([up.x, down.y, right.y]).toEqual([down.x, left.y, left.y]);
       expect(up.y).toBeLessThan(down.y);
       // the special, the bomb key beside the up arrow, the left arrow: one column, its right edge in line
@@ -314,12 +337,13 @@ describe('touch keys', () => {
       expect(b.y).toBeLessThan(a.y);
       expect(a.y).toBe(up.y);
     }
-    const stick = panelPlan(BOTH, 'buttons', 844, 390, null, PHONE).sets[0]!;
-    const [a, b] = ['a', 'b'].map((id) => rectOf(stick.keys, id));
-    expect(b.y).toBe(a.y);
-    expect(b.x).toBeLessThan(a.x);
-    expect(a.y + a.h).toBeLessThan(stick.pad!.cy - stick.pad!.s);
-    // a tablet has the room for them at the left of the arrows
+    for (const [vw, vh, mm] of HELD) {
+      const stick = panelPlan(BOTH, 'buttons', vw, vh, null, mm).sets[0]!;
+      const [a, b] = ['a', 'b'].map((id) => rectOf(stick.keys, id));
+      expect(b.x).toBe(a.x);
+      expect(a.x + a.w).toBeLessThan(stick.pad!.cx - stick.pad!.s);
+    }
+    // two players have the room for them at the left of the arrows
     const t = panelPlan(BOTH, 'keys', 1180, 820, null, IPAD).sets[0]!;
     expect(rectOf(t.keys, 'a').x + rectOf(t.keys, 'a').w).toBeLessThan(rectOf(t.keys, 'left').x);
     expect(rectOf(t.keys, 'a').y).toBe(rectOf(t.keys, 'left').y);
@@ -332,21 +356,24 @@ describe('touch keys', () => {
     }
   });
 
-  it('measure a tablet by its own density: Android\'s 142 px per inch, a phone\'s 160', () => {
+  it('measure a tablet by its own density (Android\'s 142 px per inch), a tall phone by its width (65.7 mm), an older one by Android\'s 160, an iPhone by its pixels', () => {
     expect(cssPxPerMm({ userAgent: 'Android', touch: true, screenWidth: 1280, screenHeight: 800 })).toBeCloseTo(TABLET, 5);
-    expect(cssPxPerMm({ userAgent: 'Android', touch: true, screenWidth: 390, screenHeight: 844 })).toBeCloseTo(PHONE, 5);
+    expect(cssPxPerMm({ userAgent: 'Android', touch: true, screenWidth: 390, screenHeight: 844 })).toBeCloseTo(390 / 65.7, 5);
+    expect(cssPxPerMm({ userAgent: 'Android', touch: true, screenWidth: 412, screenHeight: 732 })).toBeCloseTo(PHONE, 5);
+    expect(cssPxPerMm({ userAgent: 'iPhone', touch: true, pixelRatio: 3, screenWidth: 393, screenHeight: 852 })).toBeCloseTo(153 / 25.4, 5);
+    expect(cssPxPerMm({ userAgent: 'iPhone', touch: true, pixelRatio: 2, screenWidth: 375, screenHeight: 667 })).toBeCloseTo(163 / 25.4, 5);
     expect(cssPxPerMm({ userAgent: 'Windows', touch: false, screenWidth: 1280, screenHeight: 800 })).toBeNull();
   });
 
-  it('are a laptop\'s when dragging too: the bomb and special keys, 1.25 keys wide, off the picture', () => {
+  it('are as large when dragging: the bomb and special keys, 1.25 keys wide, off the picture', () => {
     for (const [vw, vh, mm] of HELD) {
       for (const players of [1, 2] as const) {
         const f = zonesFit(vw, vh, players, BOTH, null, mm);
         const s = panelSizes(f.p);
         const where = `${vw} x ${vh} ${players}`;
         expect(f.b, where).toBe(s.wide);
-        expect(s.k / mm, where).toBeGreaterThanOrEqual(vw === 667 ? 10 : 15);
-        expect(s.k / mm, where).toBeLessThanOrEqual(15.7);
+        expect(s.k / mm, where).toBeGreaterThanOrEqual(vw === 667 ? 10 : 12.2);
+        expect(s.k / mm, where).toBeLessThanOrEqual(12.4);
         for (const r of zonesPlan(vw, vh, players, f.b, BOTH, f.p).flat()) expect(apart(r, f.pic), where).toBe(true);
       }
     }
@@ -429,7 +456,7 @@ describe('touch keys', () => {
     expect(pad.bits()).toBe(IN_ACT1);
   });
   it('put the corner keys flush in the top right corner, 56 x 48 each on a car\'s screen', () => {
-    // their size: 56 x 48 at a car's pitch of 58, with the pitch elsewhere, never under 44 x 40
+    // their size: 56 x 48 on a car's screen, in proportion elsewhere, never under 52 x 45
     expect(cornerKeySize(1024, 640)).toEqual({ w: 56, h: 48 });
     expect(cornerKeySize(844, 390)).toEqual({ w: 52, h: 45 });
     expect(cornerKeySize(1920, 1080)).toEqual({ w: 77, h: 66 });
@@ -445,10 +472,11 @@ describe('touch keys', () => {
     const L = { left: true, right: false }, R = { left: false, right: true }, LR = { left: true, right: true };
     const at = (sides: typeof L, mode: 'keys' | 'buttons' | 'zones', players: 1 | 2, vw: number, vh: number) => cornerPlace(sides, mode, players, 2, vw, vh);
     // a car: the column, clear of the picture and every control; a lone left player's keys: the row, over the picture
-    // beside the keys (a column would make it smaller)
+    // beside the keys (a column would make it smaller), but not the stick's
     for (const mode of ['keys', 'buttons', 'zones'] as const) for (const [s, n] of [[R, 2], [LR, 2]] as const) expect(at(s, mode, n, 1024, 640).row).toBe(false);
     expect(at(L, 'zones', 1, 1024, 640).row).toBe(false);
-    for (const mode of ['keys', 'buttons'] as const) expect(at(L, mode, 1, 1024, 640).row).toBe(true);
+    expect(at(L, 'keys', 1, 1024, 640).row).toBe(true);
+    expect(at(L, 'buttons', 1, 1024, 640).row).toBe(false);
     expect(pictureRect(L, 1024, 640, cornerRect(2, 1024, 640, true)).w).toBeGreaterThan(pictureRect(L, 1024, 640, cornerRect(2, 1024, 640)).w);
     for (const mode of ['keys', 'buttons', 'zones'] as const) {
       for (const [s, n] of [[L, 1], [R, 2], [LR, 2]] as const) {
@@ -463,10 +491,10 @@ describe('touch keys', () => {
 
   it('keep the zones\' picture where the corner keys stand in a gutter, else beside or under them, a fifth of a key away', () => {
     for (const [vw, vh] of [[1024, 640], [1280, 800], [844, 390], [1920, 1080], [800, 1280]]) expect(pictureBesideCorner(vw, vh, cornerRect(2, vw, vh))).toBeUndefined();
-    // a 4:3 tablet: beside them, a fifth of a key (11.6 px) away
+    // a 4:3 tablet: beside them, a fifth of a key (9.2 px) away
     const corner = cornerRect(2, 1024, 768);
     const pic = pictureBesideCorner(1024, 768, corner)!;
-    expect(pic.x + pic.w).toBeCloseTo(corner.x - 11.6);
+    expect(pic.x + pic.w).toBeCloseTo(corner.x - 9.2);
     expect(apart(pic, corner)).toBe(true);
   });
 
@@ -522,12 +550,13 @@ describe('touch zones', () => {
       // the picture as far from the row as the row is from the side, on the far side (mirrored)
       for (const corner of [null, cornerPlace(lone, 'zones', 2, 2, 1024, 640)]) {
         const f = zonesFit(1024, 640, 2, lone, corner);
-        if (lone.left) expect(f.pic.x - (bomb.x + bomb.w)).toBeCloseTo(sp.x, 0);
-        else expect(sp.x - (f.pic.x + f.pic.w)).toBeCloseTo(1024 - (bomb.x + bomb.w), 0);
+        const [off, side] = lone.left ? [f.pic.x - (bomb.x + bomb.w), sp.x] : [sp.x - (f.pic.x + f.pic.w), 1024 - (bomb.x + bomb.w)];
+        expect(off).toBeGreaterThanOrEqual(side - 1e-6);
+        expect(off).toBeLessThan(side + 1); // (at a whole pixel)
       }
     }
     // the car's driver (the car's edition: the row a key off the foot and the side): under the corner keys' row,
-    // 776.5 x 582.4 (beside their column: 728.4 wide)
+    // 779.2 x 584.4 (smaller beside their column)
     const g0 = globalThis as unknown as { window?: unknown };
     const had = 'window' in g0;
     const was = g0.window;
@@ -537,8 +566,8 @@ describe('touch zones', () => {
       expect(dc.row).toBe(true);
       const df = zonesFit(1024, 640, 2, { left: true, right: false }, dc);
       expect(df.pic.y).toBeCloseTo(dc.h + 0.2 * keyPitch(1024, 640).k, 5);
-      expect(Math.round(df.pic.w * 10) / 10).toBe(776.5);
-      expect(df.pic.x).toBe(230);
+      expect(Math.round(df.pic.w * 10) / 10).toBe(779.2);
+      expect(df.pic.x).toBe(182);
     } finally {
       if (had) g0.window = was;
       else delete g0.window;

@@ -12,7 +12,9 @@
 // One player on a phone or a tablet plays a match upright, as Pong Wars (upright.ts; uprightPlan): the round's
 // picture at the top, the panel under it, in the middle. Two players (and a car's lone player, or a laptop's) have
 // their panel in their bottom corner, the side they chose (Touch, left side / right side), the picture where no
-// control is (above the panels, or beside them: whichever is larger; panelPlan).
+// control is (above the panels, or beside them: whichever is larger; panelPlan). A phone that two players share has no
+// room for that: two panels would be too near each other to play on, so both drag on their halves, whatever is chosen
+// (touchRoom, touchMode). A small phone, whose arrows would be under a 6.3-inch one's, has the stick and dragging alone.
 //
 // Drag anywhere (Settings: "Drag anywhere", during rounds): the player's zone, the whole screen or their half of it,
 // is the stick. The stick's centre is wherever the finger lands and follows the finger when it goes further than the
@@ -78,13 +80,22 @@ export function followBase(base: { x: number; y: number }, x: number, y: number,
   return { x: x - (dx / d) * r, y: y - (dy / d) * r };
 }
 
+/** What a screen has room for: arrow keys that a thumb can play on, and the panels of two players side by side. */
+export interface TouchRoom {
+  arrows: boolean;
+  panels: boolean;
+}
+
 /**
  * The layout of the on-screen controls (Settings.touchLayout `pref`) on a screen this size: Automatic is the keys on
  * large screens and the buttons on phones; the drag-anywhere zones are only for rounds (the menus keep the buttons).
+ * `room`: a small phone has no arrow keys (the stick instead), and on a phone that several players share (`shared`)
+ * the panels would be too near each other to play on: everyone drags on their own half, whatever is chosen.
  */
-export function touchMode(pref: number, vw: number, vh: number, inRound: boolean): TouchMode {
+export function touchMode(pref: number, vw: number, vh: number, inRound: boolean, shared = false, room: TouchRoom = { arrows: true, panels: true }): TouchMode {
+  if (inRound && shared && !room.panels) return 'zones';
   const p = pref === TOUCH_LAYOUT_AUTO ? (Math.min(vw, vh) >= ZONE_MIN_SIDE ? TOUCH_LAYOUT_KEYS : TOUCH_LAYOUT_BUTTONS) : pref;
-  if (p === TOUCH_LAYOUT_KEYS) return 'keys';
+  if (p === TOUCH_LAYOUT_KEYS && room.arrows) return 'keys';
   if (p === TOUCH_LAYOUT_ZONES && inRound) return 'zones';
   return 'buttons';
 }
@@ -203,14 +214,15 @@ export function topRoom(free: number, k: number): number {
 }
 
 /**
- * The size of the keys (CSS pixels) on a landscape screen: a laptop keyboard's on a car's 15.4-inch 1024 x 640 screen
- * (a pitch of 58 px, 18.8 mm; arrows 48 px, 15.6 mm), never larger, and in proportion to the short side elsewhere
- * (54 px at the least: a key of 45 px, about 7 mm on a phone, the least a key may be). `p` the pitch, `k` an arrow
+ * The size of the keys (CSS pixels) on a landscape screen: on a car's 15.4-inch 1024 x 640 screen the one size of
+ * KEY_PITCH_MM (a pitch of 46 px; arrows 38 px, 12.3 mm), and in proportion to the short side elsewhere (on a phone 54
+ * px: a key of 45 px, about 7 mm, the least a key may be). `p` the pitch, `k` an arrow
  * key's side, `g` the gap between two keys, `wide` the width of the action keys (1.25-unit keys, like Ctrl or Alt)
  * and `arrows` where the left arrow starts. (One player upright: uprightPlan, Pong Wars' sizes in millimetres.)
  */
 export function keyPitch(vw: number, vh: number): { p: number; k: number; g: number; wide: number; arrows: number } {
-  const p = Math.max(54, Math.min(Math.round(0.0906 * Math.min(vw, vh)), 80));
+  const short = Math.min(vw, vh);
+  const p = Math.max(short < ZONE_MIN_SIDE ? 54 : 46, Math.min(Math.round(0.0719 * short), 64));
   const g = Math.round(0.17 * p);
   const arrows = Math.floor(1.25 * p);
   return { p, k: p - g, g, wide: arrows - g, arrows };
@@ -224,8 +236,9 @@ export function clusterSize(vw: number, vh: number): { w: number; h: number } {
 
 /** The stick's size for a pitch, Pong Wars' (STICK_PER_PITCH: 115 px across on the car, 37 mm). */
 const STICK_PER_PITCH = 115.2 / 58;
-/** Pong Wars' pitch in millimetres (the car's 58 px), the least key (7 mm), its panel's padding (CSS px). */
-const KEY_PITCH_MM = 58 / 3.09;
+/** Pong Wars' pitch in millimetres (77 px on an 11-inch iPad, 132 to the inch: keys of 64 px, 12.3 mm, and gaps of
+ * 13), never more on any screen; the least key (7 mm), its panel's padding (CSS px). */
+const KEY_PITCH_MM = 77 / (132 / 25.4);
 const KEY_MIN_MM = 7;
 const PANEL_PAD = 4;
 
@@ -262,12 +275,12 @@ export function panelSizes(p: number, stick?: number): PanelSizes {
 }
 
 /**
- * A panel's width and height (CSS pixels): the action keys, then the arrow keys' block or the stick. `stack`, the
- * narrow panel of a phone that several players share: the action keys over the arrows, one above the other over the
- * left arrow (their right edges in line: the arrows keep their inverted T), or side by side over the stick.
+ * A panel's width and height (CSS pixels): the action keys, then the arrow keys' block or the stick. `stack`, a narrow
+ * panel of the arrow keys, where three players share a small tablet: the action keys one above the other over the left
+ * arrow (their right edges in line: the arrows keep their inverted T).
  */
 export function panelBox(mode: PanelMode, s: PanelSizes, stack = false): { w: number; h: number } {
-  if (stack) return mode === 'keys' ? { w: s.wide + 2 * s.p, h: 2 * s.p + s.k } : { w: Math.max(2 * s.wide + s.g, s.stick), h: s.p + s.stick };
+  if (stack && mode === 'keys') return { w: s.wide + 2 * s.p, h: 2 * s.p + s.k };
   return mode === 'keys' ? { w: s.wide + s.g + s.clusterW, h: s.clusterH } : { w: s.wide + s.stickGap + s.stick + s.stickAfter, h: Math.max(s.clusterH, s.stick) };
 }
 
@@ -302,7 +315,7 @@ export function panelOver(panel: Panel, r: Rect): boolean {
 export function panelAt(mode: PanelMode, s: PanelSizes, x0: number, bottom: number, stack = false): Panel {
   const { w, h } = panelBox(mode, s, stack);
   const top = bottom - h;
-  if (stack) return stackAt(mode, s, x0, top, w, h);
+  if (stack && mode === 'keys') return stackAt(s, x0, top, w, h);
   const ay = top + (h - s.clusterH) / 2;
   const key = (id: KeyId, x: number, y: number, kw = s.k): KeyRect => ({ id, x, y, w: kw, h: s.k });
   const keys: KeyRect[] = [];
@@ -316,19 +329,13 @@ export function panelAt(mode: PanelMode, s: PanelSizes, x0: number, bottom: numb
 }
 
 /** panelAt's narrow panel (panelBox `stack`): from the top the special key, the bomb key beside the up arrow, the other
- * arrows; or the special and the bomb key in a row (the drag-anywhere zones' order), the stick under them. */
-function stackAt(mode: PanelMode, s: PanelSizes, x: number, y: number, w: number, h: number): Panel {
+ * arrows. */
+function stackAt(s: PanelSizes, x: number, y: number, w: number, h: number): Panel {
   const key = (id: KeyId, kx: number, ky: number, kw = s.k): KeyRect => ({ id, x: kx, y: ky, w: kw, h: s.k });
-  const rect = { x, y, w, h };
-  if (mode === 'buttons') {
-    const mid = x + w / 2;
-    const pad = { cx: mid, cy: y + s.p + s.stick / 2, s: s.stick / 2 };
-    return { keys: [key('a', mid + s.g / 2, y, s.wide), key('b', mid - s.g / 2 - s.wide, y, s.wide)], pad, rect };
-  }
   const ax = x + s.wide - s.k;
   const low = y + 2 * s.p;
   const arrows = [key('up', ax + s.p, y + s.p), key('left', ax, low), key('down', ax + s.p, low), key('right', ax + 2 * s.p, low)];
-  return { keys: [...arrows, key('a', x, y + s.p, s.wide), key('b', x, y, s.wide)], pad: null, rect };
+  return { keys: [...arrows, key('a', x, y + s.p, s.wide), key('b', x, y, s.wide)], pad: null, rect: { x, y, w, h } };
 }
 
 /**
@@ -477,15 +484,15 @@ export function panelPlan(sides: KeySides, mode: PanelMode, vw: number, vh: numb
 
 /**
  * How much a key's size counts against the picture's where both cannot be had (a key's side to this power times the
- * picture's width, the largest wins): the keys a laptop's wherever the screen has the room, as small a step under it
- * as can be elsewhere. `drag`: the zones' two action keys alone.
+ * picture's width, the largest wins): the keys their full size wherever the screen has the room, as small a step under
+ * it as can be elsewhere. `drag`: the zones' two action keys alone.
  */
 const KEYS_COUNT = { phone: 1.2, tablet: 1.5, drag: 0.5 };
 /** The room between two players' panels, in pitches (three players: a little less): hands side by side need it. */
 const APART = 2;
 const APART_THREE = 1.25;
 
-/** The pitches a touch screen may have (CSS pixels), a laptop's first, down to the least key's (7 mm). */
+/** The pitches a touch screen may have (CSS pixels), the full size first, down to the least key's (7 mm). */
 function pitches(pxPerMm: number): number[] {
   const out: number[] = [];
   const least = Math.round(KEY_MIN_MM * pxPerMm);
@@ -496,9 +503,10 @@ function pitches(pxPerMm: number): number[] {
 /**
  * Two or three players on one phone or tablet, held sideways (CSS pixels; `pxPerMm` of them in a millimetre): each
  * player's panel at the bottom, the outer ones half a key from the screen's sides, two pitches at least between two
- * panels, and the largest picture that no control is over. The keys are a laptop keyboard's (KEY_PITCH_MM), smaller
- * only where they and the picture cannot both have the room (KEYS_COUNT); a phone's action keys go over the arrows
- * where that gives more of both. Null where nothing fits (an upright screen).
+ * panels, and the largest picture that no control is over. The keys have their full size (KEY_PITCH_MM), smaller
+ * only where they and the picture cannot both have the room (KEYS_COUNT); the action keys go over the arrows where that
+ * gives more of both (never over the stick: a thumb on it is in their way). Null where nothing fits (an upright
+ * screen). (A phone's rounds have the zones instead: touchMode.)
  */
 export function sharedPlan(sides: KeySides, mode: PanelMode, vw: number, vh: number, pxPerMm: number): PanelPlan | null {
   const n = [sides.left, sides.middle, sides.right].filter(Boolean).length;
@@ -506,7 +514,7 @@ export function sharedPlan(sides: KeySides, mode: PanelMode, vw: number, vh: num
   const weight = Math.min(vw, vh) < ZONE_MIN_SIDE ? KEYS_COUNT.phone : KEYS_COUNT.tablet;
   let best: PanelPlan | null = null;
   let most = 0;
-  for (const stack of [false, true]) {
+  for (const stack of mode === 'keys' ? [false, true] : [false]) {
     let found: PanelPlan | null = null;
     let worth = 0;
     for (const p of pitches(pxPerMm)) {
@@ -591,8 +599,9 @@ export function pictureRect(sides: KeySides, vw: number, vh: number, corner: Rec
 /**
  * CSS pixels per millimetre on this screen, an estimate (Pong Wars' cssPxPerMm, copied unchanged): a host app's own
  * (window.HostPxPerMm); the car's edition 3.09; an iPad 132 per inch (an iPad mini 6, 744 x 1133, 163); an iPhone
- * 160; any other phone 160 (Android's dp) and any other tablet 142 (Android's 8 to 13 inch ones are 134 to 160, most
- * of them 137 to 149); null without touch.
+ * 153 with three pixels to a CSS pixel, 163 with two; any other tall phone by its width (PHONE_WIDTH_MM), an older,
+ * squarer one 160 (Android's dp); any other tablet 142 (Android's 8 to 13 inch ones are 134 to 160, most of them 137
+ * to 149); null without touch.
  */
 export interface ScreenFacts {
   hostPxPerMm?: number | (() => number);
@@ -602,8 +611,12 @@ export interface ScreenFacts {
   maxTouchPoints?: number;
   screenWidth?: number;
   screenHeight?: number;
+  pixelRatio?: number;
   touch?: boolean;
 }
+/** Today's tall phones (1.9 to 2.4 times as high as wide) have screens of nearly one width, 65 to 73 mm, however many
+ * CSS pixels their makers or owners give it (360 to 480): as wide as a 6.3-inch one, in millimetres. */
+const PHONE_WIDTH_MM = 65.7;
 export function cssPxPerMm(f: ScreenFacts): number | null {
   const host = typeof f.hostPxPerMm === 'function' ? f.hostPxPerMm() : f.hostPxPerMm;
   if (typeof host === 'number' && isFinite(host) && host > 0) return host;
@@ -614,9 +627,31 @@ export function cssPxPerMm(f: ScreenFacts): number | null {
     const long = Math.max(f.screenWidth || 0, f.screenHeight || 0);
     return (short === 744 && long === 1133 ? 163 : 132) / 25.4;
   }
-  if (/iPhone|iPod/.test(ua)) return 160 / 25.4;
-  if (f.touch) return (Math.min(f.screenWidth || 0, f.screenHeight || 0) >= 600 ? 142 : 160) / 25.4;
+  if (/iPhone|iPod/.test(ua)) return (!f.pixelRatio ? 160 : f.pixelRatio > 2.5 ? 153 : 163) / 25.4;
+  if (f.touch) {
+    const short = Math.min(f.screenWidth || 0, f.screenHeight || 0);
+    const long = Math.max(f.screenWidth || 0, f.screenHeight || 0);
+    if (short >= TABLET_SIDE) return 142 / 25.4;
+    return short && long >= 1.9 * short && long <= 2.4 * short ? short / PHONE_WIDTH_MM : 160 / 25.4;
+  }
   return null;
+}
+/** A touch screen whose shorter side is this long (CSS pixels) or longer is a tablet's, else a phone's. */
+const TABLET_SIDE = 600;
+
+/** The narrowest phone with arrow keys (millimetres): a 6.3-inch one's width less 4 %. */
+const ARROWS_WIDTH_MM = 63;
+/**
+ * What this screen has room for (Pong Wars' arrowKeysFit): everything on a tablet, in a car and with a mouse; on a phone
+ * no two panels side by side, and arrow keys only where they are as large as on a tall 6.3-inch one: as wide, and 1.9
+ * times as high as wide at least (upright, the keys are under the picture).
+ */
+export function touchRoom(f: ScreenFacts = screenFacts()): TouchRoom {
+  const perMm = cssPxPerMm(f);
+  const short = Math.min(f.screenWidth || 0, f.screenHeight || 0);
+  const long = Math.max(f.screenWidth || 0, f.screenHeight || 0);
+  if (!perMm || !short || short >= TABLET_SIDE) return { arrows: true, panels: true };
+  return { arrows: short / perMm >= ARROWS_WIDTH_MM && long >= 1.9 * short, panels: false };
 }
 
 /** The facts cssPxPerMm needs, from this browser. */
@@ -630,6 +665,7 @@ export function screenFacts(): ScreenFacts {
     maxTouchPoints: navigator.maxTouchPoints || 0,
     screenWidth: screen.width,
     screenHeight: screen.height,
+    pixelRatio: window.devicePixelRatio,
     touch: !finePointer(),
   };
 }
@@ -674,12 +710,12 @@ export function uprightPlan(mode: PanelMode, vw: number, vh: number, pxPerMm: nu
 }
 
 /**
- * The size of one corner key (CSS pixels): 56 x 48 on a car's 1024 x 640 (a pitch of 58), with the keys' pitch
- * elsewhere, never under 44 x 40.
+ * The size of one corner key (CSS pixels), a key of the screen's and not of the players': 56 x 48 on a car's 1024 x
+ * 640, in proportion to the short side elsewhere, from 52 x 45 to 77 x 66.
  */
 export function cornerKeySize(vw: number, vh: number): { w: number; h: number } {
-  const { p } = keyPitch(vw, vh);
-  return { w: Math.max(44, Math.round((56 * p) / 58)), h: Math.max(40, Math.round((48 * p) / 58)) };
+  const p = Math.max(54, Math.min(Math.round(0.0906 * Math.min(vw, vh)), 80));
+  return { w: Math.round((56 * p) / 58), h: Math.round((48 * p) / 58) };
 }
 
 /**
@@ -768,7 +804,7 @@ export function zonesButton(vw: number, vh: number): number {
  * player's row of keys at the bottom left: the picture in the middle of the width between the bomb key and the
  * screen's right edge, or above the row where that is larger (topRoom). A lone side's row (the car's driver or
  * passenger): the picture as far from the row as the row is from the side, towards the far side, beside the corner
- * keys or under them. With `pxPerMm` (a phone or a tablet) the action keys are a laptop's, a size under it where the
+ * keys or under them. With `pxPerMm` (a phone or a tablet) the action keys have their full size, less where the
  * picture gains more than they lose (KEYS_COUNT.drag), always 1.25 keys wide. `p`: their pitch.
  */
 export function zonesFit(vw: number, vh: number, players: 1 | 2, sides: KeySides, corner: Rect | null, pxPerMm: number | null = null): { pic: Rect; b: number; p: number } {
@@ -1274,16 +1310,18 @@ class Unit {
   }
 }
 
-/** The layout this screen plays rounds with (the Controls menu draws it), as of the last layout. */
+/** The layout this screen plays rounds with (the Controls menu draws it), as of the last layout: a player who has it
+ * alone, and those who share it. */
 let roundMode: TouchMode = 'buttons';
-export function touchModeInRounds(): TouchMode {
-  return roundMode;
+let sharedMode: TouchMode = 'buttons';
+export function touchModeInRounds(shared = false): TouchMode {
+  return shared ? sharedMode : roundMode;
 }
 
 /**
  * A middle cluster fits between the left and right ones on a screen this size (CSS pixels), their keys and the
- * margins around them that take presses apart: not on a small phone (667 x 375) or an upright car screen. A phone or a
- * tablet (`pxPerMm`) is held sideways by several players, however it is held now.
+ * margins around them that take presses apart: not on an upright car screen, nor on a phone (touchRoom: its players
+ * have no panels). A tablet (`pxPerMm`) is held sideways by several players, however it is held now.
  */
 export function middleFits(vw: number, vh: number, pxPerMm: number | null = null): boolean {
   if (pxPerMm) {
@@ -1354,6 +1392,10 @@ export class TouchControls {
   private inRound = false;
   /** the zones were shown once on this page: their hint is not shown again */
   private hinted = false;
+  /** two players or more share this screen's touch controls */
+  private get shared(): boolean {
+    return [this.sides.left, this.sides.middle, this.sides.right].filter(Boolean).length > 1;
+  }
   private hintTimer = 0;
   /** the corner keys (CORNER_CSS): their block, the key in the very corner and what it is (a host app's key, full
    * screen, or none), and the pause key */
@@ -1557,7 +1599,7 @@ export class TouchControls {
   pictureBox(vw: number, vh: number): Rect | undefined {
     if (!this.visible) return undefined;
     const corner = this.cornerBox(vw, vh);
-    const mode = touchMode(this.pref, vw, vh, true);
+    const mode = this.modeIn(vw, vh, true);
     if (mode === 'zones') return zonesFit(vw, vh, this.players, this.sides, corner, this.handPxPerMm()).pic;
     return this.plan(mode, vw, vh, corner).pic;
   }
@@ -1569,7 +1611,12 @@ export class TouchControls {
   uprightWanted(): boolean {
     if (!this.visible || !this.inMatch || this.players !== 1 || carScreen() || finePointer()) return false;
     const { w, h } = windowSize();
-    return touchMode(this.pref, w, h, true) !== 'zones';
+    return this.modeIn(w, h, true) !== 'zones';
+  }
+
+  /** The layout on a screen this size, in a round or not (touchMode), for as many players as share it now. */
+  private modeIn(vw: number, vh: number, inRound: boolean): TouchMode {
+    return touchMode(this.pref, vw, vh, inRound, this.shared, touchRoom());
   }
 
   /** CSS pixels in a millimetre of a phone or a tablet in a match, whose keys are measured by it (panelPlan, zonesFit);
@@ -1628,7 +1675,7 @@ export class TouchControls {
     this.refreshExtra();
     const keys = this.roundKeys(vw, vh);
     if (!keys) return null;
-    return cornerPlace(this.sides, touchMode(this.pref, vw, vh, true), this.players, keys === 'both' ? 2 : 1, vw, vh);
+    return cornerPlace(this.sides, this.modeIn(vw, vh, true), this.players, keys === 'both' ? 2 : 1, vw, vh);
   }
 
   /** What the key in the very corner is: the host app's (window.HostCornerKey), else full screen where the browser
@@ -1806,7 +1853,7 @@ export class TouchControls {
   }
   /** The layout in use now. */
   get mode(): TouchMode {
-    return this.last ? touchMode(this.pref, this.last.vw, this.last.vh, this.inRound) : 'buttons';
+    return this.last ? this.modeIn(this.last.vw, this.last.vh, this.inRound) : 'buttons';
   }
 
   /** The drag-anywhere zones are in use now. */
@@ -1827,8 +1874,10 @@ export class TouchControls {
     this.last = { vw, vh, game };
     // (the board's pause hint stays in the middle of the picture where it moves)
     if (this.boardHint.classList.contains('show')) this.placeBoardHint();
-    roundMode = touchMode(this.pref, vw, vh, true);
-    roundMiddle = middleFits(vw, vh, carScreen() ? null : cssPxPerMm(screenFacts()));
+    const room = touchRoom();
+    roundMode = touchMode(this.pref, vw, vh, true, false, room);
+    sharedMode = touchMode(this.pref, vw, vh, true, true, room);
+    roundMiddle = room.panels && middleFits(vw, vh, carScreen() ? null : cssPxPerMm(screenFacts()));
     const mode = this.mode;
     this.layoutCorner();
     this.units[2].setZone(null, 0);
@@ -1875,7 +1924,7 @@ export class TouchControls {
     const { w, h } = cornerKeySize(vw, vh);
     const rootStyle = document.documentElement.style;
     // the inner corner as round as a key's on this screen (also for a host's own keys, which copy --ck-radius)
-    rootStyle.setProperty('--ck-radius', `${keyRadius(keyPitch(vw, vh).k)}px`);
+    rootStyle.setProperty('--ck-radius', `${keyRadius(h)}px`);
     rootStyle.setProperty('--ck-w', `${w}px`);
     const menuKey = !c && !this.cornerOn && !!this.extra && (this.menuCorner === 'home' ? this.extra === 'host' || this.touchScreen() : this.menuCorner === 'other' && this.extra === 'host');
     const cls = document.documentElement.classList;

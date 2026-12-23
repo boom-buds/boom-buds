@@ -15,7 +15,7 @@ import { MySchemes } from './schemes.tsx';
 import { ROUND_TRACKS, tickedTracks } from '../app/music.ts';
 import { SoundsVoices } from './sounds.tsx';
 import { hasUsageStats, setUsageStats, usageStatsOn } from '../app/analytics.ts';
-import { isTouchDevice, TOUCH_LAYOUT_AUTO, TOUCH_LAYOUT_BUTTONS, TOUCH_LAYOUT_KEYS, TOUCH_LAYOUT_ZONES } from '../engine/touch.ts';
+import { isTouchDevice, TOUCH_LAYOUT_AUTO, TOUCH_LAYOUT_BUTTONS, TOUCH_LAYOUT_KEYS, TOUCH_LAYOUT_ZONES, touchRoom } from '../engine/touch.ts';
 import { HD_COLOURS_256, HD_COLOURS_TRUE, hdColoursTc, retryTrueColour, trueColourFailed } from '../app/hdColours.ts';
 import type { HdStatus } from '../engine/gfx.ts';
 
@@ -40,6 +40,13 @@ const TOUCH_HINTS = [
   'In a round, drag anywhere on your side; bomb and special keys',
   'Arrow keys, bomb and special at the bottom of your side',
 ];
+/** the same on a phone, where two players always drag (touch.ts touchRoom) */
+const PHONE_TOUCH_HINTS = [
+  'A stick and buttons; two players drag anywhere',
+  'A stick, bomb and special under the picture; two players drag anywhere',
+  'In a round, drag anywhere on your side; bomb and special keys',
+  'Arrow keys, bomb and special under the picture; two players drag anywhere',
+];
 
 const VOLUMES = [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1];
 
@@ -51,6 +58,8 @@ export function Options(): JSX.Element {
   const [tracks, setTracks] = useState(false);
   const [hdNote, setHdNote] = useState('');
   const [, hdTick] = useState(0);
+  // (a small phone has no arrow keys to offer: chosen on it before, they are Automatic's stick)
+  const room = touchRoom();
   // the HD artwork's progress, shown as it loads (one redraw a display frame at most)
   useEffect(() => {
     const gfx = g.app.gfx;
@@ -65,6 +74,7 @@ export function Options(): JSX.Element {
   }, []);
   const [voices, setVoices] = useState(false);
   const st = g.settings;
+  const touchLayout = st.touchLayout === TOUCH_LAYOUT_KEYS && !room.arrows ? TOUCH_LAYOUT_AUTO : st.touchLayout | 0;
   const app = g.app;
   const [, redraw] = useState(0);
   const change = (f: () => void) => {
@@ -183,12 +193,12 @@ export function Options(): JSX.Element {
           {(app.isTouch || isTouchDevice()) && (
             <Stepper
               label="On-screen controls"
-              hint={TOUCH_HINTS[st.touchLayout | 0] ?? TOUCH_HINTS[0]}
-              value={st.touchLayout | 0}
+              hint={(room.panels ? TOUCH_HINTS : PHONE_TOUCH_HINTS)[touchLayout] ?? TOUCH_HINTS[0]}
+              value={touchLayout}
               options={[
                 { value: TOUCH_LAYOUT_AUTO, label: 'Automatic' },
                 { value: TOUCH_LAYOUT_BUTTONS, label: 'Buttons' },
-                { value: TOUCH_LAYOUT_KEYS, label: 'Keys' },
+                ...(room.arrows ? [{ value: TOUCH_LAYOUT_KEYS, label: 'Keys' }] : []),
                 { value: TOUCH_LAYOUT_ZONES, label: 'Drag anywhere' },
               ]}
               onChange={(v) => change(() => { st.touchLayout = v; app.layout(); })}

@@ -301,7 +301,7 @@ export function Lobby(props: { model: LobbyModel; onLeave: () => void }): JSX.El
     const rest = now.filter((_, i) => i !== k);
     // whoever shared the gamepad gets all of it (and whoever shared the touch screen)
     // (with the keys, a touch player keeps their corner)
-    const ids = mergeHalves(rest.map((p) => p.ctl), now[k].ctl, touchModeInRounds() === 'keys');
+    const ids = mergeHalves(rest.map((p) => p.ctl), now[k].ctl, touchModeInRounds(true) === 'keys');
     setMine(rest.map((p, i) => (ids[i] === p.ctl ? p : entry(ids[i], p))));
   };
 

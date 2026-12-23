@@ -254,7 +254,7 @@ export function ControllerArt(props: { set: ControlSet | null; lit?: Set<string>
     );
   }
   if (s.kind === 'touch') {
-    const mode = touchModeInRounds();
+    const mode = touchModeInRounds(s.side !== 'both');
     return (
       <div class="cart">
         <Touch side={s.side} mode={mode} />

@@ -157,12 +157,12 @@ test.describe('a tablet-sized screen, the keys (the default)', () => {
     const [keys] = sets;
     expect(keys).toHaveLength(6);
     // one panel: B above A, as wide and in line, then the arrows' inverted T a key gap further, the rows aligned
-    expect(keys[B].rect).toEqual({ ...keys[A].rect, y: keys[A].rect.y - 58 });
+    expect(keys[B].rect).toEqual({ ...keys[A].rect, y: keys[A].rect.y - 46 });
     expect(keys[B].rect.y).toBe(keys[UP].rect.y);
     expect(keys[A].rect.y).toBe(keys[LEFT].rect.y);
-    expect(keys[LEFT].rect.x - (keys[A].rect.x + keys[A].rect.w)).toBe(10);
-    expect([keys[A].rect.w, keys[A].rect.h, keys[LEFT].rect.w]).toEqual([62, 48, 48]);
-    // flat: no relief edge, a 7 px corner, the thin light border and the faint fill; the action keys the same key,
+    expect(keys[LEFT].rect.x - (keys[A].rect.x + keys[A].rect.w)).toBe(8);
+    expect([keys[A].rect.w, keys[A].rect.h, keys[LEFT].rect.w]).toEqual([49, 38, 38]);
+    // flat: no relief edge, a 5 px corner, the thin light border and the faint fill; the action keys the same key,
     // the special blue and the bomb red
     const look = await page.evaluate(() => {
       const area = ([...(window as unknown as W).__boombuds.app.touch.root.children] as HTMLElement[]).find((e) => e.style.display === 'block' && e.children.length === 6)!;
@@ -172,17 +172,17 @@ test.describe('a tablet-sized screen, the keys (the default)', () => {
       });
     });
     expect(look).toEqual([
-      ['none', 'none', '7px', '2px', 'rgba(255, 255, 255, 0.5)', 'rgba(255, 255, 255, 0.16)'],
-      ['none', 'none', '7px', '2px', 'rgba(255, 255, 255, 0.5)', 'rgba(255, 80, 60, 0.35)'],
-      ['none', 'none', '7px', '2px', 'rgba(255, 255, 255, 0.5)', 'rgba(60, 140, 255, 0.35)'],
+      ['none', 'none', '5px', '2px', 'rgba(255, 255, 255, 0.5)', 'rgba(255, 255, 255, 0.16)'],
+      ['none', 'none', '5px', '2px', 'rgba(255, 255, 255, 0.5)', 'rgba(255, 80, 60, 0.35)'],
+      ['none', 'none', '5px', '2px', 'rgba(255, 255, 255, 0.5)', 'rgba(60, 140, 255, 0.35)'],
     ]);
     await noShadow(page);
-    // where two players' panels are, 24 px off the foot and the side
-    expect(Math.round(keys[A].rect.x)).toBe(24);
-    expect(Math.round(keys[A].rect.y + 48)).toBe(640 - 24);
+    // where two players' panels are, 19 px off the foot and the side
+    expect(Math.round(keys[A].rect.x)).toBe(19);
+    expect(Math.round(keys[A].rect.y + 38)).toBe(640 - 19);
     // the picture beside it, the largest there is room for, the same room on either side (a fifth of a key at least)
     const pic = await picture(page);
-    near(pic, { x: 269.6, y: 40.7, w: 744.8, h: 558.6 });
+    near(pic, { x: 213.6, y: 19, w: 802.8, h: 602.1 });
     // no corner keys in a round on the web: Back pauses
     expect(await page.evaluate(() => getComputedStyle(document.getElementById('corner-keys')!).display)).toBe('none');
     await keysOffPicture(page);
@@ -239,7 +239,7 @@ test.describe('a tablet-sized screen, the keys (the default)', () => {
     const [keys] = sets;
     for (const k of keys) expect(k.x).toBeLessThan(300);
     expect(keys[A].x).toBeLessThan(keys[LEFT].x);
-    near(await picture(page), { x: 269.6, w: 744.8 });
+    near(await picture(page), { x: 213.6, w: 802.8 });
     await keysOffPicture(page);
     const cdp = await page.context().newCDPSession(page);
     await send(cdp, 'touchStart', [{ ...keys[UP], id: 1 }, { ...keys[A], id: 2 }]);
@@ -258,10 +258,10 @@ test.describe('a tablet-sized screen, the keys (the default)', () => {
       expect(set[B].x).toBe(set[A].x);
       expect(set[A].x).toBeLessThan(set[LEFT].x);
     }
-    // above them: half a key (24 px) under the clusters, 10 px above them and above the picture
-    near(await picture(page), { x: 185.3, y: 0, w: 653.3, h: 490 });
-    expect(Math.round(Math.max(...mine.map((k) => k.rect.y + k.rect.h)))).toBe(640 - 24);
-    expect(Math.round(Math.min(...mine.map((k) => k.rect.x)))).toBe(24);
+    // above them: half a key (19 px) under the clusters, 16 px above them and above the picture
+    near(await picture(page), { x: 164.7, y: 0, w: 694.7, h: 521 });
+    expect(Math.round(Math.max(...mine.map((k) => k.rect.y + k.rect.h)))).toBe(640 - 19);
+    expect(Math.round(Math.min(...mine.map((k) => k.rect.x)))).toBe(19);
     await keysOffPicture(page);
     const cdp = await page.context().newCDPSession(page);
     // left player walks up, right player walks down and bombs, all at once
@@ -316,7 +316,7 @@ test.describe('a tablet-sized screen, the keys in the modern menus', () => {
     expect(sets).toHaveLength(1);
     for (const k of sets[0]) expect(k.x).toBeLessThan(300);
     expect(sets[0][A].x).toBeLessThan(sets[0][LEFT].x);
-    near(await picture(page), { x: 269.6 });
+    near(await picture(page), { x: 213.6 });
     await keysOffPicture(page);
     const cdp = await page.context().newCDPSession(page);
     await send(cdp, 'touchStart', [{ ...sets[0][A], id: 1 }]);
@@ -413,8 +413,8 @@ test.describe('a tablet-sized screen, the keys in the modern menus', () => {
     const corner = (await box(page, '#corner-keys'))!;
     expect(corner).toEqual({ x: 1024 - 112, y: 0, w: 112, h: 48 });
     expect(apart(corner, pic)).toBe(true);
-    expect(pic.y).toBeGreaterThanOrEqual(48 + 9);
-    near(pic, { x: 269.6, w: 744.8 });
+    expect(pic.y).toBeGreaterThanOrEqual(48 + 7);
+    near(pic, { x: 230.5, w: 768 });
     // the key in the very corner (full screen, in Chrome), the pause key beside it
     expect(await box(page, '[data-corner="extra"]')).toEqual({ x: 1024 - 56, y: 0, w: 56, h: 48 });
     expect(await box(page, '[data-corner="pause"]')).toEqual({ x: 1024 - 112, y: 0, w: 56, h: 48 });
@@ -464,14 +464,14 @@ test.describe('a tablet-sized screen, the keys in the modern menus', () => {
   test('the car, two players or a lone right one: the corner keys a column at the top right, clear of the picture and the keys', async ({ page }) => {
     await carEdition(page);
     await localRound(page, ['right side']);
-    near(await picture(page), { x: 9.6, w: 744.8 });
+    near(await picture(page), { x: 7.6, w: 802.8 });
     await keysOffPicture(page);
     const corner = (await box(page, '#corner-keys'))!;
     expect(corner).toEqual({ x: 968, y: 0, w: 56, h: 96 });
     expect(apart(corner, await picture(page))).toBe(true);
     for (const set of await keysOnScreen(page)) for (const k of set) expect(apart(k.rect, corner)).toBe(true);
     await page.evaluate(() => (window as unknown as W).__boombuds.app.touch.setSides(['left', 'right']));
-    near(await picture(page), { x: 185.3, y: 0, w: 653.3, h: 490 });
+    near(await picture(page), { x: 164.7, y: 0, w: 694.7, h: 521 });
     expect(await box(page, '#corner-keys')).toEqual({ x: 968, y: 0, w: 56, h: 96 });
   });
 
@@ -696,8 +696,8 @@ test.describe('a screen that takes five fingers: Touch, middle', () => {
     const sets = await keysOnScreen(page);
     expect(sets).toHaveLength(1);
     const xs = sets[0].map((k) => k.rect.x);
-    expect(Math.abs(Math.min(...xs) + 118 - 512)).toBeLessThan(1);
-    near(await picture(page), { x: 185.3, y: 0, w: 653.3, h: 490 });
+    expect(Math.abs(Math.min(...xs) + 93.5 - 512)).toBeLessThan(1);
+    near(await picture(page), { x: 164.7, y: 0, w: 694.7, h: 521 });
     await keysOffPicture(page);
     const cdp = await page.context().newCDPSession(page);
     await send(cdp, 'touchStart', [{ ...sets[0][DOWN], id: 1 }, { ...sets[0][A], id: 2 }]);
@@ -808,21 +808,21 @@ test.describe('a tablet-sized screen, drag anywhere (chosen in Options)', () => 
     page.on('pageerror', (e) => errors.push(e.message));
     await startRound(page);
     expect((await touchesOf(page)).zones).toBe(true);
-    // the action keys: the special then the bomb key in one row at the bottom left, half a key (24 px) off the foot
+    // the action keys: the special then the bomb key in one row at the bottom left, half a key (19 px) off the foot
     // and the side
     const acts = await actionKeys(page);
     expect(acts).toHaveLength(2);
     const sp = acts.find((k) => k.label === 'Special')!;
     const bomb = acts.find((k) => k.label === 'Bomb')!;
     expect(sp.y).toBe(bomb.y);
-    expect(Math.round(sp.rect.x)).toBe(24);
-    expect(Math.round(bomb.rect.x - (sp.rect.x + sp.rect.w))).toBe(10);
-    expect(Math.round(640 - (bomb.rect.y + bomb.rect.h))).toBe(24);
-    expect([Math.round(bomb.w), Math.round(bomb.h)]).toEqual([62, 48]);
+    expect(Math.round(sp.rect.x)).toBe(19);
+    expect(Math.round(bomb.rect.x - (sp.rect.x + sp.rect.w))).toBe(8);
+    expect(Math.round(640 - (bomb.rect.y + bomb.rect.h))).toBe(19);
+    expect([Math.round(bomb.w), Math.round(bomb.h)]).toEqual([49, 38]);
     expect([sp.face, bomb.face]).toEqual(['rgba(60, 140, 255, 0.35)', 'rgba(255, 80, 60, 0.35)']);
     // never over the picture, a fifth of a key away
     const pic = await picture(page);
-    for (const k of acts) expect(k.rect.x + k.rect.w + 9.6).toBeLessThanOrEqual(pic.x + 0.5);
+    for (const k of acts) expect(k.rect.x + k.rect.w + 7.6).toBeLessThanOrEqual(pic.x + 0.5);
     const cdp = await page.context().newCDPSession(page);
     // a finger lands in the middle of the picture: nothing yet
     const before = await me(page);
@@ -894,9 +894,9 @@ test.describe('a tablet-sized screen, drag anywhere (chosen in Options)', () => 
     expect(b.x).toBeLessThan(80);
     expect(a.x).toBe(b.x);
     expect(a.y).toBeGreaterThan(b.y);
-    // (the action keys' size: 1.25 pitches less the gap wide, a key high, 62 x 48 on a car's 1024 x 640, as in the
+    // (the action keys' size: 1.25 pitches less the gap wide, a key high, 49 x 38 on a car's 1024 x 640, as in the
     // three games)
-    expect([Math.round(b.w), Math.round(b.h)]).toEqual([62, 48]);
+    expect([Math.round(b.w), Math.round(b.h)]).toEqual([49, 38]);
     await send(cdp, 'touchStart', [{ x: b.x, y: b.y, id: 5 }]);
     expect(await bits(page, 'left')).toBe(32);
     expect(await bits(page, 'right')).toBe(0);
@@ -1165,7 +1165,7 @@ test.describe('everybody here is out: the keys set the fast-forward, as the keyb
 
 test.describe('a 16:9 screen: half a key to a key under the keys, as far from the sides', () => {
   test.use({ viewport: { width: 1920, height: 1080 }, hasTouch: true });
-  test('three players: the clusters half a key (33 px at a pitch of 80) off the foot and the sides, the picture above them a fifth of a key at least; they still play', async ({ page }) => {
+  test('three players: the clusters half a key (27 px at a pitch of 64) off the foot and the sides, the picture above them a fifth of a key at least; they still play', async ({ page }) => {
     await page.addInitScript(() => {
       Object.defineProperty(Navigator.prototype, 'maxTouchPoints', { configurable: true, get: () => 10 });
       const KEY = 'boombuds.settings.v1';
@@ -1186,15 +1186,15 @@ test.describe('a 16:9 screen: half a key to a key under the keys, as far from th
     await settle(page, 3000);
     const [l, r, m] = await keysOnScreen(page);
     const bottom = (c: { rect: Rect }[]) => Math.round(Math.max(...c.map((k) => k.rect.y + k.rect.h)));
-    expect([bottom(l), bottom(r), bottom(m)]).toEqual([1080 - 33, 1080 - 33, 1080 - 33]);
-    expect(Math.round(Math.min(...l.map((k) => k.rect.x)))).toBe(33);
-    expect(Math.round(1920 - Math.max(...r.map((k) => k.rect.x + k.rect.w)))).toBe(33);
+    expect([bottom(l), bottom(r), bottom(m)]).toEqual([1080 - 27, 1080 - 27, 1080 - 27]);
+    expect(Math.round(Math.min(...l.map((k) => k.rect.x)))).toBe(27);
+    expect(Math.round(1920 - Math.max(...r.map((k) => k.rect.x + k.rect.w)))).toBe(27);
     await keysOffPicture(page);
     const pic = await picture(page);
     const top = Math.min(...l.map((k) => k.rect.y));
-    expect(top - (pic.y + pic.h)).toBeGreaterThanOrEqual(0.2 * 66 - 1);
+    expect(top - (pic.y + pic.h)).toBeGreaterThanOrEqual(0.2 * 53 - 1);
     // at the top: less than a key between it and the keys
-    expect(top - (pic.y + pic.h)).toBeLessThan(66);
+    expect(top - (pic.y + pic.h)).toBeLessThan(53);
     expect(pic.y).toBeLessThanOrEqual(0.5);
     expect(await page.evaluate(() => getComputedStyle(document.getElementById('corner-keys')!).display)).toBe('none');
     const cdp = await page.context().newCDPSession(page);
