@@ -12,6 +12,8 @@ function trackErrors(page: Page): string[] {
 }
 
 const inRound = (p: Page) => p.evaluate(() => !!(window as unknown as { __boombuds: { game: { runner: unknown } } }).__boombuds.game.runner);
+/** a round of the modern menus is on: the match runs a moment before its first round is set up, and Esc does nothing then */
+const roundOn = (p: Page) => p.evaluate(() => !!(window as unknown as { __boombuds: { game: { runner: { gr: { hud: unknown } } | null } } }).__boombuds.game.runner?.gr.hud);
 const tick = (p: Page) => p.evaluate(() => (window as unknown as { __boombuds: { game: { runner: { s: { tick: number } } | null } } }).__boombuds.game.runner?.s.tick ?? -1);
 const menuOpen = (p: Page) => p.evaluate(() => !!document.getElementById('menu-root')?.classList.contains('open'));
 /** a match is on, on one of the screens between two rounds */
@@ -68,7 +70,7 @@ test('between rounds: Esc asks before the match is left (Back on a TV remote is 
   await expect(page.getByText('Player 1')).toBeVisible();
   await page.getByRole('button', { name: /Add computer player/ }).click();
   await page.getByRole('button', { name: 'Start ▶' }).click();
-  await expect.poll(() => inRound(page), { timeout: 10_000 }).toBe(true);
+  await expect.poll(() => roundOn(page), { timeout: 10_000 }).toBe(true);
   // a draw from the pause menu: the draw screen, between two rounds
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'End this round (draw)' }).click();
@@ -128,7 +130,7 @@ test('local game: random special arena, a saved arena list that the match plays 
   // the match is played on one of them
   await page.getByRole('button', { name: /Add computer player/ }).click();
   await page.getByRole('button', { name: 'Start ▶' }).click();
-  await expect.poll(() => inRound(page), { timeout: 10_000 }).toBe(true);
+  await expect.poll(() => roundOn(page), { timeout: 10_000 }).toBe(true);
   const level = await page.evaluate(() => (window as unknown as { __boombuds: { game: { runner: { s: { opts: { level: number } } } } } }).__boombuds.game.runner.s.opts.level);
   expect([4, 10]).toContain(level);
   // the modern score lines name the players, and this device's only player is marked at the start
