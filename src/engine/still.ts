@@ -14,9 +14,13 @@ export function windowSize(): { w: number; h: number } {
   return { w: Math.round(vv.width * vv.scale), h: Math.round(vv.height * vv.scale) };
 }
 
-/** The browser has zoomed into the page. */
+/**
+ * The browser has zoomed into the page: a part of it is out of sight. The scale alone does not tell, a host app can show
+ * the whole page at a scale of its own (an Android WebView's initial scale).
+ */
 function zoomed(): boolean {
-  return (window.visualViewport?.scale ?? 1) > 1.01;
+  const vv = window.visualViewport;
+  return !!vv && vv.scale > 1.01 && vv.width < document.documentElement.clientWidth - 1;
 }
 
 /**
