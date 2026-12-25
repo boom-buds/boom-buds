@@ -1,7 +1,7 @@
 // HD pipeline, step 1: the jobs. Every original sprite the game draws in a round, grouped by subject (the bomber, its
 // bombs and flames, each arena's tiles, the power-ups, the extras...), is laid out on reference sheets with gutters
 // between the frames, each frame cut to its opaque part; the frames of one animation stay together and in order, so
-// that the model sees and keeps them as a sequence. Each arena's field (its background) is one job. Writes tools/hd/cache/jobs.json and, for each job, its reference
+// that the model sees and keeps them as a sequence. Each arena's field (its background) is one job. Writes tools/hd/work/jobs.json and, for each job, its reference
 // picture at the HD size (the 1x sheet enlarged 3x with xBR, so the model starts from smooth shapes, not blocks):
 // tools/hd/cache/ref/<job>.png.
 //
@@ -11,7 +11,7 @@ import { writeFileSync, existsSync, unlinkSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { SCALE, CACHE, ensureDir, manifest, frame, toRgba, gamePalette, screen, type Job, type Cel } from './lib.ts';
+import { SCALE, CACHE, WORK, ensureDir, manifest, frame, toRgba, gamePalette, screen, type Job, type Cel } from './lib.ts';
 import { writeRgbaPng } from '../lib/png.ts';
 import { softRef, fillGaps, FIRE, FIRE_BLUR, INNER, EDGE } from './soft.ts';
 import { DUST, dustOf } from './dust.ts';
@@ -177,7 +177,7 @@ for (const j of jobs) {
   }
 }
 if (existsSync(tmp)) unlinkSync(tmp);
-writeFileSync(join(CACHE, 'jobs.json'), JSON.stringify(jobs, null, 1));
+writeFileSync(join(ensureDir(WORK), 'jobs.json'), JSON.stringify(jobs, null, 1));
 const sheets = jobs.filter((j) => j.kind === 'sheet');
 console.log(`${jobs.length} jobs: ${sheets.length} sheets (${sheets.reduce((a, j) => a + j.cels.length, 0)} frames), ${jobs.length - sheets.length} screens`);
 const by: Record<string, number> = {};

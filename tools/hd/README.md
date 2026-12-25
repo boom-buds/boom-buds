@@ -44,10 +44,24 @@ with no reload.
 
 ## Making it
 
-Five steps, each one resumable; the work is kept in `tools/hd/cache/` (not in git: tens of megabytes of
-generated pictures; it is in the project folder, so it is backed up with it).
+Five steps, each one resumable; what they make is kept in two folders beside the scripts:
 
-1. `node tools/hd/plan.ts [--only <prefix, or ids with commas>]`: the jobs (`cache/jobs.json`) and their reference pictures (`cache/ref/`). Every sprite
+- **`tools/hd/work/`: cannot be made again, never clean it up.** The generated pictures (`gen/`, the earlier rounds
+  `gen-v1/`, `gen-v2/`, `gen-v3/`, `gen-remake/`, the pilots `trials/`; the model never draws the same picture twice, and
+  they were paid for), and the references of past pilots and second passes, which no script makes any more
+  (`ref-pass2/`, `ref-dust/`, `ref-soft25/`, `pass2/`...; `ref-soft-old/` and `ref-blur-old/`: the few sent before `dust.ts`
+  and `flames.ts` were as they are now). These folders are not in git (gigabytes): they are in the
+  project folder, so they are backed up with it, but a new clone does not have them and `git clean -x` would delete
+  them. In git: the choices made by eye (`pick.json`, `reject.json`, and those of the earlier rounds, `-v2`, `-v3`), the
+  style anchors (`anchor-bomber*.png`) and the job list (`jobs.json`).
+- **`tools/hd/cache/`: made again by the scripts, not in git, free to delete.** The references (`ref/`, `ref-nn/`,
+  `ref-blur/`, `ref-soft/`: `plan.ts`), the game's screenshots (`context/`: `context.mjs`, taken from the game as it is
+  now, so not the same pixels), the cut cels and screens and their QA pictures (`cels*/`, `screens*/`, `qa/`:
+  `register.ts`, and `tools/brand/` for Boom Buds' own artwork).
+
+Below, `cache/` and `work/` are these two.
+
+1. `node tools/hd/plan.ts [--only <prefix, or ids with commas>]`: the jobs (`work/jobs.json`) and their reference pictures (`cache/ref/`). Every sprite
    frame the game draws in a round is cut to its opaque part and laid out on a 341 x 341 sheet with gutters, the
    frames of one subject together and in animation order (the bomber walking, its actions, idles, deaths, its head;
    bombs; flames; Boom Buds' Angel tile (`lib.ts` `manifest` adds it as the game does), on a sheet of its own; power-ups;
@@ -86,14 +100,14 @@ generated pictures; it is in the project folder, so it is backed up with it).
    flecks, never square pixels; for each arena's tiles, what its block does when blown up, frame by frame, and a
    screenshot of the remastered game on that arena as a second picture, `CONTEXT`, so that the model knows what the
    tiles are for: `node tools/hd/context.mjs <url of the game served>` takes them into `cache/context/`, three and a half
-   seconds into a demo round, before any block is blown up). The style anchor (`cache/anchor-bomber.png`, an approved take of the walking
+   seconds into a demo round, before any block is blown up). The style anchor (`work/anchor-bomber.png`, an approved take of the walking
    sheet) goes only with a job of `ANCHORED` (one the filter refused without it): given it, the model took poses,
    faces and the layout from it too (arms raised became arms down, backs became faces). The most seen
    jobs go first. When the quota is used up it waits until the time the error gives, then goes on. Takes are written
    outside Dropbox first, then copied in (Dropbox may hold a new file for a moment). Every answer is
-   kept (`cache/gen/<job>.<n>.png`, numbered after the highest take there) with a log line (`cache/gen/log.jsonl`:
-   prompt, references, time, outcome). The takes made before the definitive-edition prompt are in `cache/gen-v1/`, those
-   made from the blocks in `cache/gen-v2/`, those from `ref-blur` (with the anchor) in `cache/gen-v3/`.
+   kept (`work/gen/<job>.<n>.png`, numbered after the highest take there) with a log line (`work/gen/log.jsonl`:
+   prompt, references, time, outcome). The takes made before the definitive-edition prompt are in `work/gen-v1/`, those
+   made from the blocks in `work/gen-v2/`, those from `ref-blur` (with the anchor) in `work/gen-v3/`.
 
    Or, at half the API's price, `node tools/hd/batch.ts [--only <prefix>] [--again <job>,...] [--all] [--skip <job>,...]`:
    every job still to do (or all of them) in one Gemini Batch API job, same prompts and references, 2K (about $0.03 a
@@ -104,15 +118,15 @@ generated pictures; it is in the project folder, so it is backed up with it).
    of a bomber that dies, of bones or a skull, and a head on its own is asked as a head, not a death. The
    picture alone can set it off too, at random: `--prompts <file.json> [--no-anchor]` sends each job once per
    prompt of the file's array ("" for the picture with no text), or of its own list (`{ "<job>": [...] }`);
-   `--refs <dir>` sends the reference pictures of another folder of the cache (by default `ref-soft`; `ref-blur`,
+   `--refs <dir>` sends the reference pictures of another folder of `cache/` or `work/` (by default `ref-soft`; `ref-blur`,
    `ref-nn` for the blocks, `ref` for the xBR ones; a folder of approved takes for another pass); `--anchor` sends
-   every job with its anchor; `--no-context` without its screenshot; `--out <dir>` keeps the takes there instead of in `cache/gen/`.
+   every job with its anchor; `--no-context` without its screenshot; `--out <dir>` keeps the takes there instead of in `work/gen/`.
 
    **Try a change on a few jobs first.** A new prompt, reference or anchor goes to a pilot of a dozen or two jobs,
    one of each kind (the walking, an idle, a death with dust, a debris sheet, a head, the flames, the power-ups, the
    extras, the clock, two arenas' tiles, a field, a backdrop, a picture with lettering): `batch.ts --out
-   cache/trials/<name> --only <job>,<job>,...`, `register.ts --gen cache/trials/<name> --out
-   cache/trials/<name>-reg --only ...`, then every result looked at at full size (`qa/<job>.png`'s right third,
+   work/trials/<name> --only <job>,<job>,...`, `register.ts --gen work/trials/<name> --out
+   work/trials/<name>-reg --only ...`, then every result looked at at full size (`qa/<job>.png`'s right third,
    `screens-tc/`), never only on a reduced sheet, where blocks, facets and grain do not show. Only then all the
    jobs. (December 2026: the takes from `ref-blur` with the anchor passed the checks on a reduced contact sheet and
    were blocky, faceted and grainy at full size; a pilot of 24 jobs found it, at a dollar. The arenas' explosions,
@@ -130,9 +144,9 @@ generated pictures; it is in the project folder, so it is backed up with it).
    (December 2026, a pilot of 13 sheets, then all 89 sheets of the robot but the burning, exploding and debris ones).
    `--only` with one id is a prefix (`bomber-death-5` is also `-50` to `-53`): give two, with a comma.
 3. `node tools/hd/register.ts [--only <prefix, or ids with commas>] [--gen <dir> --out <dir>]` (several can run side by
-   side on different jobs; `--gen`, `--out`: a trial's takes, everything written under `--out`): each sheet's latest take (or the one `cache/pick.json` names, `{ "<job>": n }`,
+   side on different jobs; `--gen`, `--out`: a trial's takes, everything written under `--out`): each sheet's latest take (or the one `work/pick.json` names, `{ "<job>": n }`,
    or `{ "<job>": { "take": n, "cels": { "<frame>": n } } }` for cels chosen by eye from another take; never one
-   `cache/reject.json` turns down after a look, `{ "<job>": [<take n>] }`) is
+   `work/reject.json` turns down after a look, `{ "<job>": [<take n>] }`) is
    brought to the sheet's HD size, its magenta keyed out (`tools/lib/cutout.ts`: the background is what joins the
    border, and only near it is the magenta's spill taken out, so a purple jelly stays purple), and every cel moved
    (up to 16 pixels) to where its outline best covers the original's; when that fails, scaled back about the frame's

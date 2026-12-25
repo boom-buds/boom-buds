@@ -2,15 +2,15 @@
 // tools/dev/gemini-image.mjs, GEMINI_API_KEY, 2K) for each job's HD picture, from its
 // reference (tools/hd/plan.ts, cache/ref-soft, as batch.ts) and, for a job of prompts.ts ANCHORED, its style anchor. Jobs already done are skipped, so
 // it can be stopped and run again; a job that fails (the model's quota exhausted, say) is tried again later, waiting
-// longer each time. Each answer is kept as it came, tools/hd/cache/gen/<job>.<n>.png, with a log line in
-// tools/hd/cache/gen/log.jsonl (job, prompt, references, seconds, outcome).
+// longer each time. Each answer is kept as it came, tools/hd/work/gen/<job>.<n>.png, with a log line in
+// tools/hd/work/gen/log.jsonl (job, prompt, references, seconds, outcome).
 //
 //   node tools/hd/generate.ts [--only <job id prefix>] [--parallel 2] [--again <job id>,<job id>...] [--api]
 import { spawn } from 'node:child_process';
 import { existsSync, appendFileSync, copyFileSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { CACHE, ensureDir, jobs } from './lib.ts';
+import { WORK, ensureDir, jobs, refPath } from './lib.ts';
 import { promptFor, subjectOf, ANCHORED } from './prompts.ts';
 import { takes as takesIn, nextTake } from './takes.ts';
 
@@ -24,7 +24,7 @@ const parallel = Number(opt('--parallel') ?? 2);
 const api = args.includes('--api');
 const SCRIPT = api ? 'tools/dev/gemini-image.mjs' : 'tools/dev/agy-image.mjs';
 const again = new Set((opt('--again') ?? '').split(',').filter(Boolean));
-const GEN = ensureDir(join(CACHE, 'gen'));
+const GEN = ensureDir(join(WORK, 'gen'));
 const LOG = join(GEN, 'log.jsonl');
 
 const takes = (id: string) => takesIn(GEN, id);
@@ -58,7 +58,7 @@ const all = jobs()
 console.log(`${all.length} jobs to do, with ${api ? 'the Gemini API' : 'Antigravity'}`);
 let next = 0;
 let wait = 0;
-/** The take copied into the cache, tried again for a while if the file is held (Dropbox syncing). */
+/** The take copied into work/gen, tried again for a while if the file is held (Dropbox syncing). */
 async function keep(from: string, to: string): Promise<void> {
   for (let i = 0; ; i++) {
     try {
@@ -76,8 +76,8 @@ async function worker(): Promise<void> {
   for (;;) {
     const j = all[next++];
     if (!j) return;
-    const ref = join(CACHE, 'ref-soft', `${j.id}.png`);
-    const anchor = join(CACHE, `anchor-${subjectOf(j).startsWith('bomber') ? 'bomber' : subjectOf(j)}.png`);
+    const ref = refPath('ref-soft', j.id);
+    const anchor = join(WORK, `anchor-${subjectOf(j).startsWith('bomber') ? 'bomber' : subjectOf(j)}.png`);
     const refs = [ref, ...(ANCHORED.has(j.id) && existsSync(anchor) ? [anchor] : [])];
     const prompt = promptFor(j, refs.length > 1, true);
     for (let attempt = 1; ; attempt++) {

@@ -8,7 +8,10 @@ import type { SpriteManifest } from '../../src/engine/assets.ts';
 
 /** the HD pictures are this many times the original's size, both ways */
 export const SCALE = 3;
-/** where the pipeline keeps its work: reference sheets, generated pictures, cut cels (not in git) */
+/** what cannot be made again: the generated pictures (gen, trials), and the choices made by eye (pick.json,
+ *  reject.json, the style anchors, jobs.json: those are in git). Never to be cleaned up. */
+export const WORK = 'tools/hd/work';
+/** what the scripts make again from WORK and the game's data: reference sheets, cut cels, QA pictures (not in git) */
 export const CACHE = 'tools/hd/cache';
 /** what the game loads: public/data/hd */
 export const OUT = 'public/data/hd';
@@ -122,6 +125,13 @@ export interface Job {
   screen?: string;
 }
 
+/** A reference picture: from a folder plan.ts makes (cache/ref-soft...), else one kept in WORK (a trial's, or approved
+ *  takes sent for another pass: ref-pass2...). */
+export function refPath(dir: string, id: string): string {
+  const root = !existsSync(join(CACHE, dir)) && existsSync(join(WORK, dir)) ? WORK : CACHE;
+  return join(root, dir, `${id}.png`);
+}
+
 export function jobs(): Job[] {
-  return JSON.parse(readFileSync(join(CACHE, 'jobs.json'), 'utf8'));
+  return JSON.parse(readFileSync(join(WORK, 'jobs.json'), 'utf8'));
 }

@@ -1,4 +1,4 @@
-// The generated pictures of a job so far (tools/hd/cache/gen/<job>.<n>.png), oldest first.
+// The generated pictures of a job so far (tools/hd/work/gen/<job>.<n>.png), oldest first.
 import { existsSync, readdirSync } from 'node:fs';
 
 export function takes(dir: string, id: string): string[] {

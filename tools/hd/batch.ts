@@ -1,15 +1,15 @@
 // HD pipeline, step 2 at half price: the jobs still to do (or those given with --again) sent to the paid Gemini API's
 // Batch API in one go (Nano Banana 3, gemini-nano-banana-3, 2K: about $0.025 a picture, December 2026), the same
 // prompts and references as generate.ts. Results come back within 24 hours (often minutes); each is kept as the job's
-// next take, cache/gen/<job>.<n>.png, with a log line in cache/gen/log.jsonl, as generate.ts does.
+// next take, work/gen/<job>.<n>.png, with a log line in work/gen/log.jsonl, as generate.ts does.
 //
 //   GEMINI_API_KEY=... node tools/hd/batch.ts [--only <job id prefix>] [--again <job>,<job>...] [--all] [--skip <job>,...] [--max <n>]
 //   GEMINI_API_KEY=... node tools/hd/batch.ts --resume batches/<id>     (fetch a batch sent before)
 //   ... --prompts <file.json> [--no-anchor]   (to try other wordings: each job sent once per prompt of the file's array,
 //       in place of prompts.ts's, or of its entry for the job when it is an object { "<job>": [...] }; "" sends the
 //       reference alone, with no text)
-//   ... --out <dir>   (the takes and their log there, not in cache/gen: to try a prompt or reference on a few jobs first)
-//   ... --refs ref-blur   (the references from another folder of cache/: by default ref-soft, the original's colours
+//   ... --out <dir>   (the takes and their log there, not in work/gen: to try a prompt or reference on a few jobs first)
+//   ... --refs ref-blur   (the references from another folder of cache/ or work/: by default ref-soft, the original's colours
 //       blurred within a less blurred outline (soft.ts), from which the model draws every edge and detail itself;
 //       ref-blur, all blurred a little, whose dithered shading it traces as facets (prompts.ts REF_OF: for some jobs the
 //       better one); ref-nn, its pixels only repeated,
@@ -26,7 +26,7 @@ import { createReadStream } from 'node:fs';
 import { createInterface } from 'node:readline';
 import { join } from 'node:path';
 import net from 'node:net';
-import { CACHE, ensureDir, jobs } from './lib.ts';
+import { CACHE, WORK, ensureDir, jobs, refPath } from './lib.ts';
 import { promptFor, subjectOf, ANCHORED, CONTEXT, REF_OF } from './prompts.ts';
 import { takes as takesIn, nextTake } from './takes.ts';
 
@@ -40,7 +40,7 @@ if (!KEY) throw new Error('GEMINI_API_KEY is not set');
 const MODEL = process.env.GEMINI_IMAGE_MODEL || 'gemini-nano-banana-3';
 const SIZE = process.env.GEMINI_IMAGE_SIZE || '2K';
 const API = 'https://generativelanguage.googleapis.com';
-const GEN = ensureDir(opt('--out') ?? join(CACHE, 'gen'));
+const GEN = ensureDir(opt('--out') ?? join(WORK, 'gen'));
 const LOG = join(GEN, 'log.jsonl');
 const takes = (id: string) => takesIn(GEN, id);
 const TMP = mkdtempSync(join(tmpdir(), 'boombuds-batch-'));
@@ -91,10 +91,10 @@ const refsOf = (j: { id: string; subject: string }) => {
   if (args.includes('--no-anchor') || (!ANCHORED.has(j.id) && !args.includes('--anchor'))) {
     const c = contextOf(j);
     if (c && !existsSync(c)) throw new Error(`${c} is missing: make it with tools/hd/context.mjs`);
-    return [join(CACHE, refsDir(j.id), `${j.id}.png`), ...(c ? [c] : [])];
+    return [refPath(refsDir(j.id), j.id), ...(c ? [c] : [])];
   }
-  const anchor = join(CACHE, `anchor-${subjectOf(j).startsWith('bomber') ? 'bomber' : subjectOf(j)}.png`);
-  return [join(CACHE, refsDir(j.id), `${j.id}.png`), ...(existsSync(anchor) ? [anchor] : [])];
+  const anchor = join(WORK, `anchor-${subjectOf(j).startsWith('bomber') ? 'bomber' : subjectOf(j)}.png`);
+  return [refPath(refsDir(j.id), j.id), ...(existsSync(anchor) ? [anchor] : [])];
 };
 const promptOf = (j: { id: string; subject: string }, refs: string[], k?: number) => (k !== undefined ? promptsOf(j.id)![k] : promptFor(j, refs.length > 1 && !refs[1].includes('context'), /^ref-(blur|soft|dust)/.test(refsDir(j.id)), refs.length > 1 && refs[1].includes('context')));
 // a request's key is its job's id, with #<n> when --prompts sends the job several times

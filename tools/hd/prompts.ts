@@ -1,6 +1,6 @@
 // HD pipeline: what the model is told, one fixed text per kind of job, so that every sheet of a subject is asked for
 // the same way (tools/hd/batch.ts, generate.ts). The reference sheet is always the first picture given; the style
-// anchor (an approved HD sheet of the same character, tools/hd/cache/anchor-<subject>.png), only for a job of
+// anchor (an approved HD sheet of the same character, tools/hd/work/anchor-<subject>.png), only for a job of
 // ANCHORED, the second: given one, the model took poses, faces and the layout from it too.
 // The words avoid what an image model's built-in filter (PROHIBITED_CONTENT, which no setting turns off) takes for
 // violence against a person: the character is a toy robot, not a "bomber", and its deaths are cartoon gags; nothing

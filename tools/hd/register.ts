@@ -1,5 +1,5 @@
-// HD pipeline, step 3: from each job's generated picture (its latest take, or the one tools/hd/cache/pick.json
-// names; never one tools/hd/cache/reject.json turns down), the HD frames, checked against the original and turned into the game palette.
+// HD pipeline, step 3: from each job's generated picture (its latest take, or the one tools/hd/work/pick.json
+// names; never one tools/hd/work/reject.json turns down), the HD frames, checked against the original and turned into the game palette.
 //
 // For every cel of a sheet: the generated picture is brought to the sheet's HD size, the magenta background keyed
 // out, and the cel moved by up to 8 pixels each way to where its outline best covers the original's (the model may
@@ -25,7 +25,7 @@ import { existsSync, readFileSync, writeFileSync, unlinkSync, openSync, closeSyn
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { SCALE as S, CACHE, ensureDir, jobs, manifest, frame, gamePalette, playerIndices, screen, type Job } from './lib.ts';
+import { SCALE as S, CACHE, WORK, ensureDir, jobs, manifest, frame, gamePalette, playerIndices, screen, type Job } from './lib.ts';
 import { keyOut, type Rgba } from '../lib/cutout.ts';
 import { nearestOf, diffuse, bleedEdges, encodeTc } from './colour.ts';
 import { readPng, writeRgbaPng } from '../lib/png.ts';
@@ -44,7 +44,7 @@ const m = manifest();
 const FLAMES = flameFrames(m);
 const pal = gamePalette();
 const players = playerIndices();
-const GEN = argOf('--gen') ?? join(CACHE, 'gen');
+const GEN = argOf('--gen') ?? join(WORK, 'gen');
 const CELS = ensureDir(join(OUT, 'cels'));
 const CELS_TC = ensureDir(join(OUT, 'cels-tc'));
 /** frames the HD artwork draws in several versions (the blast's centre by its arms: <frame>-<arms>.bin) */
@@ -53,7 +53,7 @@ const CELS_VAR_TC = ensureDir(join(OUT, 'cels-var-tc'));
 const SCR = ensureDir(join(OUT, 'screens'));
 const SCR_TC = ensureDir(join(OUT, 'screens-tc'));
 const QA = ensureDir(join(OUT, 'qa'));
-const json = (name: string) => (OUT === CACHE && existsSync(join(CACHE, name)) ? JSON.parse(readFileSync(join(CACHE, name), 'utf8')) : {});
+const json = (name: string) => (OUT === CACHE && existsSync(join(WORK, name)) ? JSON.parse(readFileSync(join(WORK, name), 'utf8')) : {});
 /** the take a job uses ({ "<job>": n }), or, for some of its cels, the take each one comes from, chosen by eye
  *  ({ "<job>": { "take": n, "cels": { "<frame>": n } } }); a cel so chosen must still pass the checks */
 const pick: Record<string, number | { take?: number; cels?: Record<string, number> }> = json('pick.json');

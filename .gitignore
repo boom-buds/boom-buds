@@ -20,4 +20,8 @@ android/publishing/releases/
 android/publishing/secrets/
 *.keystore
 *.jks
+
+# HD artwork (tools/hd/README.md): the cache is made again by the scripts. The work folder is NOT a cache: its generated
+# pictures are too big for git but cannot be made again; its choices (*.json) and style anchors are in git
 tools/hd/cache/
+tools/hd/work/*/
