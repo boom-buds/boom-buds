@@ -46,18 +46,21 @@ with no reload.
 
 Five steps, each one resumable; what they make is kept in two folders beside the scripts:
 
-- **`tools/hd/work/`: cannot be made again, never clean it up.** The generated pictures (`gen/`, the earlier rounds
-  `gen-v1/`, `gen-v2/`, `gen-v3/`, `gen-remake/`, the pilots `trials/`; the model never draws the same picture twice, and
-  they were paid for), and the references of past pilots and second passes, which no script makes any more
+- **`tools/hd/work/`: cannot be made again, never clean it up.** The generated pictures the
+  shipped artwork is built from (`gen/`: the model never draws the same picture twice, and they were paid for; the takes
+  nothing uses, the earlier rounds `gen-v1` to `gen-v3` and the pilots of December 2026 were thrown away on 2026-12-25,
+  after a rebuild from the others alone gave every cel and screen byte for byte), a few of a pilot (`gen-remake/`), and the references of past pilots and second passes, which no script makes any more
   (`ref-pass2/`, `ref-dust/`, `ref-soft25/`, `pass2/`...; `ref-soft-old/` and `ref-blur-old/`: the few sent before `dust.ts`
-  and `flames.ts` were as they are now). These folders are not in git (gigabytes): they are in the
+  and `flames.ts` were as they are now). These folders are not in git (hundreds of megabytes): they are in the
   project folder, so they are backed up with it, but a new clone does not have them and `git clean -x` would delete
   them. In git: the choices made by eye (`pick.json`, `reject.json`, and those of the earlier rounds, `-v2`, `-v3`), the
   style anchors (`anchor-bomber*.png`) and the job list (`jobs.json`).
 - **`tools/hd/cache/`: made again by the scripts, not in git, free to delete.** The references (`ref/`, `ref-nn/`,
   `ref-blur/`, `ref-soft/`: `plan.ts`), the game's screenshots (`context/`: `context.mjs`, taken from the game as it is
   now, so not the same pixels), the cut cels and screens and their QA pictures (`cels*/`, `screens*/`, `qa/`:
-  `register.ts`, and `tools/brand/` for Boom Buds' own artwork).
+  `register.ts`, and `tools/brand/` for Boom Buds' own artwork). **Emptied on 2026-12-25: before `pack.ts`, make all of it
+  again** (`tools/brand/arena-toybox.ts`, `tools/brand/boombuds-sprites.ts`, `plan.ts`, then `register.ts` without `--only`),
+  or the artwork that is missing there is left out of `public/data/hd/`.
 
 Below, `cache/` and `work/` are these two.
 
@@ -106,8 +109,8 @@ Below, `cache/` and `work/` are these two.
    jobs go first. When the quota is used up it waits until the time the error gives, then goes on. Takes are written
    outside Dropbox first, then copied in (Dropbox may hold a new file for a moment). Every answer is
    kept (`work/gen/<job>.<n>.png`, numbered after the highest take there) with a log line (`work/gen/log.jsonl`:
-   prompt, references, time, outcome). The takes made before the definitive-edition prompt are in `work/gen-v1/`, those
-   made from the blocks in `work/gen-v2/`, those from `ref-blur` (with the anchor) in `work/gen-v3/`.
+   prompt, references, time, outcome). `pick-v2.json`, `reject-v2.json` and the `-v3` ones are
+   the choices of two earlier rounds (made from the blocks, then from `ref-blur` with the anchor).
 
    Or, at half the API's price, `node tools/hd/batch.ts [--only <prefix>] [--again <job>,...] [--all] [--skip <job>,...]`:
    every job still to do (or all of them) in one Gemini Batch API job, same prompts and references, 2K (about $0.03 a
